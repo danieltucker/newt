@@ -2,6 +2,40 @@
 
 Notable changes to Newt, newest first.
 
+## v1.28.0 - The reading list stops asking you to save what you already saved
+
+**2026-09-23**
+
+**The pill on a reading list card archives now, instead of saying "Save".**
+Every article on that screen is one you saved - that is what put it there - so a
+button offering to save it was answering a question the card had stopped asking.
+The one left is whether you are done with the thing, and the pill is that answer
+now: press the label and the article goes onto the Archived shelf, keeping its
+row and its save count, exactly as clearing it always did. The caret still holds
+everywhere else it could go - Unsorted, any shelf you have made, a new one by
+name - for the times the answer is "keep this" rather than "done with this", and
+Unsave is still the last row, still the only thing here that deletes.
+
+**The × in the card's corner went with it.** It archived too, which meant one
+card carried two controls with one outcome, and the smaller of them only
+appeared on hover. On an art-less card the corner it floated in was 46px of
+padding the headline now gets back, and in list layout it was a 26px column the
+byline now gets back.
+
+**A card that is already on the Archived shelf turns the pill around.** Browsing
+Archived, the label reads Unarchive and puts the article back on the pile, which
+is the one useful thing it can do there - before, it was a button offering to
+file an article onto a shelf it was already on.
+
+**Opening the reading list re-reads it.** A new tab sits open for hours while
+the same account reads, files and archives from a phone, a second window, or the
+Library tab on its own profile; the list was fetched once, when the tab was
+opened, and showed that until the page was reloaded. Opening the room is the one
+moment we know it is about to be looked at, so that is where the request goes -
+the articles and the shelves both, since an article archived somewhere else made
+the Archived shelf there, and a rail that knows about the articles but not the
+folder has nowhere to show them.
+
 ## v1.27.2 - A + on every folder, and a rail that scrolls
 
 **2026-09-08**

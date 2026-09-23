@@ -156,9 +156,14 @@ function ClockIcon() {
 //
 // 'archived' and 'deleted' look alike and are not: archiving files the article
 // onto the Archived shelf and the row survives, which is what keeps its save
-// count up, while un-saving really does delete it. The list's own remove
-// control does the first; the second is reachable only from the Save menu.
-type GhostKind = 'deleted' | 'shelved' | 'archived';
+// count up, while un-saving really does delete it. The card's pill does the
+// first; the second is reachable only from that pill's menu.
+//
+// 'unarchived' is the same move backwards, from the Archived shelf onto the
+// pile. It leaves a placeholder for the same reason the others do - the card is
+// on a shelf it no longer belongs to, and closing its row up would shuffle
+// everything under a cursor that is already moving.
+type GhostKind = 'deleted' | 'shelved' | 'archived' | 'unarchived';
 
 interface Ghost {
   /** The item as it was when it left the list, for the placeholder and Undo. */
@@ -247,6 +252,18 @@ interface Props {
   /** Open a publisher's page (/s/<domain>) from a card's source line. Absent
    *  leaves the source as plain text, which is what it was. */
   onOpenSite?: (domain: string) => void;
+  /**
+   * Re-read the list and its shelves from the server. Called as the room opens.
+   *
+   * The new tab is a page you leave sitting there for hours, and the list moves
+   * on without it: a phone, another window, the Library tab on your profile.
+   * Mount was the only time this was ever fetched, so opening the room showed
+   * whatever was true when the tab was opened - articles already read, shelves
+   * already tidied, gone from everywhere but here. Opening is the one moment we
+   * know the list is about to be looked at, which makes it the one moment worth
+   * spending a request on.
+   */
+  onRefresh?: () => void;
 }
 
 function parseTags(tag: string): string[] {
@@ -274,22 +291,86 @@ function FolderFilledIcon({ size = 12 }: { size?: number }) {
   );
 }
 
-// Where the Save button can put an article. Unsorted leads, because it is what
-// pressing the label alone does - a shelf is a refinement, not a requirement,
-// and demanding one was what made filing feel like paperwork.
+// A box with the lid on: done with, and kept. Deliberately not a bin - the one
+// thing this control must never be mistaken for is the one that deletes, and an
+// archived article is still saved, still counted, and still somewhere you can
+// go and get it.
+function ArchiveIcon({ size = 12 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="1.3" y="1.9" width="9.4" height="2.4" rx="0.7"/>
+      <path d="M2.3 4.3v4.9c0 .47.38.85.85.85h5.7c.47 0 .85-.38.85-.85V4.3"/>
+      <path d="M4.9 6.5h2.2"/>
+    </svg>
+  );
+}
+
+// The filled counterpart, for a card already on the shelf - it reads as done at
+// a glance rather than as another button to press. The same pairing the folder
+// icons above make.
+function ArchiveFilledIcon({ size = 12 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 12 12" fill="currentColor" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round">
+      <rect x="1.3" y="1.9" width="9.4" height="2.4" rx="0.7"/>
+      <path d="M2.3 4.3h7.4v4.9c0 .47-.38.85-.85.85h-5.7a.85.85 0 0 1-.85-.85V4.3z"/>
+    </svg>
+  );
+}
+
+// Not folder ids, so neither can collide with one. Archiving needs a name in the
+// menu before there is an id to name it with: the Archived shelf is made on
+// first use, so a list nobody has archived from yet has no such folder at all.
+const ARCHIVE_DEST = 'archive';
+const UNARCHIVE_DEST = 'unarchive';
+
+/** The Archived shelf, once anything has been archived onto it. */
+function archivedShelfOf(folders: ReadingFolder[]): ReadingFolder | undefined {
+  return folders.find(f => f.system === 'archived');
+}
+
+/** Is this row sitting on the Archived shelf right now? */
+function isArchived(item: ReadingListItem, folders: ReadingFolder[]): boolean {
+  const shelf = archivedShelfOf(folders);
+  return !!shelf && item.inLibrary && item.folderId === shelf.id;
+}
+
+// Where the reading list's pill can put an article, and what pressing its label
+// alone commits to.
+//
+// Archiving leads. Everything on this screen is already saved, so "Save" was
+// answering a question the card had stopped asking; the one left is whether you
+// are done with the thing, and the pill should be the answer to that. Filing
+// onto a shelf is still here, one row down, for the pieces you are keeping
+// rather than finishing.
+//
+// A card already on the Archived shelf gets the opposite default, because there
+// the archive has happened and the only useful thing the label can do is undo
+// it. The Archived shelf itself never appears among the shelf rows: it is the
+// top row, and offering it twice under two names would be two answers to one
+// question.
 //
 // Shared by the card and the reader, which offer the same choice and must not
-// drift apart about what "Save" defaults to.
-function shelvesFor(folderId: string | null, folders: ReadingFolder[]): SaveDestination[] {
+// drift apart about what the label does.
+function destinationsFor(item: ReadingListItem, folders: ReadingFolder[]): SaveDestination[] {
   return [
-    { id: '', label: 'Unsorted', group: 'Saved articles', hint: folderId ? undefined : 'Default' },
-    ...folders.map(f => ({
-      id: f.id,
-      label: f.name,
-      group: 'Saved articles',
-      hint: folderId === f.id ? 'Default' : undefined,
-    })),
+    isArchived(item, folders)
+      ? { id: UNARCHIVE_DEST, label: 'Back to the list', hint: 'Default' }
+      : { id: ARCHIVE_DEST, label: 'Archive', hint: 'Default' },
+    { id: '', label: 'Unsorted', group: 'Move to' },
+    ...folders
+      .filter(f => f.system !== 'archived')
+      .map(f => ({ id: f.id, label: f.name, group: 'Move to' })),
   ];
+}
+
+/**
+ * Which row the menu ticks as where the article is now. Nothing on the pile - it
+ * is not on a shelf at all - and nothing while archived, because the shelf it is
+ * on has no row of its own to tick.
+ */
+function currentShelfOf(item: ReadingListItem, folders: ReadingFolder[]): string | undefined {
+  if (!item.inLibrary || isArchived(item, folders)) return undefined;
+  return item.folderId ?? '';
 }
 
 interface CardProps {
@@ -306,6 +387,9 @@ interface CardProps {
   onOpened?: (id: string) => void;
   /** Clear this off the list - files it onto Archived, does not delete it. */
   onArchive: (id: string) => void;
+  /** Take it back off Archived and onto the pile. The pill's label does this
+   *  while the card is on the Archived shelf, where archiving is a no-op. */
+  onUnarchive: (id: string) => void;
   /** Take the save back for real. Offered in the Save menu, not on the card. */
   onUnsave?: () => void;
   onUndo: (id: string) => void;
@@ -325,12 +409,16 @@ interface CardProps {
   onExplore?: (url: string, title: string) => void;
 }
 
-function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFiling, visited, onOpened, onArchive, onUnsave, onUndo, articleOpenMode = 'new-tab', onOpenArticle, commentCount, saveCount, onOpenReader, favHits, favorites = [], readingFolders = [], onCreateFolder, onOpenSite, onExplore }: CardProps) {
+function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFiling, visited, onOpened, onArchive, onUnarchive, onUnsave, onUndo, articleOpenMode = 'new-tab', onOpenArticle, commentCount, saveCount, onOpenReader, favHits, favorites = [], readingFolders = [], onCreateFolder, onOpenSite, onExplore }: CardProps) {
   const tags = parseTags(item.tag);
   const isGhost = !!ghost;
   const savesText = saveCountLabel(saveCount);
 
-  const shelves = shelvesFor(item.folderId, readingFolders);
+  const destinations = destinationsFor(item, readingFolders);
+  const currentShelf = currentShelfOf(item, readingFolders);
+  // On the Archived shelf, the pill turns around: there is nothing left to
+  // archive, and putting it back is the one thing the label can usefully do.
+  const archived = isArchived(item, readingFolders);
   // Where a shelved placeholder says it went. Null (and an id whose folder has
   // since been deleted) is Unsorted, which is a real shelf, not a failure.
   const shelfName = ghost?.folderId
@@ -384,11 +472,16 @@ function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFi
               <span className={styles.ghostLabel}>Unsaved</span>
             ) : ghost.kind === 'archived' ? (
               <>
-                <span className={styles.ghostFolderIcon} aria-hidden><FolderFilledIcon size={13} /></span>
+                <span className={styles.ghostFolderIcon} aria-hidden><ArchiveFilledIcon size={13} /></span>
                 {/* Says where it went, like the shelved placeholder does, because
                     that is the whole difference from the old Deleted: the article
                     is still saved and still somewhere you can go and get it. */}
                 <span className={styles.ghostLabel}>Archived</span>
+              </>
+            ) : ghost.kind === 'unarchived' ? (
+              <>
+                <span className={styles.ghostFolderIcon} aria-hidden><FolderIcon size={13} /></span>
+                <span className={styles.ghostLabel}>Back on the list</span>
               </>
             ) : (
               <>
@@ -506,61 +599,51 @@ function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFi
           onRepost={() => startRepost({ title: item.title, embed: articleEmbed(item) })}
           shareUrl={item.url}
         />
-        {/* Pressing the label files it under Unsorted straight away; the caret
-            is there for the times you know which shelf. Either way the card
-            leaves a "Saved to <shelf>" placeholder with an Undo, which is what
-            makes committing on one press safe. */}
+        {/* Pressing the label archives straight away: the article leaves the
+            list, keeps its row, and lands on the Archived shelf - so the count
+            of how many people saved it does not drop because one of them
+            finished reading it. The caret is there for the times the answer is
+            "keep this" rather than "done with this". Either way the card leaves
+            a placeholder with an Undo, which is what makes committing on one
+            press safe.
+
+            This pill used to read "Save", which was the feed's question asked on
+            the one screen where it has already been answered - every card here
+            is a saved article. Un-saving is still in the menu, and it still
+            deletes; archiving does not.
+
+            It also replaced the × in the card's top corner, which archived too.
+            One card, two controls, one outcome was a coin toss over which one
+            you were meant to press. */}
         {/* `canUnsave` rather than `saved`: every card in this list is a saved
-            article, but the pill still reads "Save" because pressing it files
-            onto a shelf. The two states come apart here in a way they do not on
-            a feed card, which is why the menu needs telling. */}
+            article, but the pill is not a save button, so its own state says
+            nothing about whether there is a save to take back. */}
         <SaveButton
           className={styles.rowSave}
-          label="Save"
-          icon={<FolderIcon size={13} />}
+          label={archived ? 'Unarchive' : 'Archive'}
+          icon={archived ? <ArchiveFilledIcon size={13} /> : <ArchiveIcon size={13} />}
           canUnsave={!!onUnsave}
           onUnsave={onUnsave}
-          menuLabel="Save to…"
-          defaultId={item.folderId ?? ''}
-          destinations={shelves}
-          onSelect={id => onConfirmFiling(item.id, id || null)}
+          menuLabel="Move to…"
+          defaultId={archived ? UNARCHIVE_DEST : ARCHIVE_DEST}
+          currentId={currentShelf}
+          destinations={destinations}
+          onSelect={id => {
+            if (id === ARCHIVE_DEST) onArchive(item.id);
+            else if (id === UNARCHIVE_DEST) onUnarchive(item.id);
+            else onConfirmFiling(item.id, id || null);
+          }}
           onCreateDestination={onCreateFolder && (async name => {
             onConfirmFiling(item.id, await onCreateFolder(name));
           })}
         />
       </div>
 
-      {/* Floating window-style controls - top-right, over the cover art.
-          Only the destructive one is up here now: two icon buttons in a corner
-          meant the save was both the easiest thing to miss and the easiest
-          thing to hit by accident on the way to the delete. */}
-      {!isGhost && (
-        <div className={styles.cardActions}>
-          {/* Editing lives in the article reader now - a pencil on every card
-              was a third control competing for a corner that only ever gets
-              used for filing and deleting. */}
-          {/* Archives rather than deletes. The article leaves the list, keeps
-              its row, and lands on the Archived shelf - so the count of how
-              many people saved it does not drop because one of them finished
-              reading it. Un-saving is still available, in the Save menu. */}
-          <button
-            className={`${styles.actionBtn} ${styles.deleteBtn}`}
-            aria-label="Archive article"
-            title="Archive"
-            onClick={() => onArchive(item.id)}
-          >
-            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-              <path d="M1 1l10 10M11 1L1 11"/>
-            </svg>
-          </button>
-        </div>
-      )}
-
     </div>
   );
 }
 
-export default function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, onAddToLibrary, readingFolders = [], onMoveToFolder, onOpenLibrary, articleOpenMode, onOpenArticle, layout = 'magazine', onLayoutChange, commentPrefs, onViewProfile, onExplore, favoriteTags = [], onToggleFavoriteTag, onSetFavoriteTags, onCreateFolder, onOpenSite }: Props) {
+export default function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, onAddToLibrary, readingFolders = [], onMoveToFolder, onOpenLibrary, articleOpenMode, onOpenArticle, layout = 'magazine', onLayoutChange, commentPrefs, onViewProfile, onExplore, favoriteTags = [], onToggleFavoriteTag, onSetFavoriteTags, onCreateFolder, onOpenSite, onRefresh }: Props) {
   // The list is a room you go into now, not a drawer under the feed. See
   // ReadingListLauncher for why.
   const [open, setOpen] = useState(false);
@@ -603,7 +686,7 @@ export default function ReadingList({ items, onSave, onUpdate, onDelete, onResto
     setGhosts(prev => { const m = new Map(prev); m.delete(id); return m; });
   }
 
-  // The card's remove control. Files the article onto Archived rather than
+  // What the card's pill does. Files the article onto Archived rather than
   // deleting it: the row is what holds the article's save count up, and having
   // finished with something is not the same as never having saved it.
   //
@@ -614,6 +697,15 @@ export default function ReadingList({ items, onSave, onUpdate, onDelete, onResto
     if (!onArchive) { requestUnsave(id); return; }
     addGhost(id, 'archived');
     void onArchive(id);
+  }
+
+  // The reverse, offered by the pill on a card that is already archived.
+  // Leaving the Library is enough: the server clears folderId alongside it, so
+  // one call takes the article off the Archived shelf and back onto the pile.
+  // That update is optimistic, which is what makes the placeholder honest.
+  function requestUnarchive(id: string) {
+    addGhost(id, 'unarchived');
+    onAddToLibrary(id, false);
   }
 
   // Un-saving, from the Save menu. Deletes for real - see the ghost note above.
@@ -640,6 +732,13 @@ export default function ReadingList({ items, onSave, onUpdate, onDelete, onResto
   function undoGhost(id: string) {
     const ghost = ghosts.get(id);
     if (!ghost) return;
+    // Undoing an unarchive is re-archiving it: the article went one way, so it
+    // goes back the other, rather than through the Library-exit route below.
+    if (ghost.kind === 'unarchived') {
+      dropGhost(id);
+      if (onArchive) void onArchive(id);
+      return;
+    }
     if (ghost.kind === 'shelved' || ghost.kind === 'archived') {
       // Still the same row - pulling it back out of the Library is enough, and
       // that update is optimistic, so the real card is there in the same commit.
@@ -969,7 +1068,14 @@ export default function ReadingList({ items, onSave, onUpdate, onDelete, onResto
         minutes={pileMinutes}
         filedCount={filedCount}
         preview={pilePreview}
-        onOpen={() => setOpen(true)}
+        onOpen={() => {
+          setOpen(true);
+          // Placeholders describe a list that is about to be replaced, and a
+          // "Saved to Work" card sitting over an article that has since been
+          // moved somewhere else is a lie the refresh would otherwise leave up.
+          setGhosts(new Map());
+          onRefresh?.();
+        }}
       />
 
       {!open ? null : (
@@ -1204,6 +1310,7 @@ export default function ReadingList({ items, onSave, onUpdate, onDelete, onResto
             visited={visited.has(item.id)}
             onOpened={markOpened}
             onArchive={requestArchive}
+            onUnarchive={requestUnarchive}
             onUnsave={() => requestUnsave(item.id)}
             onUndo={undoGhost}
             articleOpenMode={articleOpenMode}
@@ -1253,15 +1360,22 @@ export default function ReadingList({ items, onSave, onUpdate, onDelete, onResto
                it. Closing the reader is the point: the list behind it is where
                the "Saved to <shelf>" placeholder and its Undo appear. */
             <SaveButton
-              label="Save"
-              icon={<FolderIcon size={13} />}
+              label={isArchived(reading, readingFolders) ? 'Unarchive' : 'Archive'}
+              icon={isArchived(reading, readingFolders)
+                ? <ArchiveFilledIcon size={13} />
+                : <ArchiveIcon size={13} />}
               canUnsave
               onUnsave={() => { setReading(null); requestUnsave(reading.id); }}
-              menuLabel="Save to…"
-              defaultId={reading.folderId ?? ''}
-              currentId={reading.inLibrary ? (reading.folderId ?? '') : undefined}
-              destinations={shelvesFor(reading.folderId, readingFolders)}
-              onSelect={id => { setReading(null); confirmFiling(reading.id, id || null); }}
+              menuLabel="Move to…"
+              defaultId={isArchived(reading, readingFolders) ? UNARCHIVE_DEST : ARCHIVE_DEST}
+              currentId={currentShelfOf(reading, readingFolders)}
+              destinations={destinationsFor(reading, readingFolders)}
+              onSelect={id => {
+                setReading(null);
+                if (id === ARCHIVE_DEST) requestArchive(reading.id);
+                else if (id === UNARCHIVE_DEST) requestUnarchive(reading.id);
+                else confirmFiling(reading.id, id || null);
+              }}
               onCreateDestination={onCreateFolder && (async name => {
                 const folderId = await onCreateFolder(name);
                 setReading(null);
