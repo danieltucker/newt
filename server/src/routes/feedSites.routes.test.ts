@@ -317,3 +317,21 @@ describe('POST /blogs/:username/follow', () => {
     expect(prismaMock.feedSubscription.create).not.toHaveBeenCalled();
   });
 });
+
+describe('GET /feeds: people', () => {
+  it("gives a followed person's site their avatar as its icon", async () => {
+    const { blogFeedUrlFor } = await import('../lib/blogFeed');
+    prismaMock.feedSubscription.findMany.mockResolvedValue([
+      { id: 's-ann', url: blogFeedUrlFor('ann'), name: '', position: 0, feedFolderId: null },
+      { id: 's-site', url: 'https://a.com/feed', name: '', position: 1, feedFolderId: null },
+      // Our path, someone else's host: not one of ours, so no avatar.
+      { id: 's-fake', url: 'https://evil.example/api/v1/blogs/ann/feed.xml', name: '', position: 2, feedFolderId: null },
+    ]);
+    prismaMock.user.findMany.mockResolvedValue([{ username: 'Ann', avatar: '/api/v1/images/abc' }]);
+
+    const res = await request(app).get('/api/v1/feeds').set(auth);
+    expect(res.body.subscriptions.map((s: { iconUrl: string | null }) => s.iconUrl))
+      .toEqual(['/api/v1/images/abc', null, null]);
+    expect(prismaMock.user.findMany.mock.calls[0][0].where.bannedAt).toBeNull();
+  });
+});

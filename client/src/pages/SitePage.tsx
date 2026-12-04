@@ -8,13 +8,13 @@ import { threadPathFor } from '../utils/articleUrl';
 import LayoutSwitch, { ListIcon, CardsIcon, MagazineIcon } from '../components/LayoutSwitch';
 
 // One publisher, gathered up. Reached from any byline in the app: the domain
-// printed on a feed card, the source on a reading-list card, a bookmark tile.
+// printed on a feed card, the source on a reading-list card, a site in the sidebar.
 //
 // The feed is deliberately one river and the reading list is sorted by when you
 // saved things, which between them meant "what has this site been publishing,
 // and what have I kept from it" was a question no surface could answer. This is
 // that surface, and the domain is the key because it is the only identifier a
-// subscription, a bookmark and a saved article all already carry.
+// site you follow and a saved article both already carry.
 //
 // It renders inside the app shell (see NewTabPage's ShellView) - the rail, the
 // search bar and the consoles all stay where they are.
@@ -274,9 +274,8 @@ export default function SitePage({ domain, navigate, onOpenThread, onFollowSite,
 
       {subscribeError && <div className={styles.error}>{subscribeError}</div>}
 
-      {/* Where this site already sits in the account: which feed category deals
-          its articles, which bookmark folder holds its tile. Both are links back
-          to the thing they name - this page is a junction, not a dead end. */}
+      {/* Where this site already sits in the account: that you follow it, which
+          folder it's in, and whether it's a favorite. */}
       <div className={styles.badges}>
         {site.subscriptions.map(sub => (
           <span key={sub.id} className={styles.badge}>
@@ -286,13 +285,10 @@ export default function SitePage({ domain, navigate, onOpenThread, onFollowSite,
             {sub.failing && <span className={styles.badgeWarn}>not loading</span>}
           </span>
         ))}
-        {site.bookmark && (
+        {site.subscriptions.some(s => s.favorite) && (
           <span className={styles.badge}>
             <StarIcon />
-            <span>Bookmarked</span>
-            {site.bookmark.folder && (
-              <span className={styles.badgeSub}>in {site.bookmark.folder.name}</span>
-            )}
+            <span>Favorite</span>
           </span>
         )}
       </div>

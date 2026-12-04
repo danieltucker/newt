@@ -198,24 +198,47 @@ Three PRs, each leaving the app working: 1a only adds, 1b switches the UI over,
 
 ### 1c · Remove bookmarks (server side and leftovers)
 
-- [ ] Server:
-  - delete `routes/bookmarks.ts`, `routes/folders.ts` and their `app.ts` lines
-  - delete `GET /feeds/importable`, `syncBookmarkBadges` and the `bookmarks`
-    half of the badge responses
-  - delete the bookmark feed-offer path (with `bookmarkFeedOffer.routes.test.ts`)
-- [ ] Feed manager: remove the "From your bookmarks" tab and its
-      `importable` / `onRefreshImportable` props (passed empty in 1b)
-- [ ] Server search: check `lib/search.ts` for any bookmark corpus left
-- [ ] `routes/sites.ts`: drop the bookmark section. The site page shows the
-      subscription, its folder and the favorite state.
-- [ ] Admin stats and user list: subscription counts in place of bookmark
-      counts (`AdminPage` sorts by `bookmarks`)
-- [ ] `seedShowcase.ts`: sites and favorites, no bookmarks
-- [ ] A followed person's site shows their avatar rather than the instance's
-      favicon (the bookmark tile used the avatar)
-- [ ] `grep -ri bookmark client/src server/src` matches only the migration
-      script, the two schema models waiting for v2.0.1, `bookmarkOpenMode`
-      and the bookmarklet intent
+- [x] Server:
+  - deleted `routes/bookmarks.ts`, `routes/folders.ts` (and their tests and
+    `app.ts` lines), `GET /feeds/importable`, `syncBookmarkBadges` and the
+    unused `feedUnreadCount`
+  - read-state responses carry `sites` only
+  - unfollowing a person no longer touches bookmarks
+  - `bookmarkLayout` is gone from settings
+- [x] Feed manager: the "From your bookmarks" tab and its props are gone
+- [x] Server search: no bookmark corpus existed there; the Sites tab is local (1b)
+- [x] `routes/sites.ts`:
+  - the bookmark block is gone; each subscription reports `favorite`, and the
+    page shows a Favorite badge
+  - a site now also belongs to a domain through `siteDomain`, so a FeedBurner
+    feed filed as The Atlantic shows on The Atlantic's page
+- [x] Admin: stats, the 90-day chart, the user table and the deletion audit
+      count sites and site folders (`sites`, `siteFolders`)
+- [x] `seedShowcase.ts`: four folders of sites that all publish feeds (URLs
+      from the migration dry run), five of them favorites. The Daily folder
+      of app launchers is gone, as it is for everyone after migration.
+- [x] A followed person's site shows their avatar (`iconUrl` from `GET /feeds`,
+      origin-checked with `parseBlogFeedUrl`, banned users excluded)
+- [x] Client types: `Bookmark`, `Folder`, `ImportableFeed`, `SiteBookmark` gone;
+      `feedLabel` no longer takes a bookmark list
+- [x] `grep -ri bookmark` now finds only:
+  - the migration and its script, and the schema models waiting for v2.0.1
+  - `bookmarkOpenMode` and the bookmarklet
+  - history comments that explain v2
+  - the save button's "bookmark" glyph
+  - browser-bookmark wording
+  - marketing copy, which Phase 4 rewrites
+- [x] **Found by the first CI run, fixed here: IPv6 literals and the SSRF guard.**
+  - `isSafeUrl` passed `[::1]`-style hostnames to `dns.lookup` brackets and
+    all. Linux's resolver refuses those, so production rejected every IPv6
+    literal (failing closed); Windows resolves them, so it never showed in
+    development.
+  - Stripping the brackets exposed a second problem: the URL parser writes
+    `[::ffff:127.0.0.1]` as `::ffff:7f00:1`, and `isPrivateIp` only
+    recognised the dotted form.
+  - It now judges the address bits, unwrapping mapped, translated, compatible
+    and NAT64 forms.
+  - `isSafeUrl.linux.test.ts` stands in for glibc so this fails on Windows too.
 - [ ] Not reproduced, worth a look: one run logged a React duplicate-key
       warning in `FeedPanel`, right after the migration had fetched five new
       feeds
@@ -407,3 +430,5 @@ Questions 1, 2, 3, 5 and 6 are settled. See the decision log.
 | 2026-12-04 | `siteDomain` stores host plus path, the way `Bookmark.domain` did, not just the host | Clicking a site opens it, and a GitHub profile or a path-based blog is that page, not the host front door. Favicon and tint come from the host part |
 | 2026-12-04 | OPML import/export built in 1b | The plan wrongly said it existed. The sidebar empty state needs it, and it is how people bring a reading list from another reader |
 | 2026-12-04 | Site menu labels are "Favorite" / "Unfavorite" | "Remove from favorites" wrapped onto two lines in the rail; seen in the running app |
+| 2026-12-04 | The SSRF guard judges IPv6 addresses by their bits, not their spelling | The first Linux CI run showed bracketed IPv6 hostnames never resolved in production. Fixing that exposed `::ffff:7f00:1` (loopback in the form the URL parser writes) passing a dotted-form-only check. Both fixed together, so the gap was never open on a deployed build |
+| 2026-12-04 | GitHub Actions versions are left to Dependabot | CI warns that `actions/checkout@v4` and `setup-node@v4` target Node 20; the `github-actions` Dependabot group will raise the bump |

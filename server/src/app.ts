@@ -4,9 +4,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import authRoutes from './routes/auth';
-import folderRoutes from './routes/folders';
 import feedRoutes from './routes/feeds';
-import bookmarkRoutes from './routes/bookmarks';
 import readingListRoutes from './routes/readingList';
 import readingFolderRoutes from './routes/readingFolders';
 import utilRoutes from './routes/util';
@@ -149,9 +147,7 @@ const apiLimiter = rateLimit({
 });
 
 app.use('/api/v1/auth', authLimiter, authRoutes);
-app.use('/api/v1/folders', apiLimiter, folderRoutes);
 app.use('/api/v1/feeds', apiLimiter, feedRoutes);
-app.use('/api/v1/bookmarks', apiLimiter, bookmarkRoutes);
 app.use('/api/v1/reading-list', apiLimiter, readingListRoutes);
 app.use('/api/v1/reading-folders', apiLimiter, readingFolderRoutes);
 app.use('/api/v1/util', apiLimiter, utilRoutes);

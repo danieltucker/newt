@@ -19,8 +19,8 @@ interface AdminStats {
     users: number;
     admins: number;
     totpUsers: number;
-    bookmarks: number;
-    folders: number;
+    sites: number;
+    siteFolders: number;
     readingItems: number;
     feedArticles: number;
     comments: number;
@@ -42,7 +42,7 @@ interface AdminStats {
   signups: { date: string; count: number }[];
   history: {
     users: HistoryPoint[];
-    bookmarks: HistoryPoint[];
+    sites: HistoryPoint[];
     comments: HistoryPoint[];
     blogPosts: HistoryPoint[];
   };
@@ -60,8 +60,8 @@ interface AdminUser {
   bannedAt: string | null;
   totpEnabled: boolean;
   createdAt: string;
-  bookmarks: number;
-  folders: number;
+  sites: number;
+  siteFolders: number;
   readingItems: number;
   comments: number;
   blogPosts: number;
@@ -197,7 +197,7 @@ const FEED_STATUS_LABELS: Record<FeedStatus, string> = {
 // Sorted and filtered in the browser, unlike the feed list: every account is
 // already loaded in one response, so there is nothing a round trip would reach
 // that the array doesn't already hold.
-type UserSort = 'username' | 'joined' | 'active' | 'bookmarks' | 'comments' | 'posts';
+type UserSort = 'username' | 'joined' | 'active' | 'sites' | 'comments' | 'posts';
 type UserFilter = 'all' | 'admins' | 'banned' | 'totp' | 'noTotp' | 'idle';
 
 const USER_FILTER_LABELS: Record<UserFilter, string> = {
@@ -321,7 +321,7 @@ function userSortValue(u: AdminUser, key: UserSort): string | number {
     // "least recently active" puts the accounts that never showed up first -
     // which is the question that ordering is asked for.
     case 'active': return u.lastActiveAt ? new Date(u.lastActiveAt).getTime() : 0;
-    case 'bookmarks': return u.bookmarks;
+    case 'sites': return u.sites;
     case 'comments': return u.comments;
     case 'posts': return u.blogPosts;
   }
@@ -1083,7 +1083,7 @@ function ChartTooltip({ frac, label, value }: { frac: number; label: string; val
 function LineChart({ points, gradientId, noun }: {
   points: HistoryPoint[];
   gradientId: string;
-  /** What one unit is, for the readout: "users", "bookmarks", "comments". */
+  /** What one unit is, for the readout: "users", "sites", "comments". */
   noun: string;
 }) {
   const W = 600, H = 140, PAD_B = 18, PAD_T = 10;
@@ -1386,7 +1386,7 @@ export default function AdminPage({
 
   // Clicking a column sorts by it; clicking the one already sorted flips the
   // direction. Each starts in the direction that answers the question it is
-  // there for - most bookmarks, newest join, most recently seen - except a name
+  // there for - most sites, newest join, most recently seen - except a name
   // or a title, where anything but A-Z as a first click would be perverse.
   function sortUsersBy(key: UserSort) {
     if (userSort === key) { setUserDir(d => (d === 'desc' ? 'asc' : 'desc')); return; }
@@ -2042,7 +2042,7 @@ export default function AdminPage({
 
   // What needs a person, as opposed to how big the database is. The stat grid
   // below gives thirteen numbers equal weight, which makes "3 open reports"
-  // read exactly like "1,204 bookmarks" - one is work waiting and the other is
+  // read exactly like "1,204 sites" - one is work waiting and the other is
   // trivia. These are only rendered when they are non-zero, so a quiet instance
   // shows nothing at all rather than three reassuring noughts.
   const attention = [
@@ -2214,8 +2214,8 @@ export default function AdminPage({
                   <span className={styles.statLabel}>With 2FA</span>
                 </div>
                 <div className={styles.statCard}>
-                  <span className={styles.statValue}>{stats.totals.bookmarks}</span>
-                  <span className={styles.statLabel}>Bookmarks</span>
+                  <span className={styles.statValue}>{stats.totals.sites}</span>
+                  <span className={styles.statLabel}>Sites followed</span>
                 </div>
                 <div className={styles.statCard}>
                   <span className={styles.statValue}>{stats.totals.readingItems}</span>
@@ -2274,10 +2274,10 @@ export default function AdminPage({
 
               <div className={styles.chartBlock}>
                 <div className={styles.chartTitle}>
-                  Total bookmarks - last 90 days
-                  <TrendBadge points={stats.history.bookmarks} />
+                  Sites followed - last 90 days
+                  <TrendBadge points={stats.history.sites} />
                 </div>
-                <LineChart points={stats.history.bookmarks} gradientId="admin-bookmarks-grad" noun="bookmarks" />
+                <LineChart points={stats.history.sites} gradientId="admin-sites-grad" noun="sites" />
               </div>
 
               <div className={styles.chartBlock}>
@@ -2352,7 +2352,7 @@ export default function AdminPage({
                     <SortableTh label="Username" sortKey="username" active={userSort} dir={userDir} onSort={sortUsersBy} />
                     <SortableTh label="Joined" sortKey="joined" active={userSort} dir={userDir} onSort={sortUsersBy} className={styles.dropNarrow} />
                     <SortableTh label="Last active" sortKey="active" active={userSort} dir={userDir} onSort={sortUsersBy} />
-                    <SortableTh label="Bookmarks" sortKey="bookmarks" active={userSort} dir={userDir} onSort={sortUsersBy} className={`${styles.num} ${styles.dropNarrow}`} />
+                    <SortableTh label="Sites" sortKey="sites" active={userSort} dir={userDir} onSort={sortUsersBy} className={`${styles.num} ${styles.dropNarrow}`} />
                     <SortableTh label="Comments" sortKey="comments" active={userSort} dir={userDir} onSort={sortUsersBy} className={styles.num} />
                     <SortableTh label="Posts" sortKey="posts" active={userSort} dir={userDir} onSort={sortUsersBy} className={styles.num} />
                   </tr>
@@ -2398,7 +2398,7 @@ export default function AdminPage({
                           </td>
                           <td className={styles.dropNarrow}>{formatDate(u.createdAt)}</td>
                           <td>{relativeDate(u.lastActiveAt)}</td>
-                          <td className={`${styles.num} ${styles.dropNarrow}`}>{u.bookmarks}</td>
+                          <td className={`${styles.num} ${styles.dropNarrow}`}>{u.sites}</td>
                           <td className={styles.num}>{u.comments}</td>
                           <td className={styles.num}>{u.blogPosts}</td>
                         </tr>
@@ -2445,7 +2445,7 @@ export default function AdminPage({
                                 // The two counts the old table never had room for,
                                 // which is why they are worth the panel: how much
                                 // of the library this account has actually built.
-                                { label: 'Folders', value: u.folders },
+                                { label: 'Folders', value: u.siteFolders },
                                 { label: 'Reading list', value: u.readingItems },
                                 ...(banned
                                   ? [{ label: 'Banned', value: formatDate(u.bannedAt), danger: true }]

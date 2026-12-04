@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import styles from './Console.module.css';
-import { Folder } from '../types';
+import { FeedFolder as Folder } from '../types';
 import { apiFetch, apiErrorText } from '../services/api';
 import { parseDomain, deriveName, deriveColor, faviconUrl } from '../utils/color';
 

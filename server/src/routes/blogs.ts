@@ -499,13 +499,11 @@ router.post('/:username/follow', requireAuth, async (req: AuthRequest, res: Resp
   }
 });
 
-// DELETE /api/v1/blogs/:username/follow. Also removes the bookmark tile a
-// pre-v2 follow created; that line goes with the bookmark tables (1c).
+// DELETE /api/v1/blogs/:username/follow
 router.delete('/:username/follow', requireAuth, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const feedUrl = blogFeedUrlFor(req.params.username);
     await prisma.feedSubscription.deleteMany({ where: { userId: req.userId!, url: feedUrl } });
-    await prisma.bookmark.deleteMany({ where: { userId: req.userId!, feedUrl } });
     res.json({ ok: true });
   } catch (err) {
     logger.error(err, 'Unfollow blog error');

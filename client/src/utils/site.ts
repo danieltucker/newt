@@ -39,8 +39,9 @@ export function siteName(site: Pick<Site, 'url' | 'siteDomain' | 'name' | 'title
   return site.name?.trim() || site.title?.trim() || deriveName(siteHost(site));
 }
 
-export function siteFavicon(site: Pick<Site, 'url' | 'siteDomain'>): string {
-  return faviconUrl(siteHost(site));
+/** The site's favicon, or for a person you follow, their avatar. */
+export function siteFavicon(site: Pick<Site, 'url' | 'siteDomain'> & { iconUrl?: string | null }): string {
+  return site.iconUrl || faviconUrl(siteHost(site));
 }
 
 /**

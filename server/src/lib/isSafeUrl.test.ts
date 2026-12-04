@@ -164,3 +164,37 @@ describe('makeSafeAgent pinned lookup', () => {
     expect(args).toEqual([null, [{ address: '2001:4860:4860::8888', family: 6 }]]);
   });
 });
+
+// Judged on the bits, not the spelling. The URL parser rewrites
+// `[::ffff:127.0.0.1]` as `::ffff:7f00:1`, and a check on the dotted form alone
+// let that through to loopback once the resolver stopped normalising it.
+describe('isPrivateIp, every way to write an embedded IPv4 address', async () => {
+  const { isPrivateIp } = await import('./isSafeUrl');
+
+  it.each([
+    ['::ffff:127.0.0.1', 'mapped, dotted'],
+    ['::ffff:7f00:1', 'mapped, hex (what the URL parser produces)'],
+    ['0:0:0:0:0:ffff:a9fe:a9fe', 'mapped, fully written out: 169.254.169.254'],
+    ['::ffff:0:7f00:1', 'translated'],
+    ['::7f00:1', 'compatible, hex'],
+    ['::127.0.0.1', 'compatible, dotted'],
+    ['64:ff9b::7f00:1', 'NAT64 to loopback'],
+    ['64:ff9b::a00:1', 'NAT64 to 10.0.0.1'],
+  ])('refuses %s (%s)', ip => {
+    expect(isPrivateIp(ip)).toBe(true);
+  });
+
+  it.each([
+    ['::ffff:808:808', 'mapped 8.8.8.8'],
+    ['::ffff:8.8.8.8', 'mapped 8.8.8.8, dotted'],
+    ['64:ff9b::808:808', 'NAT64 to 8.8.8.8'],
+    ['2606:4700:4700::1111', 'public IPv6'],
+  ])('allows %s (%s)', ip => {
+    expect(isPrivateIp(ip)).toBe(false);
+  });
+
+  it.each(['::', '::1', 'fe80::1', 'fe80::1%eth0', 'fc00::1', 'fd12:3456::1', 'fec0::1', 'ff02::1'])(
+    'refuses the IPv6 local and special range %s', ip => {
+      expect(isPrivateIp(ip)).toBe(true);
+    });
+});

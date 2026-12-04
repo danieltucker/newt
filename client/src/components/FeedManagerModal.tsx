@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useEffect } from 'react';
-import { FeedSubscription, FeedFolder, ImportableFeed, SuggestedFeed } from '../types';
+import { FeedSubscription, FeedFolder, SuggestedFeed } from '../types';
 import { feedLabel, feedHost } from '../utils/feedLabel';
 import { parseYouTubeSubscriptions, isYouTubeAddress, YouTubeChannel } from '../utils/youtubeSubscriptions';
 import { accessBadge } from '../utils/feedAccess';
@@ -32,7 +32,6 @@ const MAX_CSV_BYTES = 2_000_000;
 interface Props {
   subscriptions: FeedSubscription[];
   folders: FeedFolder[];
-  importable: ImportableFeed[];
   suggested: SuggestedFeed[];
   onAddFeed: (url: string, opts?: { name?: string; feedFolderId?: string | null; skipValidation?: boolean }) => Promise<FeedSubscription>;
   onAddFeeds: (feeds: Array<{ url: string; name?: string; category?: string; feedFolderId?: string | null }>) => Promise<{ added: FeedSubscription[]; skipped: { url: string; reason: string }[] }>;
@@ -41,7 +40,6 @@ interface Props {
   onCreateFolder: (name: string, color?: string) => Promise<FeedFolder>;
   onUpdateFolder: (id: string, updates: { name?: string; color?: string }) => Promise<void>;
   onRemoveFolder: (id: string) => Promise<void>;
-  onRefreshImportable: () => void;
   onClose: () => void;
 }
 
@@ -359,10 +357,10 @@ function CategoryHeader({ folder, count, onUpdate, onRemove }: {
 type Tab = 'feeds' | 'discover';
 
 export default function FeedManagerModal({
-  subscriptions, folders, importable, suggested,
+  subscriptions, folders, suggested,
   onAddFeed, onAddFeeds, onUpdateFeed, onRemoveFeed,
   onCreateFolder, onUpdateFolder, onRemoveFolder,
-  onRefreshImportable, onClose,
+  onClose,
 }: Props) {
   const [tab, setTab] = useState<Tab>(subscriptions.length === 0 ? 'discover' : 'feeds');
   const [urlInput, setUrlInput] = useState('');
@@ -498,10 +496,6 @@ export default function FeedManagerModal({
         ...suggested.filter(s => picked.has(s.url)).map(s => ({
           url: s.url, name: s.name, category: s.category,
         })),
-        ...importable.filter(b => picked.has(b.feedUrl)).map(b => ({
-          url: b.feedUrl, name: b.name,
-          feedFolderId: targetFolder === UNCATEGORIZED ? null : targetFolder,
-        })),
         // Filed under YouTube by name, the same way a suggested feed carries its
         // own category - not into whatever the box at the top happens to say.
         ...ytNew.filter(c => picked.has(c.feedUrl)).map(c => ({
@@ -516,7 +510,6 @@ export default function FeedManagerModal({
       setYtChannels([]);
       setYtRevealed(false);
       setYtError('');
-      onRefreshImportable();
       setAddOk(
         skipped.length > 0
           ? `Added ${added.length}. Skipped ${skipped.length}.`
@@ -609,7 +602,6 @@ export default function FeedManagerModal({
             onClick={() => setTab('discover')}
           >
             Discover
-            {importable.length > 0 && <span className={styles.tabCount}>{importable.length}</span>}
           </button>
         </div>
 
@@ -659,32 +651,6 @@ export default function FeedManagerModal({
 
           ) : (
             <>
-              {importable.length > 0 && (
-                <div className={styles.group}>
-                  <div className={styles.discoverLabel}>From your bookmarks</div>
-                  <div className={styles.discoverNote}>
-                    These bookmarked sites publish a feed you're not following.
-                  </div>
-                  {importable.map(b => {
-                    const on = picked.has(b.feedUrl);
-                    return (
-                      <button
-                        key={b.feedUrl}
-                        className={`${styles.pick} ${on ? styles.pickOn : ''}`}
-                        onClick={() => togglePick(b.feedUrl)}
-                        aria-pressed={on}
-                      >
-                        <span className={styles.pickCheck}>{on ? <CheckIcon /> : null}</span>
-                        <span className={styles.pickMain}>
-                          <span className={styles.pickName}>{b.name}</span>
-                          <span className={styles.pickBlurb}>{b.domain}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
               {/* ── YouTube subscriptions ──
                   Hidden until asked for - see ytRevealed above.
 
@@ -786,7 +752,7 @@ export default function FeedManagerModal({
                 </div>
               ))}
 
-              {importable.length === 0 && suggested.length === 0 && (
+              {suggested.length === 0 && (
                 <div className={styles.empty}>
                   Nothing left to suggest — you're following everything we'd have
                   recommended. Paste an address above to add more.

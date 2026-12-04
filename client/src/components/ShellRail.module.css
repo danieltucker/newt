@@ -28,7 +28,7 @@
    heading and sit in one block. The tree is what gives when the column runs
    short: it scrolls inside itself rather than the column scrolling as one,
    which would take the places above it off the top of the screen. */
-.bookmarks {
+.sites {
   display: flex;
   flex-direction: column;
   gap: 8px;
