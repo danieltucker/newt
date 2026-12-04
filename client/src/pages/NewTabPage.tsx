@@ -247,10 +247,24 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // binding so its Library tab shares this exact list instead of loading a
   // second copy that would drift from it.
   const readingListBinding = useReadingList(accessToken);
-  const { items: readingList, saveItem, updateItem, setInLibrary, removeItem, restoreItem, moveToFolder, archiveItem } = readingListBinding;
+  const { items: readingList, saveItem, updateItem, setInLibrary, removeItem, restoreItem, moveToFolder, archiveItem, reloadReadingList } = readingListBinding;
   // Shelves, so an article filed from the reading list can be dropped straight
   // onto one without a detour through the Library.
-  const { folders: readingFolders, createFolder: createReadingFolder, upsertFolder: upsertReadingFolder } = useReadingFolders(accessToken);
+  const { folders: readingFolders, createFolder: createReadingFolder, upsertFolder: upsertReadingFolder, reloadFolders } = useReadingFolders(accessToken);
+
+  /**
+   * Both halves of the reading list, re-read from the server. The list opens
+   * onto this rather than onto whatever was true when the tab was - a new tab
+   * can sit untouched all day while the same account reads and files elsewhere.
+   *
+   * The shelves come with it: an article archived on another device created the
+   * Archived shelf there, and a rail that knows about the articles but not the
+   * folder they are on has nowhere to show them.
+   */
+  const refreshReadingList = useCallback(() => {
+    void reloadReadingList();
+    void reloadFolders();
+  }, [reloadReadingList, reloadFolders]);
 
   /**
    * Clearing an article off the reading list. Archives rather than deletes, so
@@ -1459,6 +1473,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onDelete={removeItem}
                 onRestore={restoreItem}
                 onArchive={handleArchiveReadingItem}
+                onRefresh={refreshReadingList}
                 readingFolders={readingFolders}
                 onCreateFolder={handleCreateReadingFolder}
                 onMoveToFolder={moveToFolder}

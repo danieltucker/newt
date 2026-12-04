@@ -2,6 +2,69 @@
 
 Notable changes to Newt, newest first.
 
+## v1.28.1 - Eighteen security advisories closed, nothing you will see
+
+**2026-12-04**
+
+**Every advisory `npm audit` reported is fixed: 3 critical, 8 high and 7
+moderate, down to none.** This is the same database Dependabot reads, so its
+alerts clear with it. Nothing in the interface changes. Most of the fixes were
+patch releases deep in the dependency tree, in the libraries that parse request
+bodies and query strings, spawn processes, quote shell arguments and speak
+WebSocket, and they came in without changing anything above them.
+
+**The server's copy of Vite was pinned to a vulnerable release.** It had been
+fixed to exactly 8.1.3 at some point, so it never moved to a patched one. The
+server never imports Vite, so the vulnerable code was installed but never ran,
+but a pin with no reason behind it is how a fix gets left behind. Both
+workspaces now take `^8.4.1`.
+
+**Two of the fixes needed more than a bump.** The test runner was quietly
+installing a second, older Vite (7.3.6) through the React plugin, which needed
+a major upgrade of the plugin (4 → 5) to drop it. And Prisma 7.10.1 pins a
+version of `effect` with a known advisory, so the root `package.json` now
+overrides it to a patched release. The alternative was going back to Prisma 6,
+which would have traded a fixed advisory for a downgrade of the database
+layer. `@prisma/client` and `@prisma/adapter-pg` now match the 7.10.1 CLI,
+which they had drifted from.
+
+**happy-dom moved to 21,** its only patched release. It is the browser stand-in
+the client's tests run in and never ships to anyone.
+
+## v1.28.0 - The reading list stops asking you to save what you already saved
+
+**2026-09-23**
+
+**The pill on a reading list card archives now, instead of saying "Save".**
+Every article on that screen is one you saved - that is what put it there - so a
+button offering to save it was answering a question the card had stopped asking.
+The one left is whether you are done with the thing, and the pill is that answer
+now: press the label and the article goes onto the Archived shelf, keeping its
+row and its save count, exactly as clearing it always did. The caret still holds
+everywhere else it could go - Unsorted, any shelf you have made, a new one by
+name - for the times the answer is "keep this" rather than "done with this", and
+Unsave is still the last row, still the only thing here that deletes.
+
+**The × in the card's corner went with it.** It archived too, which meant one
+card carried two controls with one outcome, and the smaller of them only
+appeared on hover. On an art-less card the corner it floated in was 46px of
+padding the headline now gets back, and in list layout it was a 26px column the
+byline now gets back.
+
+**A card that is already on the Archived shelf turns the pill around.** Browsing
+Archived, the label reads Unarchive and puts the article back on the pile, which
+is the one useful thing it can do there - before, it was a button offering to
+file an article onto a shelf it was already on.
+
+**Opening the reading list re-reads it.** A new tab sits open for hours while
+the same account reads, files and archives from a phone, a second window, or the
+Library tab on its own profile; the list was fetched once, when the tab was
+opened, and showed that until the page was reloaded. Opening the room is the one
+moment we know it is about to be looked at, so that is where the request goes -
+the articles and the shelves both, since an article archived somewhere else made
+the Archived shelf there, and a rail that knows about the articles but not the
+folder has nowhere to show them.
+
 ## v1.27.2 - A + on every folder, and a rail that scrolls
 
 **2026-09-08**

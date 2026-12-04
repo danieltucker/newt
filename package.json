@@ -19,11 +19,10 @@
     "playwright": "^1.61.1"
   },
   "allowScripts": {
-    "@prisma/client@7.10.0": true,
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true,
     "sharp@0.33.5": true,
-    "esbuild@0.21.5": true,
-    "prisma@7.10.0": true,
-    "@prisma/engines@7.10.0": true
+    "esbuild@0.21.5": true
   },
   "overrides": {
     "prisma": {
@@ -31,6 +30,7 @@
       "@prisma/config": {
         "deepmerge-ts": "^8.0.2"
       }
-    }
+    },
+    "effect": "^3.22.6"
   }
 }

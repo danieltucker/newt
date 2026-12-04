@@ -584,66 +584,16 @@
   }
 }
 
-/* ── Window-style controls - a cluster of grey buttons pinned to the card's
-   top-right. Over cover art they float on top; on art-less cards the .noHero
-   rule reserves top padding so they push the text down instead. ── */
-.cardActions {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 2;
-  display: flex;
-  gap: 4px;
-  opacity: 0.85;
-  transition: opacity 0.12s;
-}
-
-.cardWrap:hover .cardActions,
-.cardWrap:focus-within .cardActions {
-  opacity: 1;
-}
-
-/* Square, and big enough to hit: the old 30x26 was under what a cursor wants
-   and nowhere near what a thumb needs. Sized off --ctl-h in both directions so
-   it matches the save and comment pills at the foot of the same card. An icon
-   square, so --ctl-r rather than a pill - the same corner the shell bar's
-   buttons and every close button carry. */
-.actionBtn {
-  width: var(--ctl-h);
-  height: var(--ctl-h);
-  border-radius: var(--ctl-r);
-  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
-  background: color-mix(in oklab, var(--surface) 80%, transparent);
-  backdrop-filter: blur(6px);
-  color: var(--muted);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.12s, color 0.12s, border-color 0.12s;
-}
-
-.actionBtn svg {
-  stroke-width: 2;
-}
-
-/* Grey at rest; each button reveals its accent on hover, delete goes red */
-.actionBtn:hover {
-  background: color-mix(in oklab, var(--accent) 85%, transparent);
-  border-color: transparent;
-  color: var(--on-accent);
-}
-
-.deleteBtn:hover {
-  background: var(--danger);
-}
-
-/* Reserve top space on art-less card/magazine cards so the controls sit above
-   the text rather than over it (list layout keeps its own inline row) */
-.grid .cardWrap.noHero .card,
-.gridMagazine .cardWrap.noHero .card {
-  padding-top: 46px;
-}
+/* The cluster of window-style buttons that used to be pinned to this card's
+   top-right went in v1.28.0, along with the last button left in it. That was
+   the × that archived, and the pill at the foot of the card archives now - one
+   card offering the same outcome in two places, one of them a 26px icon that
+   only appeared on hover, was a coin toss over which one you were meant to
+   press. What went with it: .cardActions, .actionBtn, .deleteBtn, the track the
+   list layout held open for them, and the top padding .noHero used to reserve
+   on an art-less card so the buttons had somewhere to float that was not on top
+   of the headline. The feed's cards never carried the cluster, so nothing here
+   has to stay in step with FeedPanel.module.css on this point. */
 
 /* The literal label, at the end of the meta line. The fade alone is a
    comparison - it only says "visited" if there's an unvisited card next to it -
@@ -774,7 +724,10 @@
 
 .gridList .cardWrap {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 150px) 208px auto;
+  /* Headline, byline, pills. The trailing `auto` track that used to follow held
+     the corner × for the row layout; the pills archive now, so the track and
+     the 10px gap in front of it both went. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 150px) 208px;
   align-items: center;
   gap: 0 10px;
   border: none;
@@ -857,15 +810,6 @@
   margin: 0;
   padding-top: 0;
   border-top: none;
-}
-
-/* No cover art to float over in a row - the archive button drops back into the
-   flow as the last cell, and stays visible rather than appearing on hover: in a
-   table there is no card corner for it to hide in. */
-.gridList .cardActions {
-  position: static;
-  padding-right: 10px;
-  opacity: 1;
 }
 
 /* The wrap is the card surface - content link on top, footer row below,
@@ -1151,24 +1095,23 @@
      it looks: the same two pills sit on both, and a saved article that folds
      differently from the feed article it came from reads as a different kind
      of thing. */
-  /* Explicit tracks, not `auto`, and the archive button moves up beside the
-     headline. The reasoning is the feed's, in full, on the same rule in
-     FeedPanel.module.css - these two have to fold the same way, because it is
-     the same pair of pills on the same kind of object.
+  /* Explicit tracks, not `auto`. The reasoning is the feed's, in full, on the
+     same rule in FeedPanel.module.css - these two have to fold the same way,
+     because it is the same pair of pills on the same kind of object.
 
-     The button goes to the top right, which is where it sat when these were
-     cards, and the byline gets the width that frees. */
+     Two tracks since v1.28.0, not three: the third was 26px held open for the
+     archive × in the corner, and the pill at the foot of the card does that job
+     now. The headline gets the width back. */
   .gridList .cardWrap {
-    grid-template-columns: minmax(0, 1fr) 178px 26px;
+    grid-template-columns: minmax(0, 1fr) 178px;
     gap: 1px 8px;
     padding-bottom: 6px;
     --ctl-h: 26px;
   }
 
-  .gridList .card { grid-column: 1 / 3; grid-row: 1; }
-  .gridList .cardActions { grid-column: 3; grid-row: 1; }
+  .gridList .card { grid-column: 1 / -1; grid-row: 1; }
   .gridList .meta { grid-column: 1; grid-row: 2; }
-  .gridList .commentRow { grid-column: 2 / 4; grid-row: 2; }
+  .gridList .commentRow { grid-column: 2; grid-row: 2; }
 
   /* The comment pill only ever holds a number here, so it gives its width to
      the Save pill, which holds a word, a number and a caret. */
@@ -1193,9 +1136,7 @@
 
   .gridList .meta { min-width: 0; padding-left: 12px; font-size: 12px; }
 
-  .gridList .commentRow { margin: 0; }
-
-  .gridList .cardActions { padding-right: 12px; }
+  .gridList .commentRow { margin: 0; padding-right: 12px; }
 }
 
 /* ── The room, on a phone ──
@@ -1241,22 +1182,9 @@
    Same intent, asked of the card instead of the viewport, which covers the
    narrow-card-on-a-wide-window case the viewport version could never see. */
 
-/* Touch devices: hover never fires - keep actions fully visible, and size every
-   control for a thumb rather than a cursor.
-   Must stay at the end of the file to outrank the dimmed base rules. */
+/* Touch devices: size every control for a thumb rather than a cursor.
+   Must stay at the end of the file to outrank the base rules. */
 @media (hover: none) {
-  .cardActions {
-    opacity: 1;
-    gap: 6px;
-  }
-
-  /* Keeps the taller buttons off the title on an art-less card. Their own size
-     isn't restated here - they measure --ctl-h, which has already grown. */
-  .grid .cardWrap.noHero .card,
-  .gridMagazine .cardWrap.noHero .card {
-    padding-top: 52px;
-  }
-
   /* Only the type, to match FeedFilterBar's chips - the height came from
      --ctl-h and has already grown. */
   .chip,

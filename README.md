@@ -12,7 +12,7 @@ README is for running your own instance.
 
 ![The Newt new tab: pinned bookmarks and colour-coded folders in the sidebar, a reading list with cover artwork, and feed articles carrying unread markers](client/public/shots/hero.png)
 
-Current release: **v1.27.2**. [CHANGELOG.md](CHANGELOG.md) has the release notes,
+Current release: **v1.28.1**. [CHANGELOG.md](CHANGELOG.md) has the release notes,
 newest first, and is where the reasoning behind each change lives.
 
 ## Features

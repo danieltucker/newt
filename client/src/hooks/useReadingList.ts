@@ -149,7 +149,12 @@ export function useReadingList(accessToken: string | null) {
     return created;
   }, []);
 
-  return { items, saveItem, updateItem, setInLibrary, moveToFolder, clearFolder, archiveItem, removeItem, restoreItem };
+  // Re-read from the server. Mount is not the only moment this list can be
+  // wrong: a new tab sits open for hours while the same account reads, files
+  // and archives from a phone, a second window, or the Library tab on its own
+  // profile. Exposed so a surface that is about to show the list can ask for
+  // the current one first - see onRefresh in ReadingList.
+  return { items, saveItem, updateItem, setInLibrary, moveToFolder, clearFolder, archiveItem, removeItem, restoreItem, reloadReadingList: load };
 }
 
 /**
