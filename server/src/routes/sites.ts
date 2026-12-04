@@ -15,8 +15,7 @@ router.use(requireAuth);
  * sorted by when you saved things, so "what has Ars Technica been up to" was a
  * question neither surface could answer. The domain is the key because it is
  * the one identifier every one of these records already carries — a feed
- * subscription, a bookmark tile and a saved article share no id, but they do
- * share a hostname.
+ * subscription and a saved article share no id, but they do share a hostname.
  *
  * Nothing here is fetched on demand: this is a view over what the account
  * already has. A site the user neither subscribes to nor has saved from
@@ -39,7 +38,7 @@ const MAX_DOMAIN = 253;
  * The canonical form of a site key: lowercase, no scheme, no `www.`, no path.
  *
  * Callers reach this route from wherever a hostname is printed — a card byline,
- * a bookmark tile, a pasted URL — so the parameter is normalised rather than
+ * a site in the sidebar, a pasted URL — so the parameter is normalised rather than
  * trusted. Returns null for anything that isn't a plausible hostname, which is
  * the 400.
  */
@@ -96,28 +95,14 @@ router.get('/:domain', async (req: AuthRequest, res: Response): Promise<void> =>
   const limit = Math.min(MAX_LIMIT, Math.max(1, parseInt(String(req.query.limit ?? ''), 10) || DEFAULT_LIMIT));
   const userId = req.userId!;
 
-  const [subs, bookmarks, feedFolders] = await Promise.all([
+  const [subs, feedFolders] = await Promise.all([
     prisma.feedSubscription.findMany({
       where: { userId },
       orderBy: { position: 'asc' },
-      select: { id: true, url: true, name: true, feedFolderId: true },
-    }),
-    // Not a `where: { domain }`: a bookmark's `domain` column is really a link
-    // and may carry a path ("github.com/danieltucker" — see parseLink), and it
-    // is stored as typed. An account's bookmarks are capped, so normalising the
-    // whole (small) list in memory is both cheaper and more correct than trying
-    // to express that in SQL.
-    prisma.bookmark.findMany({
-      where: { userId },
-      orderBy: { position: 'asc' },
-      select: {
-        id: true, name: true, domain: true, pinned: true, unreadCount: true,
-        folder: { select: { id: true, name: true, color: true } },
-      },
+      select: { id: true, url: true, name: true, feedFolderId: true, favorite: true, siteDomain: true },
     }),
     prisma.feedFolder.findMany({ where: { userId }, select: { id: true, name: true, color: true } }),
   ]);
-  const bookmark = bookmarks.find(b => normalizeDomain(b.domain) === domain) ?? null;
 
   const folderById = new Map(feedFolders.map(f => [f.id, f]));
 
@@ -126,8 +111,12 @@ router.get('/:domain', async (req: AuthRequest, res: Response): Promise<void> =>
   let unread = 0;
 
   // This publisher's own feeds — what "Followed" means, and where the site's
-  // name comes from. Decided by where the feed lives, never by what it links to.
-  const mine = subs.filter(s => isFeedOfSite(hostOf(s.url), domain));
+  // name comes from. Decided by where the feed lives, or by the site the
+  // person filed it as (siteDomain, which is how a FeedBurner feed belongs to
+  // The Atlantic), never by what its articles link to.
+  const mine = subs.filter(s =>
+    isFeedOfSite(hostOf(s.url), domain)
+    || (s.siteDomain !== null && normalizeDomain(s.siteDomain) === domain));
 
   if (subs.length > 0) {
     const allFeeds = await ensureFeeds(subs.map(s => s.url));
@@ -217,7 +206,7 @@ router.get('/:domain', async (req: AuthRequest, res: Response): Promise<void> =>
 
   // The feed's own title is the publisher's name as the publisher writes it, so
   // it outranks a derived hostname but not a name the user set on the
-  // subscription or the bookmark tile.
+  // site.
   const feedRows = mine.length === 0 ? [] : await prisma.feed.findMany({
     where: { canonicalKey: { in: mine.map(s => canonicalFeedKey(s.url)) } },
     select: {
@@ -229,21 +218,12 @@ router.get('/:domain', async (req: AuthRequest, res: Response): Promise<void> =>
 
   const primary = mine[0];
   const primaryFeed = primary ? feedByKey.get(canonicalFeedKey(primary.url)) : undefined;
-  const name = bookmark?.name || primary?.name || primaryFeed?.title || domain;
+  const name = primary?.name || primaryFeed?.title || domain;
 
   res.json({
     domain,
     name,
     homeUrl: homeUrlFor(domain),
-    bookmark: bookmark
-      ? {
-          id: bookmark.id,
-          name: bookmark.name,
-          pinned: bookmark.pinned,
-          unreadCount: bookmark.unreadCount,
-          folder: bookmark.folder,
-        }
-      : null,
     subscriptions: mine.map(s => {
       const feed = feedByKey.get(canonicalFeedKey(s.url));
       return {
@@ -251,6 +231,7 @@ router.get('/:domain', async (req: AuthRequest, res: Response): Promise<void> =>
         url: s.url,
         name: s.name || feed?.title || domain,
         folder: s.feedFolderId ? folderById.get(s.feedFolderId) ?? null : null,
+        favorite: s.favorite,
         lastCheckedAt: feed?.lastCheckedAt ?? null,
         lastSuccessAt: feed?.lastSuccessAt ?? null,
         // Non-zero means the feed is broken *now* — see the Feed model. The page

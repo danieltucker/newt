@@ -24,6 +24,10 @@ describe('how a site looks', () => {
     expect(siteFavicon(s)).toBe('/api/v1/util/favicon?domain=github.com');
   });
 
+  it("uses a followed person's avatar instead of the instance favicon", () => {
+    expect(siteFavicon({ ...site({ siteDomain: 'newt.page/u/ann' }), iconUrl: '/api/v1/images/abc' })).toBe('/api/v1/images/abc');
+  });
+
   it('keeps plain http for a site that only speaks it', () => {
     const s = site({ siteDomain: 'http://old.example.org/blog' });
     expect(siteHref(s)).toBe('http://old.example.org/blog');

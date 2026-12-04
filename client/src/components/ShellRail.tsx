@@ -131,9 +131,9 @@ export default function ShellRail({
         })}
       </div>
 
-      {/* ── Bookmarks: the pinned tiles and the folder tree, as one subject ── */}
+      {/* ── Sites: the favorite tiles and the folders, as one subject ── */}
       {(pinned || tree) && (
-        <div className={styles.bookmarks}>
+        <div className={styles.sites}>
           <div className={styles.zoneLabel}>{treeLabel}</div>
           {pinned && <div className={styles.pinned}>{pinned}</div>}
           {tree && <div className={styles.treeBody}>{tree}</div>}

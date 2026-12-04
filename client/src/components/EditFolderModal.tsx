@@ -1,16 +1,15 @@
 import { useState } from 'react';
 import styles from './NewFolderModal.module.css';
 import ownStyles from './EditFolderModal.module.css';
-import { Folder } from '../types';
+import { FeedFolder as Folder } from '../types';
 
 const PALETTE = [
   '#5E6AD2', '#FF4500', '#EA4C89', '#1DB954', '#F48024', '#A259FF',
   '#E0479E', '#00A8E8', '#FF6600', '#24A0ED', '#7C5CFC', '#0FB57B',
 ];
 
-// Name, colour, delete. Feeds used to be edited here too, which is what made
-// them so hard to find: managing what you read meant first picking the right
-// bookmark folder. They live in the feed manager now - see FeedManagerModal.
+// A folder of sites: name, colour, delete. Deleting never unfollows anything;
+// the sites inside become unfiled (the server's ON DELETE SET NULL).
 interface Props {
   folder: Folder;
   onSave: (id: string, updates: { name: string; color: string }) => Promise<void>;
@@ -75,7 +74,7 @@ export default function EditFolderModal({ folder, onSave, onDelete, onClose }: P
         <div className={ownStyles.actionsRow}>
           {confirming ? (
             <div className={ownStyles.confirmRow}>
-              <span className={ownStyles.confirmText}>Delete folder and all its bookmarks?</span>
+              <span className={ownStyles.confirmText}>Delete folder? Its sites become unfiled.</span>
               <button className={ownStyles.confirmYes} onClick={handleDelete} disabled={loading}>Delete</button>
               <button className={ownStyles.confirmNo} onClick={() => setConfirming(false)}>Cancel</button>
             </div>

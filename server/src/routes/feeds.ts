@@ -2,7 +2,7 @@ import { Router, Response } from 'express';
 import prisma from '../lib/prisma';
 import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth';
 import { ensureFeeds, refreshStaleFeeds } from '../lib/feedRefresh';
-import { syncBookmarkBadges, feedUnreadCounts, siteUnreadCounts } from '../lib/unread';
+import { feedUnreadCounts, siteUnreadCounts } from '../lib/unread';
 import { canonicalFeedKey } from '../lib/feedUtils';
 import {
   normalizeFeedUrl, vouchedFeedKeys, resolveSiteFeed, siteHostOf, siteAddressOf, isHexColor, mapWithConcurrency,
@@ -16,6 +16,7 @@ import {
   MAX_FEEDS_PER_USER, MAX_FEED_FOLDERS, MAX_FEED_URL, MAX_FEED_NAME,
 } from '../lib/feedSubscriptions';
 import logger from '../lib/logger';
+import { parseBlogFeedUrl } from '../lib/blogFeed';
 
 const router = Router();
 router.use(requireAuth);
@@ -93,6 +94,22 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
   // This is what replaces the per-bookmark badge cache in v2.
   const unread = await feedUnreadCounts(req.userId!, feeds.map(f => f.id));
 
+  // A person you follow is a site whose feed is their blog on this instance.
+  // Their avatar stands in for a favicon, which would otherwise be this
+  // instance's own icon on every person in the sidebar. parseBlogFeedUrl only
+  // recognises this deployment's origin, so a lookalike URL elsewhere doesn't
+  // get anybody's face.
+  const usernameBySub = new Map<string, string>();
+  for (const s of subs) {
+    const target = parseBlogFeedUrl(s.url);
+    if (target?.kind === 'user') usernameBySub.set(s.id, target.username.toLowerCase());
+  }
+  const people = usernameBySub.size === 0 ? [] : await prisma.user.findMany({
+    where: { username: { in: [...new Set(usernameBySub.values())], mode: 'insensitive' }, bannedAt: null },
+    select: { username: true, avatar: true },
+  });
+  const avatarByUsername = new Map(people.map(u => [u.username.toLowerCase(), u.avatar]));
+
   res.json({
     folders,
     subscriptions: subs.map(s => {
@@ -103,32 +120,10 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
         lastCheckedAt: feed?.lastCheckedAt ?? null,
         // No row means nothing unread (GROUP BY omits zeros), not "unknown".
         unreadCount: feed ? (unread.get(feed.id) ?? 0) : 0,
+        iconUrl: avatarByUsername.get(usernameBySub.get(s.id) ?? '') ?? null,
       };
     }),
   });
-});
-
-// Bookmarks whose site has a feed the user isn't subscribed to. This is the
-// "import from your bookmarks" list: discovery already ran when the bookmark was
-// added, so this costs nothing but a query.
-router.get('/importable', async (req: AuthRequest, res: Response): Promise<void> => {
-  const [bookmarks, subs] = await Promise.all([
-    prisma.bookmark.findMany({
-      where: { userId: req.userId!, NOT: { feedUrl: null } },
-      orderBy: { position: 'asc' },
-      select: { id: true, name: true, domain: true, feedUrl: true },
-    }),
-    prisma.feedSubscription.findMany({
-      where: { userId: req.userId! },
-      select: { url: true },
-    }),
-  ]);
-  const subscribed = new Set(subs.map(s => canonicalFeedKey(s.url)));
-  res.json(
-    bookmarks
-      .filter(b => !subscribed.has(canonicalFeedKey(b.feedUrl!)))
-      .map(b => ({ id: b.id, name: b.name, domain: b.domain, feedUrl: b.feedUrl! }))
-  );
 });
 
 // The curated list, minus anything already subscribed to.
@@ -1061,8 +1056,8 @@ router.post('/refresh', async (req: AuthRequest, res: Response): Promise<void> =
 // Marks items read for this user (idempotent) and redraws the unread badge on
 // the site tiles whose feed those items belong to. The badge is recomputed from
 // read-state rather than decremented, so it always matches what the feed shows.
-// Returns the new badge counts so the client can sync them without a refetch:
-// `sites` for the v2 sidebar, `bookmarks` until bookmarks are removed (1c).
+// Returns the sites whose unread counts this changed, so the sidebar's badges
+// can update without a refetch.
 router.post('/articles/read', async (req: AuthRequest, res: Response): Promise<void> => {
   const ids: unknown = req.body?.itemIds;
   if (!Array.isArray(ids) || ids.some(i => typeof i !== 'string')) {
@@ -1070,7 +1065,7 @@ router.post('/articles/read', async (req: AuthRequest, res: Response): Promise<v
     return;
   }
   const itemIds = (ids as string[]).slice(0, 200);
-  if (itemIds.length === 0) { res.json({ bookmarks: [], sites: [] }); return; }
+  if (itemIds.length === 0) { res.json({ sites: [] }); return; }
 
   try {
     // Every copy of each story, not just the card that was scrolled past — the
@@ -1086,7 +1081,7 @@ router.post('/articles/read', async (req: AuthRequest, res: Response): Promise<v
     });
     const alreadyRead = new Set(already.map(r => r.itemId));
     const fresh = allIds.filter(id => !alreadyRead.has(id));
-    if (fresh.length === 0) { res.json({ bookmarks: [], sites: [] }); return; }
+    if (fresh.length === 0) { res.json({ sites: [] }); return; }
 
     const items = await prisma.feedItem.findMany({
       where: { id: { in: fresh } },
@@ -1112,7 +1107,7 @@ router.post('/articles/read', async (req: AuthRequest, res: Response): Promise<v
 router.post('/articles/read-all', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const subs = await scopedFeeds(req.userId!, req.body?.folder ?? req.query.folder, req.body?.feed ?? req.query.feed);
-    if (subs.length === 0) { res.json({ itemIds: [], bookmarks: [], sites: [] }); return; }
+    if (subs.length === 0) { res.json({ itemIds: [], sites: [] }); return; }
 
     const feeds = await ensureFeeds(subs.map(s => s.url));
     const items = await prisma.feedItem.findMany({
@@ -1124,7 +1119,7 @@ router.post('/articles/read-all', async (req: AuthRequest, res: Response): Promi
       select: { id: true, feedId: true },
       take: 5000,
     });
-    if (items.length === 0) { res.json({ itemIds: [], bookmarks: [], sites: [] }); return; }
+    if (items.length === 0) { res.json({ itemIds: [], sites: [] }); return; }
 
     await prisma.readFeedItem.createMany({
       data: items.map(i => ({ userId: req.userId!, itemId: i.id })),
@@ -1139,30 +1134,25 @@ router.post('/articles/read-all', async (req: AuthRequest, res: Response): Promi
   }
 });
 
-// A site tile's badge counts items that are neither read nor dismissed, so
-// dismissing one has to recompute it — otherwise the tile keeps advertising an
-// article the feed no longer shows, and only a later read-flush (which calls
-// syncBookmarkBadges) would quietly put it right.
+// A site's badge counts items that are neither read nor dismissed, so
+// dismissing one has to recompute it — otherwise the sidebar keeps advertising
+// an article the feed no longer shows.
 // Takes every copy of the story, not one item: dismissing and restoring both
 // act on all of them now, so the badges that change are those of every feed
 // that was carrying it.
 async function badgesForItems(userId: string, itemIds: string[]) {
-  if (itemIds.length === 0) return { bookmarks: [], sites: [] };
+  if (itemIds.length === 0) return { sites: [] };
   const items = await prisma.feedItem.findMany({
     where: { id: { in: itemIds } },
     select: { feedId: true },
   });
-  if (items.length === 0) return { bookmarks: [], sites: [] };
+  if (items.length === 0) return { sites: [] };
   return badgeUpdates(userId, [...new Set(items.map(i => i.feedId))]);
 }
 
-// Both kinds of badge after a read-state change. Bookmarks go in 1c.
+// The sites whose badges a read-state change moved.
 async function badgeUpdates(userId: string, feedIds: string[]) {
-  const [bookmarks, sites] = await Promise.all([
-    syncBookmarkBadges(userId, feedIds),
-    siteUnreadCounts(userId, feedIds),
-  ]);
-  return { bookmarks, sites };
+  return { sites: await siteUnreadCounts(userId, feedIds) };
 }
 
 router.delete('/articles/:articleId', async (req: AuthRequest, res: Response): Promise<void> => {

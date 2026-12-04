@@ -1289,7 +1289,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
         <FeedManagerModal
           subscriptions={subscriptions}
           folders={feedFolders}
-          importable={[]}
           suggested={suggested}
           onAddFeed={addFeed}
           onAddFeeds={addFeeds}
@@ -1298,7 +1297,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           onCreateFolder={createFeedFolder}
           onUpdateFolder={updateFeedFolder}
           onRemoveFolder={removeFeedFolder}
-          onRefreshImportable={() => {}}
           onClose={() => {
             setShowFeedManager(false);
             // Whatever changed, the river changed with it.

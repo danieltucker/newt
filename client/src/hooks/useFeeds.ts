@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiGet, apiPost, apiPatch, apiPut, apiDelete } from '../services/api';
-import { FeedSubscription, FeedFolder, ImportableFeed, SuggestedFeed } from '../types';
+import { FeedSubscription, FeedFolder, SuggestedFeed } from '../types';
 
 interface FeedsResponse {
   folders: FeedFolder[];
@@ -187,22 +187,6 @@ export function useFeeds(accessToken: string | null) {
     createFolder, updateFolder, removeFolder, reorderFolders,
     reload: load,
   };
-}
-
-/** Bookmarked sites with a feed the user isn't following - the import list. */
-export function useImportableFeeds(accessToken: string | null, enabled: boolean) {
-  const [importable, setImportable] = useState<ImportableFeed[]>([]);
-
-  const load = useCallback(async () => {
-    if (!accessToken || !enabled) return;
-    try {
-      setImportable(await apiGet<ImportableFeed[]>('/api/v1/feeds/importable'));
-    } catch { /* the manager still works without suggestions */ }
-  }, [accessToken, enabled]);
-
-  useEffect(() => { load(); }, [load]);
-
-  return { importable, reload: load };
 }
 
 /** The curated list, minus anything already followed. */
