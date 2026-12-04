@@ -16,12 +16,12 @@ import { useRailMarker } from '../hooks/useRailMarker';
  * Zones, top to bottom:
  *
  *   Places      where you can go. Short, fixed, every row a real route.
- *   Bookmarks   what you have kept: the pinned tiles, then the folder tree.
+ *   Sites       what you follow: the favorite tiles, then the folders.
  *
  * Pinned sits directly above the folders rather than above everything, because
- * pinned links and folders are the same subject and reading them as one block is
+ * favorites and folders are the same subject and reading them as one block is
  * what makes the rail scannable. It still outlives the tree changing with the
- * place - once Feed and Reading have their own trees, the bookmarks group stays
+ * place - once Feed and Reading have their own trees, the sites group stays
  * where it is and the tree above it is what swaps.
  *
  * There is one presentation and no collapsed variant. A folded icons-only rail
@@ -43,11 +43,11 @@ interface Props {
   path: string;
   navigate: (to: string) => void;
 
-  /** The pinned-bookmark tiles, at the head of the bookmarks group. */
+  /** The favorite tiles, at the head of the sites group. */
   pinned?: ReactNode;
   /** The folder tree. */
   tree?: ReactNode;
-  /** What the bookmarks group is called this time. */
+  /** What the sites group is called. */
   treeLabel?: string;
 
   /**
@@ -79,7 +79,7 @@ const PlaceIcon = ({ id }: { id: string }) => {
 
 export default function ShellRail({
   hasModel, path, navigate,
-  pinned, tree, treeLabel = 'Bookmarks', onNavigated,
+  pinned, tree, treeLabel = 'Sites', onNavigated,
 }: Props) {
   const places = railPlaces({ hasModel });
   const active = activeRailPlace(path);

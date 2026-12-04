@@ -45,6 +45,7 @@ export async function addFeedSubscription(
   url: string,
   name = '',
   feedFolderId: string | null = null,
+  siteDomain: string | null = null,
 ): Promise<boolean> {
   const existing = await prisma.feedSubscription.findMany({
     where: { userId },
@@ -63,6 +64,7 @@ export async function addFeedSubscription(
         name: name.slice(0, MAX_FEED_NAME),
         position: existing.length,
         feedFolderId,
+        siteDomain,
       },
     });
     return true;

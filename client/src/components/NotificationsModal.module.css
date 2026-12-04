@@ -212,3 +212,16 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+
+/* A notice from the instance: its body as written, line breaks and all. Long
+   ones (the v2 list of what became a site) scroll inside the row rather than
+   pushing every other notification off the bottom. */
+.notice {
+  margin-top: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+  white-space: pre-line;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}

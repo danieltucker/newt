@@ -16,12 +16,25 @@ export interface FeedSubscription {
   /** The publisher's own title, from the shared Feed row. May be "". */
   title?: string;
   lastCheckedAt?: string | null;
+  /** Favorites fill the tile grid at the top of the sidebar. */
+  favorite?: boolean;
+  /** When it became a favorite; orders the favorites, oldest first. */
+  favoritedAt?: string | null;
+  /** A tint somebody chose (#RRGGBB). Null means derive it from the site. */
+  color?: string | null;
+  /**
+   * Where the site lives, as bookmarks stored it: host plus any path, no
+   * scheme unless http (`github.com/someone`). Null means the feed's own host.
+   * See utils/site for everything derived from it.
+   */
+  siteDomain?: string | null;
+  /** Articles neither read nor dismissed, capped at 100. From GET /feeds and every read-state change. */
+  unreadCount?: number;
 }
 
 /**
- * A category in the feed reader - "Tech news", "Local", "Auto". Deliberately
- * separate from bookmark `Folder`: the feed is one river you read on its own
- * terms, and where a *link* is filed says nothing about its publisher.
+ * A folder of sites - "Tech news", "Local", "Auto". Called a "category" before
+ * v2 and still `feedFolderId` in the API; the interface says Folder.
  */
 export interface FeedFolder {
   id: string;
@@ -278,7 +291,10 @@ export type NotificationType =
   // types are actorless (a feed is not a person) and put the feed URL in
   // articleUrl. 'feed_failing' repeats while a feed stays broken; 'feed_disabled'
   // fires once, when the refresher gives up and stops polling it.
-  | 'user_new' | 'feed_failing' | 'feed_disabled';
+  | 'user_new' | 'feed_failing' | 'feed_disabled'
+  // From the instance itself, with its message in `body`. First used for the
+  // v2 notice listing which bookmarks became sites and which were removed.
+  | 'system_notice';
 
 export interface AppNotification {
   id: string;
@@ -290,6 +306,8 @@ export interface AppNotification {
   // Set on 'report_new' only: which report the alert opens in the moderation
   // queue. Null on every other type.
   reportId: string | null;
+  /** Plain text with line breaks; set on 'system_notice' only. */
+  body?: string | null;
   read: boolean;
   createdAt: string;
 }

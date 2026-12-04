@@ -135,56 +135,90 @@ Three PRs, each leaving the app working: 1a only adds, 1b switches the UI over,
 
 ### 1b · Client switches to sites
 
-- [ ] **Sidebar** (`FolderSidebar`, `ShellRail`) shows folders of sites, using
-      the same favicon tiles with their tints and an unread badge
-  - Favorites fill the tile grid at the top, which today holds pinned bookmarks
-  - **A folder row shows only its name.** The **+** button and the expand
-    chevron go, giving the name the room it's cut off for today. The **···**
-    menu appears over the end of the row on hover, the way it does on tiles
-    (always visible on touch).
+- [x] **Sidebar** (`SiteSidebar`, formerly `FolderSidebar`, plus `ShellRail`)
+      shows folders of sites, using the same favicon tiles with their tints
+      and a quiet unread count. The group is labelled "Sites".
+  - Favorites fill the tile grid at the top, in the order they were favorited
+  - **A folder row shows only its dot and name.** The **+** button and the
+    expand chevron are gone. The **···** menu floats over the end of the row
+    on hover (always visible on touch).
   - **Clicking a folder expands it in place.** Clicking a site opens the
-    website. The site's **···** menu holds edit, move, favorite, site page
-    (`/s/<domain>`) and unfollow.
-  - Drag to reorder, and drag between folders, using the existing dnd-kit setup
-- [ ] **"Folder" replaces "Category"** everywhere in the UI: filter bar, feed
-      manager, settings, OPML import, console. Code and API names
-      (`feedFolderId`) stay the same.
-- [ ] **"Add site" replaces "Add link"** (`AddLinkModal` → `AddSiteModal`):
-      paste an address, preview the discovered feed, choose a folder,
-      optionally favorite it. If no feed is found, it says so and saves nothing.
-- [ ] The follow button (`FollowBlogButton`, `routes/blogs.ts` follow) subscribes
-      to the person's blog and files it in a folder. It stops creating a
-      bookmark tile.
-- [ ] OPML import/export, which already exists in Settings, moves to the sidebar
-      footer and the empty state: it's the RSS reader's version of "bring your
-      bookmarks"
-- [ ] Console: `add` adds a site, `folder` opens a site folder
-- [ ] The notification bell renders `system_notice` (its `body`, as plain text
-      with line breaks). This must ship in v2.0, before the migration script
-      runs in production, or the notice it sends is invisible.
-- [ ] **Empty favorites after migration.** Every pinned bookmark in the dev
-      data was an app launcher with no feed (Mail, Calendar, Plex, YouTube), so
-      after migration the favorites grid starts empty. Its empty state should
-      say how to favorite a site, not just collapse.
-- [ ] Pass OPML `htmlUrl` as `siteUrl` in the batch import, so imported sites
-      get the right favicon and tint
+    website. The site's **···** menu holds Favorite/Unfavorite, Edit…, Site
+    page and Unfollow, and moving a site is done in Edit.
+  - An **Unfiled** group appears when sites have no folder
+  - Drag reorders folders, and sites within a folder (new `PUT /feeds/reorder`)
+  - Empty state (nothing followed): Add a site and Import OPML
+- [ ] Drag a site *between* folders. Deferred: moving is in the Edit dialog
+      for now. Nested dnd-kit contexts across folders is its own piece of work.
+- [x] **"Folder" replaces "Category"** in the UI: the filter bar, the feed
+      manager and "Uncategorised" (now "Unfiled"). Code and API names
+      (`feedFolderId`) are unchanged.
+- [x] **"Follow a site" replaces "Add a link"** (`AddSiteModal`): paste an
+      address, choose a folder, optionally favorite it. If there's no feed,
+      it shows the server's reason and saves nothing. *There's no separate
+      preview step: pressing Follow is the check.*
+- [x] **Edit site** (`EditSiteModal`): name, where it opens, feed address,
+      color, folder, favorite, unfollow
+- [x] The follow button (`FollowBlogButton`, `routes/blogs.ts` follow)
+      subscribes to the person's blog, optionally in a folder, with the site
+      pointing at their profile. It no longer creates a bookmark tile.
+- [x] **OPML import and export** (`ImportOpmlModal`, `utils/opml.ts`).
+      *Correction: the plan said this already existed in Settings. It didn't,
+      so it was built here.*
+  - Reached from the sidebar footer, its empty state, and Settings → Advanced
+  - Outlines become folders, `htmlUrl` sets where a site opens
+  - Imports 50 at a time with progress, and reports each skipped feed with
+    its reason
+- [x] Console: `add site` follows a site (and shows the server's reason when
+      there's no feed). `folder <name>` opens that folder in the sidebar.
+- [x] The notification bell renders `system_notice` as "Newt" plus its body,
+      as plain text
+- [x] Empty favorites say how to favorite a site
+- [x] Search: the Bookmarks tab is now **Sites**, the sites you follow,
+      searched locally. Old `?kind=bookmarks` links land on it.
+- [x] Settings:
+  - the bookmark layout picker is gone
+  - "Bookmarks" open-mode is now "Sites" (still stored as `bookmarkOpenMode`)
+  - the bookmarklet reads "Follow This Site" and still sends `add-bookmark`,
+    so ones already dragged out keep working
+- [x] Dead client code deleted:
+  - components: `BookmarksGrid`, `SiteTile`, `AddLinkTile`, `FeedOfferPrompt`,
+    `ImportBookmarksModal`
+  - hooks: `useBookmarks`, `useFolders`
+  - utils: `parseBookmarks`
 
-### 1c · Remove bookmarks
+  This happened here rather than in 1c because nothing referenced them once
+  the sidebar switched.
+- [x] **Checked in the running app** (scratch copy of the dev database, after
+      the migration, signed in as `maren`). These all worked:
+  - the sidebar, expanding folders, the row hover
+  - the menu and favoriting
+  - the folder-row `···`
+  - the "No RSS or Atom feed found" error in Follow a site
 
-- [ ] Server: delete `routes/bookmarks.ts`, `routes/folders.ts`, their
-      `app.ts` lines, `GET /feeds/importable`, `syncBookmarkBadges`, and the
-      bookmark feed-offer path (with `bookmarkFeedOffer.routes.test.ts`)
-- [ ] Search: drop the bookmarks corpus (`lib/search.ts`, `routes/search.ts`,
-      `utils/searchUrl.ts`). Sites you follow take its place.
+### 1c · Remove bookmarks (server side and leftovers)
+
+- [ ] Server:
+  - delete `routes/bookmarks.ts`, `routes/folders.ts` and their `app.ts` lines
+  - delete `GET /feeds/importable`, `syncBookmarkBadges` and the `bookmarks`
+    half of the badge responses
+  - delete the bookmark feed-offer path (with `bookmarkFeedOffer.routes.test.ts`)
+- [ ] Feed manager: remove the "From your bookmarks" tab and its
+      `importable` / `onRefreshImportable` props (passed empty in 1b)
+- [ ] Server search: check `lib/search.ts` for any bookmark corpus left
 - [ ] `routes/sites.ts`: drop the bookmark section. The site page shows the
       subscription, its folder and the favorite state.
-- [ ] Admin stats: subscription counts in place of bookmark counts
-- [ ] Client: delete `BookmarksGrid`, `EditBookmarkModal`, `ImportBookmarksModal`,
-      `FeedOfferPrompt`, `useBookmarks`, `useFolders`, `parseBookmarks`, and the
-      bookmark layout and open-mode settings
+- [ ] Admin stats and user list: subscription counts in place of bookmark
+      counts (`AdminPage` sorts by `bookmarks`)
 - [ ] `seedShowcase.ts`: sites and favorites, no bookmarks
+- [ ] A followed person's site shows their avatar rather than the instance's
+      favicon (the bookmark tile used the avatar)
 - [ ] `grep -ri bookmark client/src server/src` matches only the migration
-      script and the two schema models waiting for v2.0.1
+      script, the two schema models waiting for v2.0.1, `bookmarkOpenMode`
+      and the bookmarklet intent
+- [ ] Not reproduced, worth a look: one run logged a React duplicate-key
+      warning in `FeedPanel`, right after the migration had fetched five new
+      feeds
 
 ## Phase 2 · Favorites get more of the page
 
@@ -362,7 +396,7 @@ Questions 1, 2, 3, 5 and 6 are settled. See the decision log.
 | 2026-12-04 | CI applies migrations to an empty database but does **not** run a schema drift check | `migrate diff` always reports the generated `tsvector` search columns and `LlmCredential.updatedAt`'s default, which `schema.prisma` can't express, so a drift check would fail every run |
 | 2026-12-04 | Production runtime moves to Node 26 | Node 20 reached end of life in April 2026. 26 is the LTS line and the version every local build and test already runs on. The new CI image-build job verifies the Dockerfiles before `publish.yml` does |
 | 2026-12-04 | Sidebar: clicking a folder expands it in place, clicking a site opens the website, and **···** holds editing. Folder rows lose the **+** and the expand chevron, and **···** sits over the end of the row on hover | Folder names were being cut off by three controls. The tile grid already uses the overlapping menu, so the rows match it |
-| 2026-12-04 | Folders expand in place only. The right-side panel layout is removed | Follows from "clicking a folder expands it". *Interpretation, not yet confirmed: say so if the panel layout should stay as an option* |
+| 2026-12-04 | Folders expand in place only. The right-side panel layout is removed | Follows from "clicking a folder expands it". Confirmed 2026-12-04 |
 | 2026-12-04 | The UI says **Folder**, not Category | There is now only one kind of folder. Code and API names stay as they are |
 | 2026-12-04 | Bookmarks that fail the SSRF gate (NAS, router, `localhost`) count as "no feed" and are deleted | The server can never fetch them, so they can never be sites |
 | 2026-12-04 | Analytics is **admin-only** | Instance health and onboarding are an operator's questions. No per-user analytics view in v2.0 |
@@ -370,3 +404,6 @@ Questions 1, 2, 3, 5 and 6 are settled. See the decision log.
 | 2026-12-04 | Sites behind bot protection count as `unreachable`, are kept for re-runs, and are removed by `--final` | The dry run marked Stack Overflow, npm, Etsy, eBay, Newegg and Autoblog unreachable. Their homepages refuse our fetcher (403/challenge), though some of them do publish feeds. That's the same answer someone adding them by hand would get today. Known limitation, not fixed in v2.0 |
 | 2026-12-04 | The migration notice is a `system_notice` notification with a plain-text `body` | There's no SMTP on this server, and the bell is where people already look. One notice per person per run |
 | 2026-12-04 | A GitHub profile URL resolves to `github.com/<user>.atom` (public activity) | The dry run would have deleted a GitHub profile bookmark as "no feed": the profile page doesn't advertise its feed. Orgs have no such feed and fall through to discovery as before |
+| 2026-12-04 | `siteDomain` stores host plus path, the way `Bookmark.domain` did, not just the host | Clicking a site opens it, and a GitHub profile or a path-based blog is that page, not the host front door. Favicon and tint come from the host part |
+| 2026-12-04 | OPML import/export built in 1b | The plan wrongly said it existed. The sidebar empty state needs it, and it is how people bring a reading list from another reader |
+| 2026-12-04 | Site menu labels are "Favorite" / "Unfavorite" | "Remove from favorites" wrapped onto two lines in the rail; seen in the running app |

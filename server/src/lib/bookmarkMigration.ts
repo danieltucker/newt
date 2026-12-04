@@ -1,5 +1,5 @@
 import { canonicalFeedKey } from './feedUtils';
-import { deriveColor, siteHostOf } from './siteAddress';
+import { deriveColor, siteHostOf, siteAddressOf } from './siteAddress';
 import type { FeedFailure } from './feedDiscovery';
 
 // v2 turns bookmarks into sites: a bookmark whose site has a feed becomes a
@@ -142,6 +142,7 @@ export function planUserMigration(input: MigrationInput): MigrationPlan {
     }
 
     const host = siteHostOf(b.domain);
+    const address = siteAddressOf(b.domain);
     const color = chosenColor(b.color, host);
     const key = canonicalFeedKey(outcome.url);
 
@@ -153,7 +154,7 @@ export function planUserMigration(input: MigrationInput): MigrationPlan {
       merge.bookmarkIds.push(b.id);
       if (b.pinned && !existing.favorite) merge.data.favorite = true;
       if (color && !existing.color && !merge.data.color) merge.data.color = color;
-      if (host && !existing.siteDomain && !merge.data.siteDomain) merge.data.siteDomain = host;
+      if (address && !existing.siteDomain && !merge.data.siteDomain) merge.data.siteDomain = address;
       mergeById.set(existing.id, merge);
       plan.converted.push(note(b, 'merged'));
       continue;
@@ -191,7 +192,7 @@ export function planUserMigration(input: MigrationInput): MigrationPlan {
       folder,
       favorite: b.pinned,
       color,
-      siteDomain: host,
+      siteDomain: address,
     };
     createByKey.set(key, create);
     subscriptionCount++;

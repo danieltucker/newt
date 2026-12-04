@@ -107,7 +107,7 @@ function CategorySelect({ value, onChange, folders, onCreateFolder, className, a
       setNaming(false);
       setName('');
     } catch (e) {
-      setError(apiErrorText(e, "Couldn't create that category"));
+      setError(apiErrorText(e, "Couldn't create that folder"));
     } finally {
       setBusy(false);
     }
@@ -126,8 +126,8 @@ function CategorySelect({ value, onChange, folders, onCreateFolder, className, a
           ref={nameRef}
           className={styles.categoryNameInput}
           value={name}
-          placeholder="Category name — Tech, Local news, Auto…"
-          aria-label="New category name"
+          placeholder="Folder name — Tech, Local news, Auto…"
+          aria-label="New folder name"
           onChange={e => { setName(e.target.value); setError(''); }}
           onKeyDown={e => {
             // This sits inside the add-feed <form>; without preventDefault,
@@ -161,12 +161,12 @@ function CategorySelect({ value, onChange, folders, onCreateFolder, className, a
         onChange(e.target.value);
       }}
     >
-      <option value={UNCATEGORIZED}>Uncategorised</option>
+      <option value={UNCATEGORIZED}>Unfiled</option>
       {folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
       {/* Last, and after the real destinations, because it is the odd one out:
           everything above is a place to put this feed, and this is a thing to
           do first. */}
-      <option value={NEW_CATEGORY}>+ New category…</option>
+      <option value={NEW_CATEGORY}>+ New folder…</option>
     </select>
   );
 }
@@ -259,14 +259,14 @@ function FeedRow({ feed, folders, onUpdate, onRemove, onCreateFolder }: {
         onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false); }}
       />
 
-      <label className={styles.fieldLabel}>Category</label>
+      <label className={styles.fieldLabel}>Folder</label>
       <CategorySelect
         className={styles.select}
         value={folderId}
         onChange={setFolderId}
         folders={folders}
         onCreateFolder={onCreateFolder}
-        ariaLabel="Category for this feed"
+        ariaLabel="Folder for this site"
       />
 
       {error && <div className={styles.error}>{error}</div>}
@@ -342,14 +342,14 @@ function CategoryHeader({ folder, count, onUpdate, onRemove }: {
       {confirming ? (
         <span className={styles.confirmRow}>
           {/* Says what it will and won't do: the feeds are not going anywhere. */}
-          <span className={styles.confirmText}>Delete category? Its feeds move to Uncategorised.</span>
+          <span className={styles.confirmText}>Delete folder? Its sites become unfiled.</span>
           <button className={styles.confirmYes} onClick={() => onRemove(folder.id)}>Delete</button>
           <button className={styles.confirmNo} onClick={() => setConfirming(false)}>Cancel</button>
         </span>
       ) : (
         <>
-          <button className={styles.feedEdit} onClick={() => { setName(folder.name); setColor(folder.color); setEditing(true); }} title="Rename category"><PencilIcon /></button>
-          <button className={styles.feedRemove} onClick={() => setConfirming(true)} title="Delete category"><XIcon /></button>
+          <button className={styles.feedEdit} onClick={() => { setName(folder.name); setColor(folder.color); setEditing(true); }} title="Rename folder"><PencilIcon /></button>
+          <button className={styles.feedRemove} onClick={() => setConfirming(true)} title="Delete folder"><XIcon /></button>
         </>
       )}
     </div>
@@ -563,7 +563,7 @@ export default function FeedManagerModal({
             onChange={setTargetFolder}
             folders={folders}
             onCreateFolder={onCreateFolder}
-            ariaLabel="Category for the new feed"
+            ariaLabel="Folder for the new site"
           />
           <button className={styles.primaryBtn} type="submit" disabled={!urlInput.trim() || checking}>
             {checking ? 'Checking…' : 'Add'}
@@ -646,7 +646,7 @@ export default function FeedManagerModal({
                 <div className={styles.group}>
                   <div className={styles.categoryHeader}>
                     <span className={styles.categoryDot} style={{ background: 'var(--text-dim, #888)' }} aria-hidden />
-                    <span className={styles.categoryName}>Uncategorised</span>
+                    <span className={styles.categoryName}>Unfiled</span>
                     <span className={styles.categoryCount}>{grouped.uncategorized.length}</span>
                   </div>
                   {grouped.uncategorized.map(f => (

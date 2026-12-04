@@ -102,3 +102,33 @@ export async function syncBookmarkBadges(
 
   return changed;
 }
+
+/**
+ * Unread counts for this user's sites whose feed is in `feedIds`, as
+ * `{ id: subscriptionId, unreadCount }`. The sidebar's badges in v2, sent back
+ * by every endpoint that changes read state so the client can update without
+ * refetching the list.
+ *
+ * Unlike syncBookmarkBadges nothing is persisted: there is no cached count to
+ * drift, because the count is computed when asked, the same way GET /feeds
+ * computes it.
+ */
+export async function siteUnreadCounts(
+  userId: string,
+  feedIds: string[],
+): Promise<{ id: string; unreadCount: number }[]> {
+  if (feedIds.length === 0) return [];
+  const subs = await prisma.feedSubscription.findMany({ where: { userId }, select: { id: true, url: true } });
+  if (subs.length === 0) return [];
+  const feeds = await prisma.feed.findMany({
+    where: { id: { in: feedIds } },
+    select: { id: true, canonicalKey: true },
+  });
+  const feedIdByKey = new Map(feeds.map(f => [f.canonicalKey, f.id]));
+  const targets = subs
+    .map(s => ({ id: s.id, feedId: feedIdByKey.get(canonicalFeedKey(s.url)) }))
+    .filter((t): t is { id: string; feedId: string } => t.feedId !== undefined);
+  if (targets.length === 0) return [];
+  const counts = await feedUnreadCounts(userId, [...new Set(targets.map(t => t.feedId))]);
+  return targets.map(t => ({ id: t.id, unreadCount: counts.get(t.feedId) ?? 0 }));
+}

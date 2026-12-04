@@ -2,10 +2,10 @@ import { Router, Response } from 'express';
 import prisma from '../lib/prisma';
 import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth';
 import { ensureFeeds, refreshStaleFeeds } from '../lib/feedRefresh';
-import { syncBookmarkBadges, feedUnreadCounts } from '../lib/unread';
+import { syncBookmarkBadges, feedUnreadCounts, siteUnreadCounts } from '../lib/unread';
 import { canonicalFeedKey } from '../lib/feedUtils';
 import {
-  normalizeFeedUrl, vouchedFeedKeys, resolveSiteFeed, siteHostOf, isHexColor, mapWithConcurrency,
+  normalizeFeedUrl, vouchedFeedKeys, resolveSiteFeed, siteHostOf, siteAddressOf, isHexColor, mapWithConcurrency,
 } from '../lib/siteAddress';
 import { blockedRuleFor, blockedMessage } from '../lib/feedBlocklist';
 import { perUserLimiter } from '../lib/rateLimit';
@@ -218,7 +218,14 @@ router.post('/', async (req: AuthRequest, res: Response): Promise<void> => {
     const name = typeof body.name === 'string' && body.name.trim()
       ? body.name.trim().slice(0, MAX_FEED_NAME)
       : '';
-    const siteDomain = siteHostOf(typeof body.siteUrl === 'string' && body.siteUrl.trim() ? body.siteUrl : rawUrl);
+    // Where clicking the site goes. An explicit siteUrl wins. Otherwise it's
+    // the page the person typed, unless what they typed was the feed itself,
+    // which nobody wants to "visit": then just the feed's host.
+    const siteDomain = typeof body.siteUrl === 'string' && body.siteUrl.trim()
+      ? siteAddressOf(body.siteUrl)
+      : typed && canonicalFeedKey(typed) === canonicalFeedKey(url)
+        ? siteHostOf(url)
+        : siteAddressOf(rawUrl);
 
     const sub = await prisma.feedSubscription.create({
       data: { userId: req.userId!, url, name, position: count, feedFolderId, siteDomain },
@@ -345,7 +352,10 @@ router.post('/batch', async (req: AuthRequest, res: Response): Promise<void> => 
       }
 
       const name = typeof item.name === 'string' ? item.name.trim().slice(0, MAX_FEED_NAME) : '';
-      const siteDomain = siteHostOf(typeof item.siteUrl === 'string' && item.siteUrl.trim() ? item.siteUrl : url);
+      // An OPML outline's htmlUrl is the site; without one, the feed's host.
+      const siteDomain = typeof item.siteUrl === 'string' && item.siteUrl.trim()
+        ? siteAddressOf(item.siteUrl)
+        : siteHostOf(url);
       try {
         const sub = await prisma.feedSubscription.create({
           data: { userId: req.userId!, url, name, position, feedFolderId, siteDomain },
@@ -392,6 +402,43 @@ function colorForCategory(name: string): string {
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
   return PALETTE[h % PALETTE.length];
 }
+
+// Reorder sites, and move them between folders, in one call: the sidebar's
+// drag-and-drop sends the new order of every site it touched. `feedFolderId`
+// is optional per row; when present (a string, or null for unfiled) the site is
+// moved there. Every row is scoped to the caller, and every folder named has to
+// be theirs, so this can't file a site into somebody else's folder or move
+// somebody else's site.
+router.put('/reorder', async (req: AuthRequest, res: Response): Promise<void> => {
+  const rows = req.body;
+  if (!Array.isArray(rows) || rows.length > MAX_FEEDS_PER_USER) {
+    res.status(400).json({ error: 'An array of { id, position } is expected' }); return;
+  }
+  type Row = { id: string; position: number; feedFolderId?: string | null };
+  const valid = rows.every((r: unknown) => {
+    const row = r as Record<string, unknown>;
+    return row && typeof row.id === 'string'
+      && Number.isInteger(row.position) && (row.position as number) >= 0
+      && (row.feedFolderId === undefined || row.feedFolderId === null || typeof row.feedFolderId === 'string');
+  });
+  if (!valid) { res.status(400).json({ error: 'An array of { id, position } is expected' }); return; }
+
+  const folderIds = [...new Set((rows as Row[]).map(r => r.feedFolderId).filter((f): f is string => typeof f === 'string'))];
+  if (folderIds.length > 0) {
+    const owned = await prisma.feedFolder.findMany({
+      where: { id: { in: folderIds }, userId: req.userId! },
+      select: { id: true },
+    });
+    if (owned.length !== folderIds.length) { res.status(404).json({ error: 'That folder no longer exists' }); return; }
+  }
+
+  await prisma.$transaction((rows as Row[]).map(r =>
+    prisma.feedSubscription.updateMany({
+      where: { id: r.id, userId: req.userId! },
+      data: { position: r.position, ...(r.feedFolderId !== undefined ? { feedFolderId: r.feedFolderId } : {}) },
+    })));
+  res.json({ ok: true });
+});
 
 // Change a site: rename it, move it to another folder, favorite it, tint it, or
 // re-point it at a different feed URL. The row survives all of these, which is
@@ -442,9 +489,9 @@ router.patch('/:id', async (req: AuthRequest, res: Response): Promise<void> => {
     if ('siteDomain' in body) {
       if (body.siteDomain === null) data.siteDomain = null;
       else {
-        const host = typeof body.siteDomain === 'string' ? siteHostOf(body.siteDomain) : null;
-        if (!host) { res.status(400).json({ error: 'siteDomain must be a host name or null' }); return; }
-        data.siteDomain = host;
+        const address = typeof body.siteDomain === 'string' ? siteAddressOf(body.siteDomain) : null;
+        if (!address) { res.status(400).json({ error: 'siteDomain must be a web address or null' }); return; }
+        data.siteDomain = address;
       }
     }
 
@@ -1014,8 +1061,8 @@ router.post('/refresh', async (req: AuthRequest, res: Response): Promise<void> =
 // Marks items read for this user (idempotent) and redraws the unread badge on
 // the site tiles whose feed those items belong to. The badge is recomputed from
 // read-state rather than decremented, so it always matches what the feed shows.
-// Returns the bookmarks whose counts changed so the client can sync badges
-// without a refetch.
+// Returns the new badge counts so the client can sync them without a refetch:
+// `sites` for the v2 sidebar, `bookmarks` until bookmarks are removed (1c).
 router.post('/articles/read', async (req: AuthRequest, res: Response): Promise<void> => {
   const ids: unknown = req.body?.itemIds;
   if (!Array.isArray(ids) || ids.some(i => typeof i !== 'string')) {
@@ -1023,7 +1070,7 @@ router.post('/articles/read', async (req: AuthRequest, res: Response): Promise<v
     return;
   }
   const itemIds = (ids as string[]).slice(0, 200);
-  if (itemIds.length === 0) { res.json({ bookmarks: [] }); return; }
+  if (itemIds.length === 0) { res.json({ bookmarks: [], sites: [] }); return; }
 
   try {
     // Every copy of each story, not just the card that was scrolled past — the
@@ -1039,7 +1086,7 @@ router.post('/articles/read', async (req: AuthRequest, res: Response): Promise<v
     });
     const alreadyRead = new Set(already.map(r => r.itemId));
     const fresh = allIds.filter(id => !alreadyRead.has(id));
-    if (fresh.length === 0) { res.json({ bookmarks: [] }); return; }
+    if (fresh.length === 0) { res.json({ bookmarks: [], sites: [] }); return; }
 
     const items = await prisma.feedItem.findMany({
       where: { id: { in: fresh } },
@@ -1051,7 +1098,7 @@ router.post('/articles/read', async (req: AuthRequest, res: Response): Promise<v
     });
 
     const feedIds = [...new Set(items.map(i => i.feedId))];
-    res.json({ bookmarks: await syncBookmarkBadges(req.userId!, feedIds) });
+    res.json(await badgeUpdates(req.userId!, feedIds));
   } catch (err) {
     logger.error(err, 'Mark articles read error');
     res.status(500).json({ error: 'Server error' });
@@ -1065,7 +1112,7 @@ router.post('/articles/read', async (req: AuthRequest, res: Response): Promise<v
 router.post('/articles/read-all', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const subs = await scopedFeeds(req.userId!, req.body?.folder ?? req.query.folder, req.body?.feed ?? req.query.feed);
-    if (subs.length === 0) { res.json({ itemIds: [], bookmarks: [] }); return; }
+    if (subs.length === 0) { res.json({ itemIds: [], bookmarks: [], sites: [] }); return; }
 
     const feeds = await ensureFeeds(subs.map(s => s.url));
     const items = await prisma.feedItem.findMany({
@@ -1077,7 +1124,7 @@ router.post('/articles/read-all', async (req: AuthRequest, res: Response): Promi
       select: { id: true, feedId: true },
       take: 5000,
     });
-    if (items.length === 0) { res.json({ itemIds: [], bookmarks: [] }); return; }
+    if (items.length === 0) { res.json({ itemIds: [], bookmarks: [], sites: [] }); return; }
 
     await prisma.readFeedItem.createMany({
       data: items.map(i => ({ userId: req.userId!, itemId: i.id })),
@@ -1085,10 +1132,7 @@ router.post('/articles/read-all', async (req: AuthRequest, res: Response): Promi
     });
 
     const feedIds = [...new Set(items.map(i => i.feedId))];
-    res.json({
-      itemIds: items.map(i => i.id),
-      bookmarks: await syncBookmarkBadges(req.userId!, feedIds),
-    });
+    res.json({ itemIds: items.map(i => i.id), ...(await badgeUpdates(req.userId!, feedIds)) });
   } catch (err) {
     logger.error(err, 'Mark all articles read error');
     res.status(500).json({ error: 'Server error' });
@@ -1103,13 +1147,22 @@ router.post('/articles/read-all', async (req: AuthRequest, res: Response): Promi
 // act on all of them now, so the badges that change are those of every feed
 // that was carrying it.
 async function badgesForItems(userId: string, itemIds: string[]) {
-  if (itemIds.length === 0) return [];
+  if (itemIds.length === 0) return { bookmarks: [], sites: [] };
   const items = await prisma.feedItem.findMany({
     where: { id: { in: itemIds } },
     select: { feedId: true },
   });
-  if (items.length === 0) return [];
-  return syncBookmarkBadges(userId, [...new Set(items.map(i => i.feedId))]);
+  if (items.length === 0) return { bookmarks: [], sites: [] };
+  return badgeUpdates(userId, [...new Set(items.map(i => i.feedId))]);
+}
+
+// Both kinds of badge after a read-state change. Bookmarks go in 1c.
+async function badgeUpdates(userId: string, feedIds: string[]) {
+  const [bookmarks, sites] = await Promise.all([
+    syncBookmarkBadges(userId, feedIds),
+    siteUnreadCounts(userId, feedIds),
+  ]);
+  return { bookmarks, sites };
 }
 
 router.delete('/articles/:articleId', async (req: AuthRequest, res: Response): Promise<void> => {
@@ -1122,7 +1175,7 @@ router.delete('/articles/:articleId', async (req: AuthRequest, res: Response): P
       data: ids.map(itemId => ({ userId: req.userId!, itemId })),
       skipDuplicates: true,
     });
-    res.json({ ok: true, bookmarks: await badgesForItems(req.userId!, ids) });
+    res.json({ ok: true, ...(await badgesForItems(req.userId!, ids)) });
   } catch (err) {
     logger.error(err, 'Dismiss article error');
     res.status(500).json({ error: 'Server error' });
@@ -1139,7 +1192,7 @@ router.post('/articles/:articleId/restore', async (req: AuthRequest, res: Respon
     await prisma.dismissedFeedItem.deleteMany({
       where: { userId: req.userId!, itemId: { in: ids } },
     });
-    res.json({ ok: true, bookmarks: await badgesForItems(req.userId!, ids) });
+    res.json({ ok: true, ...(await badgesForItems(req.userId!, ids)) });
   } catch (err) {
     logger.error(err, 'Restore article error');
     res.status(500).json({ error: 'Server error' });

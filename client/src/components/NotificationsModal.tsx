@@ -161,6 +161,11 @@ export default function NotificationsModal({
                           and it was the only unlinked mention of a person left
                           in the app - the avatar beside it already routed. */}
                       <div><ActorLine notification={n} onView={onViewProfile} /></div>
+                      {/* A notice from the instance carries its whole message.
+                          Plain text, rendered as text, so nothing in it is markup. */}
+                      {n.type === 'system_notice' && n.body && (
+                        <div className={styles.notice}>{n.body}</div>
+                      )}
                       {report ? (
                         <button
                           className={styles.articleLink}

@@ -1,24 +1,22 @@
-import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, lazy, Suspense } from 'react';
+import { useState, useRef, useCallback, useEffect, useMemo, lazy, Suspense } from 'react';
 import styles from './NewTabPage.module.css';
 import ShellBar, { RAIL_NARROW } from '../components/ShellBar';
 import SiteFooter from '../components/SiteFooter';
 import BackToTop from '../components/BackToTop';
-import FeedOfferPrompt from '../components/FeedOfferPrompt';
 import { toggleFavorite } from '../utils/favoriteTags';
 import SearchBar from '../components/SearchBar';
-import FolderSidebar, { PinGrid } from '../components/FolderSidebar';
+import SiteSidebar, { FavoritesGrid, SiteActions } from '../components/SiteSidebar';
 import ShellRail from '../components/ShellRail';
-import BookmarksGrid from '../components/BookmarksGrid';
 import ReadingList from '../components/ReadingList';
-import AddLinkModal from '../components/AddLinkModal';
+import AddSiteModal from '../components/AddSiteModal';
 import NewFolderModal from '../components/NewFolderModal';
-import EditBookmarkModal from '../components/EditBookmarkModal';
+import EditSiteModal from '../components/EditSiteModal';
 import EditFolderModal from '../components/EditFolderModal';
 import type { UserProfile } from './SettingsPage';
 import { SETTINGS_PATH, settingsPathFor, type SettingsSection } from '../utils/settingsUrl';
 import { searchPathFor, type SearchFilter } from '../utils/searchUrl';
 import { ADMIN_PATH, adminPathFor, type AdminTab } from '../utils/adminUrl';
-import ImportBookmarksModal from '../components/ImportBookmarksModal';
+import ImportOpmlModal from '../components/ImportOpmlModal';
 import ArticleModal from '../components/ArticleModal';
 import Console from '../components/Console';
 import FeedPanel from '../components/FeedPanel';
@@ -78,24 +76,22 @@ import { blogPathFor, blogRefOfUrl } from '../utils/blogUrl';
 import { profilePathFor } from '../utils/profileUrl';
 import { sitePathFor } from '../utils/siteUrl';
 import { exploreArticlePath, exploreAskPath, exploreReferencePath } from '../utils/researchUrl';
-import { canonicalFeedUrl } from '../utils/feedKey';
 import { canonicalArticleKey } from '../utils/articleKey';
 import { articleEmbed } from '../utils/noteEmbed';
 import { postReferences } from '../utils/postReferences';
 import { stashSeed } from '../utils/composerSeed';
 import { fetchPageMeta, hostOf } from '../utils/pageMeta';
-import { useFolders } from '../hooks/useFolders';
-import { useFeeds, useImportableFeeds, useSuggestedFeeds } from '../hooks/useFeeds';
+import { useFeeds, useSuggestedFeeds } from '../hooks/useFeeds';
 import { useNotifications } from '../hooks/useNotifications';
-import { useBookmarks } from '../hooks/useBookmarks';
 import { useReadingList } from '../hooks/useReadingList';
 import { useMyPosts } from '../hooks/useBlog';
 import { useReadingFolders, nextShelfColor } from '../hooks/useReadingFolders';
 import { useSettings, NoteDoc, NoteFolder } from '../hooks/useSettings';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useLlm } from '../hooks/useLlm';
-import { apiGet, apiFetch, apiPost, apiPut } from '../services/api';
-import { Bookmark, Folder, CommentPrefs } from '../types';
+import { apiGet } from '../services/api';
+import { siteAddress, siteName } from '../utils/site';
+import { FeedFolder, FeedSubscription, CommentPrefs } from '../types';
 import { ThemeSetting, ResolvedTheme } from '../App';
 
 // Background depth - max px each blob leans as the cursor crosses the viewport.
@@ -207,25 +203,15 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     updateSetting({ favoriteTags });
   }, [updateSetting]);
 
-  const {
-    folders, createFolder, updateFolder, deleteFolder, reorderFolders,
-  } = useFolders(accessToken);
-  const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (folders.length > 0 && !activeFolderId) {
-      setActiveFolderId(folders[0].id);
-    }
-  }, [folders, activeFolderId]);
-
-  // ── Feeds ──────────────────────────────────────────────────────────────
-  // Independent of bookmark folders since v1.11.0: one river, filed into its
-  // own categories, managed from its own modal.
+  // ── Sites ──────────────────────────────────────────────────────────────
+  // The sites you follow and their folders. In v2 this is what the sidebar is
+  // (sites replaced bookmarks) as well as what the river reads from.
   const {
     subscriptions, folders: feedFolders, loaded: feedsLoaded,
     addFeed, addFeeds, updateFeed, removeFeed,
+    setFavorite, reorderSites, applyUnreadCounts, markFolderRead,
     createFolder: createFeedFolder, updateFolder: updateFeedFolder, removeFolder: removeFeedFolder,
-    reload: reloadFeeds,
+    reorderFolders: reorderFeedFolders,
   } = useFeeds(accessToken);
   const [showFeedManager, setShowFeedManager] = useState(false);
   const rssOn = settings.rssEnabled !== false;
@@ -234,15 +220,8 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // when it's actually going to appear; the manager asks whenever it's open.
   const needsOnboarding = rssOn && settingsLoaded && feedsLoaded
     && settings.feedOnboarded !== true && subscriptions.length === 0;
-  const { importable, reload: reloadImportable } = useImportableFeeds(accessToken, showFeedManager);
   const { suggested } = useSuggestedFeeds(accessToken, showFeedManager || needsOnboarding);
 
-  const { bookmarks, setBookmarks, addBookmark, updateBookmark, deleteBookmark, reorderBookmarks, persistBookmarkOrder, checkFeed, discoverFeed, followFeed, markVisited } = useBookmarks(accessToken, activeFolderId);
-
-  // The pending "this site has a feed" question, or null. One at a time: adding
-  // two bookmarks in a row replaces the question rather than stacking cards, and
-  // the second is the one the user is thinking about.
-  const [feedOffer, setFeedOffer] = useState<{ bookmarkId: string; title: string } | null>(null);
   // Held whole as well as destructured: the embedded ProfilePage takes the
   // binding so its Library tab shares this exact list instead of loading a
   // second copy that would drift from it.
@@ -289,83 +268,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     return created.id;
   }, [createReadingFolder, readingFolders]);
 
-  const CACHE_KEY = `bfc_${username}`;
-
-  const [bookmarksByFolder, setBookmarksByFolder] = useState<Record<string, Bookmark[]>>(() => {
-    // Serve from localStorage instantly - avoids the blank-grid flash on every new tab
-    try {
-      const raw = localStorage.getItem(CACHE_KEY);
-      return raw ? (JSON.parse(raw) as Record<string, Bookmark[]>) : {};
-    } catch { return {}; }
-  });
-
-  // Folder-less bookmarks - "pinned" to the top of the sidebar. Cached in the
-  // same localStorage payload under a reserved key so they survive a reload.
-  const PIN_CACHE_KEY = `bpc_${username}`;
-  const [pinnedBookmarks, setPinnedBookmarks] = useState<Bookmark[]>(() => {
-    try {
-      const raw = localStorage.getItem(PIN_CACHE_KEY);
-      return raw ? (JSON.parse(raw) as Bookmark[]) : [];
-    } catch { return []; }
-  });
-
-  const cachePinned = useCallback((list: Bookmark[]) => {
-    try { localStorage.setItem(PIN_CACHE_KEY, JSON.stringify(list)); } catch {}
-  }, [PIN_CACHE_KEY]);
-
-  // Sync active folder bookmarks into the display cache (and localStorage).
-  // Guard: only update when bookmarks actually belong to activeFolderId.
-  useEffect(() => {
-    if (!activeFolderId) return;
-    if (bookmarks.length > 0 && bookmarks[0].folderId !== activeFolderId) return;
-    setBookmarksByFolder(prev => {
-      const next = { ...prev, [activeFolderId]: bookmarks };
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify(next)); } catch {}
-      return next;
-    });
-  }, [bookmarks, activeFolderId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Bulk-load all bookmarks in one round-trip on first load
-  useEffect(() => {
-    if (!accessToken) return;
-    apiGet<Bookmark[]>('/api/v1/bookmarks/all').then(all => {
-      const grouped: Record<string, Bookmark[]> = {};
-      const pinned: Bookmark[] = [];
-      for (const bm of all) {
-        // Pinned bookmarks show in BOTH the top pin grid and their own folder.
-        if (bm.pinned) pinned.push(bm);
-        if (bm.folderId == null) continue;
-        if (!grouped[bm.folderId]) grouped[bm.folderId] = [];
-        grouped[bm.folderId].push(bm);
-      }
-      setBookmarksByFolder(grouped);
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify(grouped)); } catch {}
-      setPinnedBookmarks(pinned);
-      cachePinned(pinned);
-    }).catch(() => {});
-  }, [accessToken]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Background feed checking - on folder switch and every 30min while the tab stays open
-  const bookmarksRef = useRef(bookmarks);
-  useEffect(() => { bookmarksRef.current = bookmarks; }, [bookmarks]);
-
-  useEffect(() => {
-    if (!activeFolderId) return;
-    if (settings.rssEnabled === false) return;
-    const STALE_MS = 30 * 60 * 1000;
-
-    const runCheck = () => {
-      bookmarksRef.current
-        .filter(b => !b.feedCheckedAt || Date.now() - new Date(b.feedCheckedAt).getTime() > STALE_MS)
-        .forEach(b => checkFeed(b.id).catch(() => {}));
-    };
-
-    // Delay initial check slightly so bookmarks have time to load
-    const initial = setTimeout(runCheck, 2000);
-    const interval = setInterval(runCheck, STALE_MS);
-    return () => { clearTimeout(initial); clearInterval(interval); };
-  }, [activeFolderId]); // eslint-disable-line react-hooks/exhaustive-deps
-
   // Feed articles used to be accumulated here to give the search box something
   // to filter. They aren't any more: SearchBar queries /feeds/search directly,
   // which reaches the whole archive instead of whatever had been loaded.
@@ -380,16 +282,16 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
 
   // Bookmarklet mode - true when this window was opened by a bookmarklet
   const bookmarkletModeRef = useRef(false);
-  const [bookmarkletAddUrl, setBookmarkletAddUrl] = useState('');
 
-  // Modal state
-  const [showAddLink, setShowAddLink] = useState(false);
-  // Which folder the add-link dialog should open filed into. Set by a folder
-  // row's own + button; null for every other way in, which falls back to
-  // whichever folder is open.
-  const [addLinkFolderId, setAddLinkFolderId] = useState<string | null>(null);
+  // Modal state. `addSiteUrl` pre-fills Follow a site: the bookmarklet's page,
+  // or the console's `add <domain>`.
+  const [showAddSite, setShowAddSite] = useState(false);
+  const [addSiteUrl, setAddSiteUrl] = useState('');
   const [showNewFolder, setShowNewFolder] = useState(false);
-  const [showImport, setShowImport] = useState(false);
+  const [showImportOpml, setShowImportOpml] = useState(false);
+  // A folder the console asked the sidebar to open. `at` makes asking twice
+  // for the same folder still count as a new request.
+  const [revealFolder, setRevealFolder] = useState<{ id: string; at: number } | null>(null);
   const [showNotifications, setShowNotifications] = useState(false);
   const { unread: notifUnread, notifications, loading: notifLoading, loadList: loadNotifications, markAllRead: markNotificationsRead } = useNotifications(accessToken);
   // The thread reader: opened on a shared article link the app was
@@ -761,25 +663,25 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     }
   }, [readingList, removeItem]);
 
-  const [editingBookmark, setEditingBookmark] = useState<Bookmark | null>(null);
-  const [editingFolder, setEditingFolder] = useState<Folder | null>(null);
+  const [editingSite, setEditingSite] = useState<FeedSubscription | null>(null);
+  const [editingFolder, setEditingFolder] = useState<FeedFolder | null>(null);
 
   // Only one overlay at a time. Opening the notes console, the command console,
-  // or the new-bookmark dialog tears down every other dialog on screen -
+  // or the follow-a-site dialog tears down every other dialog on screen -
   // otherwise a console typed over a half-filled dialog leaves two surfaces
   // fighting for Escape and for focus.
   //
   // Settings is not in this list any more. It is a page rather than an overlay,
   // so a console opened over it has nothing to fight with, and tearing it down
   // would mean a keypress silently navigating away from what you were editing.
-  type Overlay = 'notes' | 'console' | 'addLink';
+  type Overlay = 'notes' | 'console' | 'addSite';
   const dismissOtherOverlays = useCallback((keep: Overlay) => {
     if (keep !== 'console') { setShowConsole(false); setConsoleFading(false); }
     if (keep !== 'notes') { setShowNotes(false); setNotesFading(false); setNotesTarget(null); setNotesNew(false); }
-    if (keep !== 'addLink') { setShowAddLink(false); setBookmarkletAddUrl(''); setAddLinkFolderId(null); }
+    if (keep !== 'addSite') { setShowAddSite(false); setAddSiteUrl(''); }
     setShowNewFolder(false);
-    setShowImport(false);
-    setEditingBookmark(null);
+    setShowImportOpml(false);
+    setEditingSite(null);
     setEditingFolder(null);
     setSavingArticle(null);
     setArticleUrl(null);
@@ -787,13 +689,11 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
 
   useEffect(() => { if (showNotes) dismissOtherOverlays('notes'); }, [showNotes, dismissOtherOverlays]);
   useEffect(() => { if (showConsole) dismissOtherOverlays('console'); }, [showConsole, dismissOtherOverlays]);
-  useEffect(() => { if (showAddLink) dismissOtherOverlays('addLink'); }, [showAddLink, dismissOtherOverlays]);
+  useEffect(() => { if (showAddSite) dismissOtherOverlays('addSite'); }, [showAddSite, dismissOtherOverlays]);
 
-  // One way in for every "add a link" affordance. The folder is optional: the
-  // + on a folder row names one, the sidebar footer and the grid's tile don't.
-  const openAddLink = useCallback((folderId?: string) => {
-    setAddLinkFolderId(folderId ?? null);
-    setShowAddLink(true);
+  const openAddSite = useCallback((url = '') => {
+    setAddSiteUrl(url);
+    setShowAddSite(true);
   }, []);
 
   const [feedRefreshKey, setFeedRefreshKey] = useState(0);
@@ -811,9 +711,9 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
       let source = '';
       try { source = new URL(url).hostname.replace(/^www\./, ''); } catch {}
       setSavingArticle({ url, title, source, categories: [], readTime: null, imageUrl: null, markSaved: () => { if (window.opener) window.close(); } });
-    } else if (intent === 'add-bookmark') {
-      setBookmarkletAddUrl(url);
-      setShowAddLink(true);
+    } else if (intent === 'add-bookmark' || intent === 'add-site') {
+      // 'add-bookmark' is what bookmarklets dragged out before v2 still send.
+      openAddSite(url);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -848,250 +748,58 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  // Refs for folder-switch animation
-  const folderRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const tileRefs = useRef<Record<string, HTMLElement | null>>({});
-  const switchingRef = useRef(false);
-  const pendingEnterFolderIdRef = useRef<string | null>(null);
+  // ── Site and folder actions, from the sidebar, the dialogs and the console ──
 
-  const handleSelectFolder = useCallback((folderId: string, _folderEl: HTMLElement) => {
-    if (folderId === activeFolderId || switchingRef.current) return;
-    switchingRef.current = true;
-    pendingEnterFolderIdRef.current = folderId;
+  const handleCreateFolder = useCallback(async (name: string, color: string) => {
+    await createFeedFolder(name, color);
+  }, [createFeedFolder]);
 
-    const tiles = Object.values(tileRefs.current).filter(Boolean) as HTMLElement[];
+  const handleSaveFolder = useCallback(async (id: string, updates: { name: string; color: string }) => {
+    await updateFeedFolder(id, updates);
+  }, [updateFeedFolder]);
 
-    if (tiles.length > 0) {
-      const exitAnimations = tiles.map(tile =>
-        tile.animate(
-          [{ opacity: '1' }, { opacity: '0' }],
-          { duration: 90, easing: 'ease-out', fill: 'forwards' }
-        )
-      );
-      Promise.all(exitAnimations.map(a => a.finished)).then(() => {
-        setActiveFolderId(folderId);
-        switchingRef.current = false;
-      });
-    } else {
-      setActiveFolderId(folderId);
-      switchingRef.current = false;
-    }
-  }, [activeFolderId]);
+  // Deleting a folder never unfollows what's in it: those sites become unfiled.
+  const handleDeleteFolder = useCallback(async (id: string) => {
+    await removeFeedFolder(id);
+    setFeedRefreshKey(k => k + 1);
+  }, [removeFeedFolder]);
 
-  // Fires after activeFolderId changes (post-exit-animation). Because bookmarksByFolder
-  // is populated from the bulk load / localStorage, tiles are in the DOM immediately.
-  // useLayoutEffect lets us zero their opacity before the first paint so there's no flash.
-  useLayoutEffect(() => {
-    if (!pendingEnterFolderIdRef.current) return;
-    pendingEnterFolderIdRef.current = null;
-    const tiles = Object.values(tileRefs.current).filter(Boolean) as HTMLElement[];
-    if (tiles.length === 0) return;
-    tiles.forEach(t => (t.style.opacity = '0'));
-    requestAnimationFrame(() => {
-      tiles.forEach(t => {
-        t.style.opacity = '';
-        t.animate([{ opacity: '0' }, { opacity: '1' }], { duration: 110, easing: 'ease-out' });
-      });
-    });
-  }, [activeFolderId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const handleMarkFolderRead = useCallback((id: string) => {
+    markFolderRead(id).then(() => setFeedRefreshKey(k => k + 1)).catch(() => {});
+  }, [markFolderRead]);
 
-  const activeFolder = folders.find(f => f.id === activeFolderId) ?? null;
+  const handleUnfollow = useCallback(async (id: string) => {
+    await removeFeed(id);
+    setFeedRefreshKey(k => k + 1);
+  }, [removeFeed]);
 
-  async function handleAddLink(payload: {
-    folderId: string; domain: string; name: string; faviconUrl: string; color: string;
-  }) {
-    const bookmark = await addBookmark(payload);
-    if (payload.folderId !== activeFolderId) setActiveFolderId(payload.folderId);
+  // Anything that changes what's in the river (the feed address, the folder)
+  // reloads it. A rename or a favorite doesn't need to.
+  const handleSaveSite = useCallback(async (id: string, updates: Parameters<typeof updateFeed>[1]) => {
+    await updateFeed(id, updates);
+    if ('url' in updates || 'feedFolderId' in updates) setFeedRefreshKey(k => k + 1);
+  }, [updateFeed]);
 
-    // Not awaited: the server has to fetch the site to find out, which takes
-    // seconds, and the modal should close on the save rather than on a question
-    // about it. The prompt appears whenever the answer does - or never, which is
-    // the common case and looks like nothing happened, as it should.
-    if (!rssOn) return;
-    discoverFeed(bookmark.id).then(offer => {
-      if (offer) setFeedOffer({ bookmarkId: bookmark.id, title: offer.title });
-    });
-  }
+  const handleAddSite = useCallback(async (
+    url: string, opts: { name?: string; feedFolderId: string | null; favorite: boolean },
+  ) => {
+    await addFeed(url, opts);
+    setFeedRefreshKey(k => k + 1);
+  }, [addFeed]);
 
-  // Accepting the prompt. The subscription list is reloaded rather than patched:
-  // the server decides the feed's category and position, and the river behind
-  // this page is the thing that has to agree with it.
-  async function handleFollowOfferedFeed(bookmarkId: string) {
-    await followFeed(bookmarkId);
-    await reloadFeeds();
-  }
+  // The console's `add site` still speaks the bookmark-shaped payload it was
+  // written for; only the address, name and folder mean anything to a site.
+  const handleConsoleAddSite = useCallback(async (p: { domain: string; name: string; folderId: string }) => {
+    await handleAddSite(p.domain, { name: p.name, feedFolderId: p.folderId || null, favorite: false });
+  }, [handleAddSite]);
 
-  async function handleCreateFolder(name: string, color: string) {
-    const folder = await createFolder(name, color);
-    setActiveFolderId(folder.id);
-  }
-
-  async function handleSaveBookmark(id: string, updates: {
-    domain: string; name: string; faviconUrl: string; color: string; folderId: string | null;
-  }) {
-    const updated = await updateBookmark(id, updates);
-    // Refresh the sidebar preview cache by where the bookmark actually lives.
-    //
-    // This used to touch only `bookmarksByFolder[activeFolderId]`, but the
-    // sidebar can edit any expanded folder - and an edit to a bookmark outside
-    // the open one patched nothing, so the panel kept showing the old name and
-    // URL and the save looked like it had failed. The cache is also written to
-    // localStorage, so the stale copy came back on the next tab.
-    setBookmarksByFolder(prev => {
-      const next: Record<string, Bookmark[]> = {};
-      for (const [fid, list] of Object.entries(prev)) {
-        next[fid] = fid === updated.folderId
-          ? list.map(b => b.id === id ? updated : b)
-          : list.filter(b => b.id !== id);
-      }
-      // Moved into a folder the cache hasn't listed it under yet.
-      if (updated.folderId && !next[updated.folderId]?.some(b => b.id === id)) {
-        next[updated.folderId] = [...(next[updated.folderId] ?? []), updated];
-      }
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify(next)); } catch {}
-      return next;
-    });
-    // Keep the pinned list in sync - the edited bookmark may be a pinned one
-    // (edited from the sidebar). Only drop it if it's no longer pinned.
-    if (updated) {
-      setPinnedBookmarks(prev => {
-        const next = prev.map(b => b.id === id ? updated : b).filter(b => b.pinned);
-        cachePinned(next);
-        return next;
-      });
-    }
-  }
-
-  async function handleDeleteBookmark(id: string) {
-    await deleteBookmark(id);
-    if (activeFolderId) {
-      setBookmarksByFolder(prev => ({
-        ...prev,
-        [activeFolderId]: prev[activeFolderId]?.filter(b => b.id !== id) ?? [],
-      }));
-    }
-    setPinnedBookmarks(prev => {
-      if (!prev.some(b => b.id === id)) return prev;
-      const next = prev.filter(b => b.id !== id);
-      cachePinned(next);
-      return next;
-    });
-  }
-
-  // Pin: surface a bookmark in the top pin grid. It stays in its folder too, so
-  // update it in place there (pinned flag) and add it to the pin list.
-  async function handlePinBookmark(id: string) {
-    const updated = await apiPost<Bookmark>(`/api/v1/bookmarks/${id}/pin`, {});
-    setBookmarks(prev => prev.map(b => b.id === id ? updated : b));
-    setBookmarksByFolder(prev => {
-      const next: Record<string, Bookmark[]> = {};
-      for (const [fid, list] of Object.entries(prev)) next[fid] = list.map(b => b.id === id ? updated : b);
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify(next)); } catch {}
-      return next;
-    });
-    setPinnedBookmarks(prev => {
-      const next = [...prev.filter(b => b.id !== id), updated];
-      cachePinned(next);
-      return next;
-    });
-  }
-
-  // Unpin: drop it from the pin grid. It remains in its folder - update in place.
-  async function handleUnpinBookmark(id: string) {
-    const updated = await apiPost<Bookmark>(`/api/v1/bookmarks/${id}/unpin`, {});
-    setPinnedBookmarks(prev => {
-      const next = prev.filter(b => b.id !== id);
-      cachePinned(next);
-      return next;
-    });
-    setBookmarks(prev => prev.map(b => b.id === id ? updated : b));
-    setBookmarksByFolder(prev => {
-      const next: Record<string, Bookmark[]> = {};
-      for (const [fid, list] of Object.entries(prev)) next[fid] = list.map(b => b.id === id ? updated : b);
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify(next)); } catch {}
-      return next;
-    });
-  }
-
-  async function handleReorderPinned(reordered: Bookmark[]) {
-    setPinnedBookmarks(reordered);
-    cachePinned(reordered);
-    await apiPut('/api/v1/bookmarks/reorder', reordered.map((b, i) => ({ id: b.id, position: i })));
-  }
-
-  // Reorder bookmarks inside any folder (the inline sidebar can reorder a folder
-  // that isn't the active one, so this updates that folder's cache directly).
-  async function handleReorderBookmarksInFolder(folderId: string, reordered: Bookmark[]) {
-    setBookmarksByFolder(prev => {
-      const next = { ...prev, [folderId]: reordered };
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify(next)); } catch {}
-      return next;
-    });
-    if (folderId === activeFolderId) setBookmarks(reordered);
-    await persistBookmarkOrder(reordered);
-  }
-
-  async function handleSaveFolder(id: string, updates: { name: string; color: string }) {
-    await updateFolder(id, updates);
-  }
-
-  function handleMarkFolderRead(folderId: string) {
-    // Optimistic: clear badges immediately, persist in the background
-    apiFetch(`/api/v1/folders/${folderId}/mark-read`, { method: 'POST' }).catch(() => {});
-    if (folderId === activeFolderId) {
-      setBookmarks(prev => prev.map(b => ({ ...b, unreadCount: 0 })));
-    }
-    setBookmarksByFolder(prev => {
-      const next = { ...prev, [folderId]: (prev[folderId] ?? []).map(b => ({ ...b, unreadCount: 0 })) };
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify(next)); } catch {}
-      return next;
-    });
-  }
-
-  // "Mark all read" in the feed clears every site badge in the rail. The server
-  // has already recomputed them and hands back only what changed, but that list
-  // covers subscribed feeds - a bookmark whose site you don't follow keeps its
-  // own badge, so this zeroes what the feed can actually speak for rather than
-  // wiping the rail wholesale.
-  const handleAllFeedsMarkedRead = useCallback(() => {
-    const followed = new Set(subscriptions.map(s => canonicalFeedUrl(s.url)));
-    const clear = (b: Bookmark) =>
-      b.feedUrl && followed.has(canonicalFeedUrl(b.feedUrl)) ? { ...b, unreadCount: 0 } : b;
-    setBookmarks(prev => prev.map(clear));
-    setBookmarksByFolder(prev => {
-      const next: Record<string, Bookmark[]> = {};
-      for (const [fid, list] of Object.entries(prev)) next[fid] = list.map(clear);
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify(next)); } catch {}
-      return next;
-    });
-  }, [subscriptions, setBookmarks]);
-
-  // Scrolling past a feed article draws down the badge on the site it came
-  // from; the server does the article→site matching and reports the new counts
-  const handleUnreadCountsChange = useCallback((updates: { id: string; unreadCount: number }[]) => {
-    const byId = new Map(updates.map(u => [u.id, u.unreadCount]));
-    const apply = (b: Bookmark) => byId.has(b.id) ? { ...b, unreadCount: byId.get(b.id)! } : b;
-    setBookmarks(prev => prev.map(apply));
-    setBookmarksByFolder(prev => {
-      const next: Record<string, Bookmark[]> = {};
-      for (const [folderId, list] of Object.entries(prev)) next[folderId] = list.map(apply);
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify(next)); } catch {}
-      return next;
-    });
-  }, [setBookmarks, CACHE_KEY]);
-
-  async function handleDeleteFolder(id: string) {
-    await deleteFolder(id);
-    setBookmarksByFolder(prev => {
-      const next = { ...prev };
-      delete next[id];
-      return next;
-    });
-    if (id === activeFolderId) {
-      const remaining = folders.filter(f => f.id !== id);
-      setActiveFolderId(remaining[0]?.id ?? null);
-    }
-  }
+  const siteActions = useMemo<Omit<SiteActions, 'onOpened'>>(() => ({
+    openMode: settings.bookmarkOpenMode ?? 'same-tab',
+    onEditSite: setEditingSite,
+    onUnfollowSite: site => setEditingSite(site),
+    onToggleFavorite: site => { setFavorite(site.id, !site.favorite).catch(() => {}); },
+    onOpenSitePage: domain => goSite(domain),
+  }), [settings.bookmarkOpenMode, setFavorite, goSite]);
 
   // Comment display prefs, shared by the feed and reading-list threads
   const commentPrefs = useMemo<CommentPrefs>(() => ({
@@ -1108,8 +816,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
 
   const blobWrapRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-  const bookmarkLayout = settings.bookmarkLayout ?? 'panel';
-
   // Wide enough for two columns, or is the rail riding in the hamburger?
   const railNarrow = useMediaQuery(RAIL_NARROW);
 
@@ -1123,66 +829,51 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // rail taking twenty bookmark handlers of its own. The rail's business is
   // which zones exist and which place you are on; what a folder row does when
   // you drag it is this page's.
-  const renderRail = (close: () => void) => (
-    <ShellRail
-      hasModel={llm.hasModel}
-      path={railPath}
-      navigate={navigate}
-      onNavigated={close}
-      pinned={pinnedBookmarks.length > 0 ? (
-        <PinGrid
-          pinned={pinnedBookmarks}
-          openMode={settings.bookmarkOpenMode ?? 'same-tab'}
-          onOpen={id => { close(); markVisited(id); }}
-          onEdit={b => { close(); setEditingBookmark(b); }}
-          onDelete={handleDeleteBookmark}
-          onUnpin={handleUnpinBookmark}
-          onReorder={handleReorderPinned}
-        />
-      ) : undefined}
-      tree={(
-        <FolderSidebar
-          folders={folders}
-          activeFolderId={activeFolderId}
-          bookmarksByFolder={bookmarksByFolder}
-          pinnedBookmarks={pinnedBookmarks}
-          // The rail renders these itself, at the head of its bookmarks group.
-          showPinned={false}
-          layout={bookmarkLayout}
-          username={username}
-          bookmarkOpenMode={settings.bookmarkOpenMode}
-          onSelectFolder={(id, el) => {
-            handleSelectFolder(id, el);
-            // Inline layout expands the folder in place - that's the result, and
-            // closing the menu would hide it. Panel layout renders the result
-            // behind the menu, so step aside.
-            if (bookmarkLayout === 'panel') close();
-          }}
-          onNewFolder={() => { close(); setShowNewFolder(true); }}
-          onNewBookmark={folderId => { close(); openAddLink(folderId); }}
-          onEditFolder={f => { close(); setEditingFolder(f); }}
-          onDeleteFolder={handleDeleteFolder}
-          onMarkFolderRead={handleMarkFolderRead}
-          onReorderFolders={reorderFolders}
-          onEditBookmark={b => { close(); setEditingBookmark(b); }}
-          onDeleteBookmark={handleDeleteBookmark}
-          onVisitBookmark={id => { close(); markVisited(id); }}
-          onPinBookmark={handlePinBookmark}
-          onUnpinBookmark={handleUnpinBookmark}
-          onReorderPinned={handleReorderPinned}
-          onReorderBookmarks={handleReorderBookmarksInFolder}
-          folderRefs={folderRefs}
-        />
-      )}
-    />
-  );
+  const renderRail = (close: () => void) => {
+    // Anything that puts a dialog or a page on screen closes the hamburger
+    // first, so it isn't left open over what was asked for.
+    const actions: SiteActions = {
+      ...siteActions,
+      onOpened: close,
+      onEditSite: site => { close(); setEditingSite(site); },
+      onUnfollowSite: site => { close(); setEditingSite(site); },
+      onOpenSitePage: domain => { close(); goSite(domain); },
+    };
+    return (
+      <ShellRail
+        hasModel={llm.hasModel}
+        path={railPath}
+        navigate={navigate}
+        onNavigated={close}
+        treeLabel="Sites"
+        pinned={<FavoritesGrid sites={subscriptions} actions={actions} />}
+        tree={(
+          <SiteSidebar
+            folders={feedFolders}
+            sites={subscriptions}
+            username={username}
+            reveal={revealFolder}
+            {...actions}
+            onNewFolder={() => { close(); setShowNewFolder(true); }}
+            onAddSite={() => { close(); openAddSite(); }}
+            onImportOpml={() => { close(); setShowImportOpml(true); }}
+            onEditFolder={f => { close(); setEditingFolder(f); }}
+            onDeleteFolder={id => { void handleDeleteFolder(id); }}
+            onMarkFolderRead={handleMarkFolderRead}
+            onReorderFolders={reorderFeedFolders}
+            onReorderSites={rows => { void reorderSites(rows); }}
+          />
+        )}
+      />
+    );
+  };
 
   // The app's one search box, handed to the bar that hosts it.
   const searchEl = (
     <SearchBar
       searchEngine={settings.searchEngine}
       searchNewTab={settings.searchNewTab}
-      bookmarks={[...Object.values(bookmarksByFolder).flat(), ...pinnedBookmarks]}
+      sites={subscriptions.map(s => ({ id: s.id, name: siteName(s), domain: siteAddress(s) }))}
       readingItems={readingList}
       notes={(settings.noteDocs ?? []).filter(n => !n.deletedAt)}
       onOpenNote={openNoteFromSearch}
@@ -1335,7 +1026,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 query={view.query}
                 filter={view.filter}
                 navigate={navigate}
-                bookmarks={[...Object.values(bookmarksByFolder).flat(), ...pinnedBookmarks]}
+                sites={subscriptions.map(s => ({ id: s.id, name: siteName(s), domain: siteAddress(s) }))}
                 readingItems={readingList}
                 notes={(settings.noteDocs ?? []).filter(n => !n.deletedAt)}
                 onOpenArticle={openSearchResult}
@@ -1382,7 +1073,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                   // switch reads the live value and writes to both.
                   settings={{ ...settings, theme: themeSetting }}
                   onUpdate={async (patch) => { if (patch.theme) handleSetTheme(patch.theme); await updateSetting(patch); }}
-                  onImport={() => setShowImport(true)}
+                  onImport={() => setShowImportOpml(true)}
                   onProfileChange={setProfile}
                   llm={llm}
                 />
@@ -1448,21 +1139,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           </div>
         ) : (
           <div>
-            {bookmarkLayout === 'panel' && (
-              <BookmarksGrid
-                folder={activeFolder}
-                bookmarks={activeFolderId ? (bookmarksByFolder[activeFolderId] ?? []) : []}
-                tileRefs={tileRefs}
-                onAddLink={() => openAddLink()}
-                onReorder={reorderBookmarks}
-                onEditBookmark={setEditingBookmark}
-                onDeleteBookmark={handleDeleteBookmark}
-                onVisit={markVisited}
-                onPin={handlePinBookmark}
-                onOpenSite={goSite}
-                bookmarkOpenMode={settings.bookmarkOpenMode}
-              />
-            )}
             <div className={styles.bottomRow}>
               <ReadingList
                 items={readingList}
@@ -1512,9 +1188,8 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 layout={settings.rssLayout ?? 'magazine'}
                 onLayoutChange={l => updateSetting({ rssLayout: l })}
                 markReadOnScroll={settings.markReadOnScroll !== false}
-                onUnreadCountsChange={handleUnreadCountsChange}
+                onUnreadCountsChange={applyUnreadCounts}
                 commentPrefs={commentPrefs}
-                onAllMarkedRead={handleAllFeedsMarkedRead}
                 onViewProfile={onViewProfile}
                 onOpenSite={goSite}
                 favoriteTags={settings.favoriteTags ?? []}
@@ -1535,17 +1210,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
       {/* Fixed to the viewport, so it belongs outside .page's flow. Stacks above
           the notes launcher below. */}
       <BackToTop />
-
-      {/* "That site has a feed - want it?", after a bookmark is saved. Bottom
-          left, opposite the two controls above. */}
-      {feedOffer && (
-        <FeedOfferPrompt
-          key={feedOffer.bookmarkId}
-          title={feedOffer.title}
-          onFollow={() => handleFollowOfferedFeed(feedOffer.bookmarkId)}
-          onDismiss={() => setFeedOffer(null)}
-        />
-      )}
 
       {/* The newt button - the round "n" in a bottom corner. Hidden while the
           notes console is up, which covers the corner it sits in.
@@ -1568,17 +1232,15 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
         />
       )}
 
-      {showAddLink && (
-        <AddLinkModal
-          folders={folders}
-          defaultFolderId={addLinkFolderId ?? activeFolderId}
-          defaultUrl={bookmarkletAddUrl || undefined}
-          onAdd={handleAddLink}
-          onCreateFolder={createFolder}
+      {showAddSite && (
+        <AddSiteModal
+          folders={feedFolders}
+          defaultUrl={addSiteUrl || undefined}
+          onAdd={handleAddSite}
+          onCreateFolder={createFeedFolder}
           onClose={() => {
-            setShowAddLink(false);
-            setAddLinkFolderId(null);
-            setBookmarkletAddUrl('');
+            setShowAddSite(false);
+            setAddSiteUrl('');
             if (bookmarkletModeRef.current && window.opener) window.close();
           }}
         />
@@ -1591,13 +1253,13 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
         />
       )}
 
-      {editingBookmark && (
-        <EditBookmarkModal
-          bookmark={editingBookmark}
-          folders={folders}
-          onSave={handleSaveBookmark}
-          onDelete={handleDeleteBookmark}
-          onClose={() => setEditingBookmark(null)}
+      {editingSite && (
+        <EditSiteModal
+          site={editingSite}
+          folders={feedFolders}
+          onSave={handleSaveSite}
+          onUnfollow={handleUnfollow}
+          onClose={() => setEditingSite(null)}
         />
       )}
 
@@ -1610,11 +1272,24 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
         />
       )}
 
+      {showImportOpml && (
+        <ImportOpmlModal
+          sites={subscriptions}
+          folders={feedFolders}
+          onImport={async feeds => {
+            const res = await addFeeds(feeds);
+            setFeedRefreshKey(k => k + 1);
+            return res;
+          }}
+          onClose={() => setShowImportOpml(false)}
+        />
+      )}
+
       {showFeedManager && (
         <FeedManagerModal
           subscriptions={subscriptions}
           folders={feedFolders}
-          importable={importable}
+          importable={[]}
           suggested={suggested}
           onAddFeed={addFeed}
           onAddFeeds={addFeeds}
@@ -1623,7 +1298,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           onCreateFolder={createFeedFolder}
           onUpdateFolder={updateFeedFolder}
           onRemoveFolder={removeFeedFolder}
-          onRefreshImportable={reloadImportable}
+          onRefreshImportable={() => {}}
           onClose={() => {
             setShowFeedManager(false);
             // Whatever changed, the river changed with it.
@@ -1641,31 +1316,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           onDone={() => {
             updateSetting({ feedOnboarded: true });
             setFeedRefreshKey(k => k + 1);
-          }}
-        />
-      )}
-
-      {showImport && (
-        <ImportBookmarksModal
-          folders={folders}
-          activeFolderId={activeFolderId}
-          onClose={() => setShowImport(false)}
-          onImported={() => {
-            // Refetch the bulk bookmark cache so new imports appear immediately
-            apiGet<Bookmark[]>('/api/v1/bookmarks/all').then(all => {
-              const grouped: Record<string, Bookmark[]> = {};
-              const pinned: Bookmark[] = [];
-              for (const bm of all) {
-                if (bm.pinned) pinned.push(bm);
-                if (bm.folderId == null) continue;
-                if (!grouped[bm.folderId]) grouped[bm.folderId] = [];
-                grouped[bm.folderId].push(bm);
-              }
-              setBookmarksByFolder(grouped);
-              try { localStorage.setItem(CACHE_KEY, JSON.stringify(grouped)); } catch {}
-              setPinnedBookmarks(pinned);
-              cachePinned(pinned);
-            }).catch(() => {});
           }}
         />
       )}
@@ -1733,14 +1383,14 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
 
       {showConsole && (
         <Console
-          folders={folders}
+          folders={feedFolders}
           theme={resolvedTheme}
           isAdmin={!!isAdmin}
-          onSelectFolder={setActiveFolderId}
+          onSelectFolder={id => setRevealFolder({ id, at: Date.now() })}
           onCreateFolder={handleCreateFolder}
           onSetTheme={handleSetTheme}
           onRefreshFeeds={() => setFeedRefreshKey(k => k + 1)}
-          onAddSite={handleAddLink}
+          onAddSite={handleConsoleAddSite}
           closing={consoleFading}
           onClose={closeConsole}
         />

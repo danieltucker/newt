@@ -672,8 +672,8 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
       // down by the batch size keeps it in step with the rail's badges, which
       // the same response updates.
       setUnreadTotal(n => Math.max(0, n - itemIds.length));
-      const data: { bookmarks: { id: string; unreadCount: number }[] } = await r.json();
-      if (data.bookmarks?.length) onUnreadCountsChange?.(data.bookmarks);
+      const data: { sites?: { id: string; unreadCount: number }[] } = await r.json();
+      if (data.sites?.length) onUnreadCountsChange?.(data.sites);
     } catch {
       // Read state is disposable - a failed flush just means it re-marks later
     }
@@ -819,13 +819,13 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
         body: JSON.stringify({ folder: activeFeedFolder ?? 'all', feed: activeFeedId ?? 'all' }),
       });
       if (r.ok) {
-        const data: { itemIds: string[]; bookmarks?: { id: string; unreadCount: number }[] } = await r.json();
+        const data: { itemIds: string[]; sites?: { id: string; unreadCount: number }[] } = await r.json();
         for (const id of data.itemIds ?? []) readIdsRef.current.add(id);
         // Whatever is on screen is read now, even if the feed shifted mid-call
         for (const a of articles) readIdsRef.current.add(a.id);
         setReadIds(new Set(readIdsRef.current));
         setUnreadTotal(0);
-        if (data.bookmarks?.length) onUnreadCountsChange?.(data.bookmarks);
+        if (data.sites?.length) onUnreadCountsChange?.(data.sites);
         onAllMarkedRead?.();
       }
     } catch {
@@ -927,7 +927,7 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
   const filterGroups: FilterGroup[] = [
     {
       id: 'category',
-      label: 'Category',
+      label: 'Folder',
       allLabel: 'All feeds',
       value: activeFeedFolder,
       onChange: changeCategory,
@@ -1015,7 +1015,7 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
       title={activeFeedId
         ? 'Mark every article from this site as read'
         : activeFeedFolder
-          ? 'Mark every article in this category as read'
+          ? 'Mark every article in this folder as read'
           : 'Mark every article in your feed as read'}
     >
       <CheckAllIcon />

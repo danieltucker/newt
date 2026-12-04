@@ -27,6 +27,8 @@ export function notifAction(type: AppNotification['type']): string {
     // as a completed action, because it is one - and it is the alert that means
     // articles have stopped arriving for everyone subscribed.
     case 'feed_disabled':  return 'was switched off after repeated failures';
+    // The instance talking: the name stands alone and the body says the rest.
+    case 'system_notice':  return '';
     default:               return '';
   }
 }
@@ -39,6 +41,7 @@ export function notifActor(n: Pick<AppNotification, 'type' | 'actor'>): string {
   // sentence says what happened rather than "Someone was reported for review".
   if (n.type === 'report_new') return 'Content';
   if (n.type === 'feed_failing' || n.type === 'feed_disabled') return 'A feed';
+  if (n.type === 'system_notice') return 'Newt';
   return 'Someone';
 }
 

@@ -765,12 +765,15 @@ model FeedSubscription {
   // bookmark tiles used, so only a colour somebody actually chose is stored.
   // Always #RRGGBB when set (validated in the PATCH route).
   color        String?
-  // The site this subscription is shown as: favicon, tint and the /s/<domain>
-  // page. Not derivable from `url`, because feeds are often hosted somewhere
-  // else entirely (feeds.feedburner.com, a CDN, a platform), and a FeedBurner
-  // favicon on a tile for The Atlantic is wrong. Null means fall back to the
-  // feed URL's host. Filled from the address the person typed, an OPML
-  // outline's htmlUrl, or the bookmark it was migrated from.
+  // The site this subscription is shown as, in the form Bookmark.domain always
+  // used: host plus any path, no scheme unless http (see siteAddressOf). The
+  // host gives the favicon, the tint and the /s/<domain> page; the whole thing
+  // is where clicking the site goes, so a GitHub profile opens the profile.
+  // Not derivable from `url`, because feeds are often hosted somewhere else
+  // entirely (feeds.feedburner.com, a CDN), and a FeedBurner favicon on a tile
+  // for The Atlantic is wrong. Null means fall back to the feed URL's host.
+  // Filled from the address the person typed, an OPML outline's htmlUrl, or
+  // the bookmark it was migrated from.
   siteDomain   String?
 
   // One subscription per URL per user, now that the feed is unified: the same

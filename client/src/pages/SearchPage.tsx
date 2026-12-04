@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styles from './SearchPage.module.css';
-import { Bookmark, ReadingListItem, ReadingFolder, CommentVisibility } from '../types';
+import { ReadingListItem, ReadingFolder, CommentVisibility } from '../types';
 import { NoteDoc } from '../hooks/useSettings';
 import { useSiteSearch } from '../hooks/useSiteSearch';
 import { useCommentCounts } from '../hooks/useCommentCounts';
@@ -26,7 +26,7 @@ import SaveButton from '../components/SaveButton';
 //
 // What a plain query in the search box now opens, instead of a search engine.
 //
-// The box has always searched *some* of this — bookmarks, notes, the reading
+// The box has always searched *some* of this — your sites, notes, the reading
 // list, the feed archive — in a dropdown of eight rows, as a way of getting to
 // one thing you half-remembered. That is a different job from the one this page
 // does: everything on the instance about a subject, including the two corpora
@@ -72,8 +72,8 @@ interface Props {
   query: string;
   filter: SearchFilter;
   navigate: (to: string) => void;
-  /** The reader's own corpora, already loaded by the shell. */
-  bookmarks: Bookmark[];
+  /** The reader's own corpora, already loaded by the shell. `domain` is a site's address (utils/site). */
+  sites: { id: string; name: string; domain: string }[];
   readingItems: ReadingListItem[];
   notes: NoteDoc[];
   /** Opens an article's reader (and its comment thread) over the shell. */
@@ -114,7 +114,7 @@ const KIND_LABELS: Record<SearchFilter, string> = {
   posts: 'Posts',
   explores: 'Explores',
   saved: 'Saved',
-  bookmarks: 'Bookmarks',
+  sites: 'Sites',
   notes: 'Notes',
 };
 
@@ -134,7 +134,7 @@ const MIN_LEN = 2;
 const SEARCHABLE_AT = 8;
 
 /** The corpora the shell answers itself, whose counts are never pending. */
-const LOCAL_KINDS: SearchKind[] = ['saved', 'bookmarks', 'notes'];
+const LOCAL_KINDS: SearchKind[] = ['saved', 'sites', 'notes'];
 
 const BookmarkIcon = () => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -227,7 +227,7 @@ function magazineVariants(entries: Entry[]): MagVariant[] {
 }
 
 export default function SearchPage({
-  query, filter, navigate, bookmarks, readingItems, notes,
+  query, filter, navigate, sites, readingItems, notes,
   onOpenArticle, onOpenNote, onOpenSite, layout = 'list', onLayoutChange,
   favoriteTags = [], onToggleFavoriteTag,
   savedKeys, readingFolders = [], onSaveArticle, onUnsaveArticle, onCreateFolder, onExplore,
@@ -394,9 +394,9 @@ export default function SearchPage({
   // Neither of the next two carries a label, so a tag search matches none
   // rather than falling back to matching their text — which would put rows
   // under a heading that says something different from what produced them.
-  const bookmarkEntries = useMemo<Entry[]>(() => {
+  const siteEntries = useMemo<Entry[]>(() => {
     if (short || tagged) return [];
-    return bookmarks
+    return sites
       .filter(b => b.name.toLowerCase().includes(lower) || b.domain.toLowerCase().includes(lower))
       .map(b => ({
         key: b.id,
@@ -405,7 +405,7 @@ export default function SearchPage({
         open: null,
         snippet: null,
         imageUrl: null,
-        // A bookmark *is* a site, so its page here is the useful second
+        // A site's page here is the useful second
         // destination: what this publisher has been running and what you have
         // kept from them, without going to their homepage to find out.
         byline: { label: b.domain, domain: siteDomainOf(b.domain) },
@@ -414,10 +414,10 @@ export default function SearchPage({
         date: '',
         meta: [],
         tags: [],
-        badge: 'Bookmark',
+        badge: 'Site',
         article: null,
       }));
-  }, [bookmarks, lower, short, tagged]);
+  }, [sites, lower, short, tagged]);
 
   const noteEntries = useMemo<Entry[]>(() => {
     if (short || tagged) return [];
@@ -446,7 +446,7 @@ export default function SearchPage({
     posts: postEntries,
     explores: exploreEntries,
     saved: savedEntries,
-    bookmarks: bookmarkEntries,
+    sites: siteEntries,
     notes: noteEntries,
   };
   /** How many each corpus found, before the two sifting filters. */
@@ -484,7 +484,7 @@ export default function SearchPage({
   const scoped = useMemo(
     () => SEARCH_KINDS.filter(inScope).flatMap(k => found[k]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [articleEntries, postEntries, exploreEntries, savedEntries, bookmarkEntries, noteEntries, filter],
+    [articleEntries, postEntries, exploreEntries, savedEntries, siteEntries, noteEntries, filter],
   );
 
   const siteOptions = useMemo(() => {
@@ -672,7 +672,7 @@ export default function SearchPage({
       return (
         <p className={styles.note}>
           Type a search in the box above. Everything here — your feeds, the posts
-          and explores you can see, your saves, bookmarks and notes — is searched
+          and explores you can see, your saves, your sites and notes — is searched
           at once.
         </p>
       );

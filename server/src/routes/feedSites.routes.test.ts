@@ -253,3 +253,67 @@ describe('GET /feeds', () => {
     expect(JSON.stringify(prismaMock.feedItem.groupBy.mock.calls[0][0].where)).toContain(ME);
   });
 });
+
+describe('PUT /feeds/reorder', () => {
+  it('reorders and moves sites, scoped to the caller', async () => {
+    prismaMock.feedFolder.findMany.mockResolvedValue([{ id: 'f1' }]);
+    const res = await request(app).put('/api/v1/feeds/reorder').set(auth).send([
+      { id: 's1', position: 0, feedFolderId: 'f1' },
+      { id: 's2', position: 1 },
+      { id: 's3', position: 2, feedFolderId: null },
+    ]);
+    expect(res.status).toBe(200);
+    const calls = prismaMock.feedSubscription.updateMany.mock.calls.map(c => c[0]);
+    expect(calls).toEqual([
+      { where: { id: 's1', userId: ME }, data: { position: 0, feedFolderId: 'f1' } },
+      { where: { id: 's2', userId: ME }, data: { position: 1 } },
+      { where: { id: 's3', userId: ME }, data: { position: 2, feedFolderId: null } },
+    ]);
+  });
+
+  it("refuses to file a site into a folder that isn't the caller's", async () => {
+    // findMany is scoped to userId, so someone else's folder comes back missing.
+    prismaMock.feedFolder.findMany.mockResolvedValue([]);
+    const res = await request(app).put('/api/v1/feeds/reorder').set(auth).send([{ id: 's1', position: 0, feedFolderId: 'theirs' }]);
+    expect(res.status).toBe(404);
+    expect(prismaMock.feedSubscription.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed rows', async () => {
+    for (const body of [{}, [{ id: 's1' }], [{ id: 's1', position: -1 }], [{ id: 1, position: 0 }], [{ id: 's1', position: 0, feedFolderId: 5 }]]) {
+      expect((await request(app).put('/api/v1/feeds/reorder').set(auth).send(body)).status).toBe(400);
+    }
+  });
+});
+
+describe('POST /blogs/:username/follow', () => {
+  beforeEach(() => {
+    prismaMock.user.findFirst.mockResolvedValue({ id: 'author-id', username: 'ann', firstName: 'Ann', lastName: 'Lee', avatar: null });
+    prismaMock.block.findFirst.mockResolvedValue(null);
+  });
+
+  it('follows the person as a site pointing at their profile, and makes no bookmark', async () => {
+    prismaMock.feedFolder.findFirst.mockResolvedValue({ id: 'f1' });
+    const res = await request(app).post('/api/v1/blogs/ann/follow').set(auth).send({ feedFolderId: 'f1' });
+    expect(res.status).toBe(200);
+    const data = prismaMock.feedSubscription.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({ userId: ME, feedFolderId: 'f1' });
+    expect(data.url).toMatch(/\/api\/v1\/blogs\/ann\/feed\.xml$/);
+    expect(data.siteDomain).toMatch(/\/u\/ann$/);
+    expect(prismaMock.bookmark.create).not.toHaveBeenCalled();
+  });
+
+  it('files it unfiled when no folder is given', async () => {
+    const res = await request(app).post('/api/v1/blogs/ann/follow').set(auth).send({});
+    expect(res.status).toBe(200);
+    expect(prismaMock.feedSubscription.create.mock.calls[0][0].data.feedFolderId).toBeNull();
+  });
+
+  it("refuses a folder that isn't the caller's", async () => {
+    prismaMock.feedFolder.findFirst.mockResolvedValue(null);
+    const res = await request(app).post('/api/v1/blogs/ann/follow').set(auth).send({ feedFolderId: 'theirs' });
+    expect(res.status).toBe(404);
+    expect(prismaMock.feedFolder.findFirst.mock.calls[0][0].where).toEqual({ id: 'theirs', userId: ME });
+    expect(prismaMock.feedSubscription.create).not.toHaveBeenCalled();
+  });
+});

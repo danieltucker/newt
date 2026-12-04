@@ -149,12 +149,18 @@ describe('planUserMigration', () => {
     expect(plan.kept.map(n => n.bookmarkId)).toEqual(['b']);
   });
 
-  it('uses the bookmark host, without www or path, as the site domain', () => {
+  it('keeps the bookmark path in the site address, so clicking still opens that page', () => {
+    // A GitHub profile bookmark has to open the profile, not github.com.
     const plan = planUserMigration(input(
-      [bm('g', { domain: 'https://www.GitHub.com/someone' })],
+      [bm('g', { domain: 'https://www.GitHub.com/someone/' })],
       { g: feed('https://github.com/someone.atom') },
     ));
-    expect(plan.creates[0].siteDomain).toBe('github.com');
+    expect(plan.creates[0].siteDomain).toBe('github.com/someone');
+  });
+
+  it('keeps an explicit http:// for a site that only speaks http', () => {
+    const plan = planUserMigration(input([bm('h', { domain: 'http://old.example.org/blog' })], { h: feed('http://old.example.org/feed') }));
+    expect(plan.creates[0].siteDomain).toBe('http://old.example.org/blog');
   });
 });
 

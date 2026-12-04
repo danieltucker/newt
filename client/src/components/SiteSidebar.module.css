@@ -14,7 +14,7 @@
   gap: 4px;
 }
 
-/* ── Pinned bookmarks grid (top of sidebar) ── */
+/* ── Favorites grid (top of the sites group) ── */
 .pinSection {
   margin-bottom: 6px;
 }
@@ -164,43 +164,7 @@
   cursor: grabbing;
 }
 
-/* ── Folder chevron (inline layout) ── */
-/* The row's whole hover state.
-   Nearly invisible at rest, so a column of folders is a column of names and
-   nothing else. Under the pointer it fades up and steps right - a small enough
-   motion to be felt rather than watched, and the only thing on the row that
-   moves. In inline layout it also rotates when the folder opens, which is the
-   same glyph saying two things about the same folder: where it goes, and
-   whether it is already there. */
-.chevron {
-  flex-shrink: 0;
-  color: var(--muted);
-  font-size: 16px;
-  line-height: 1;
-  opacity: 0;
-  transform: translateX(-3px);
-  transition:
-    opacity 0.18s ease,
-    transform 0.24s var(--ease-settle),
-    color 0.16s ease;
-}
-
-.folderItem:hover .chevron,
-.folderItem:focus-visible .chevron {
-  opacity: 0.85;
-  color: var(--text);
-  transform: translateX(1px);
-}
-
-/* An open folder keeps its chevron down whether or not the pointer is on it -
-   it is reporting a state now, not offering an action. */
-.chevronOpen,
-.folderItem:hover .chevronOpen {
-  opacity: 0.85;
-  transform: rotate(90deg);
-}
-
-/* ── Inline bookmark rows (under an expanded folder) ── */
+/* ── Site rows (under an expanded folder) ── */
 .inlineList {
   display: flex;
   flex-direction: column;
@@ -366,19 +330,17 @@
    you read down, and a box that lights up under the pointer competes with the
    only thing on the row worth reading. Every name is bold, so the column scans
    as a set of labels rather than a ranking; which one you are in is said by
-   colour, and which one you are about to pick is said by the chevron.
+   colour, and which one you are about to pick by the dot's ring.
 
-   The bookmarks *inside* a folder are a different matter - those are things you
+   The sites *inside* a folder are a different matter - those are things you
    click rather than read, and they get a proper hover. See .inlineLink. */
-.folderItem:hover .menuWrap,
-.folderItem:hover .addBtn {
+.folderItem:hover .menuWrap {
   opacity: 1;
 }
 
-/* Both controls are invisible at rest but still in the tab order, so keyboard
-   focus has to bring them back - otherwise tabbing along a folder row lands on
-   a button nobody can see. */
-.addBtn:focus-visible,
+/* The ··· is invisible at rest but still in the tab order, so keyboard focus
+   has to bring it back - otherwise tabbing along a row lands on a button
+   nobody can see. */
 .menuWrap:focus-within {
   opacity: 1;
 }
@@ -392,7 +354,7 @@
    rather than a list of places to go, and the number was never what anyone came
    to the rail for. Dimmed until the folder is the one you are in.
 
-   The ring is the other half of the row's hover, beside the chevron. It is a
+   The ring is the row's whole hover now that the chevron is gone. It is a
    box-shadow rather than a border so it costs no layout - nothing moves to make
    room for it - and it grows out of the dot and fades back in rather than
    snapping, which at 4px is the difference between a halo and a flicker. It was
@@ -499,33 +461,6 @@
   color: var(--text);
 }
 
-/* "Add a bookmark here", on the row it applies to. Same square, same resting
-   invisibility and same quiet grey as the ··· beside it, so the pair reads as
-   one set of row controls rather than a button and a menu; the accent only
-   arrives under the pointer, where it is the difference between "these are the
-   controls" and "this is the one you are about to press". */
-.addBtn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: var(--ctl-h-sm);
-  height: var(--ctl-h-sm);
-  padding: 0;
-  border-radius: 7px;
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.12s, background 0.12s, color 0.12s;
-}
-
-.addBtn:hover {
-  background: color-mix(in oklab, var(--accent) 16%, transparent);
-  color: var(--accent);
-}
-
 .dropdown {
   position: absolute;
   top: 28px;
@@ -602,6 +537,117 @@
   transform: scale(0.985);
 }
 
+/* ── v2: the ··· floats over the end of the row ──
+   A folder row used to carry three controls (+, chevron, ···) and the name got
+   what was left, which on a 240px rail was "News & Bl…". Now the row is the dot
+   and the name, full width, and the ··· sits over the end of it on hover, the
+   way it already did on a favorite tile. It gets a backing so it reads over
+   whatever letters it covers. */
+.folderItem .menuWrap,
+.inlineRow .menuWrap {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  z-index: 2;
+}
+
+.folderItem .menuTrigger,
+.inlineRow .menuTrigger {
+  background: color-mix(in oklab, var(--surface) 88%, transparent);
+  box-shadow: 0 1px 6px color-mix(in oklab, var(--shadow) 30%, transparent);
+}
+
+/* The count steps aside for the ··· on hover rather than sitting under it. */
+.inlineRow:hover .siteCount,
+.inlineRow:focus-within .siteCount {
+  opacity: 0;
+}
+
+/* Unread articles on a site, quiet: no pill, no accent. Enough to say "there's
+   something here" without turning the list into a dashboard. */
+.siteCount {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: 6px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  transition: opacity 0.12s;
+}
+
+.pinTile {
+  position: relative;
+}
+
+.tileCount {
+  position: absolute;
+  top: 5px;
+  left: 6px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font-size: 10.5px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--text);
+  background: color-mix(in oklab, var(--tile-tint, var(--accent)) 30%, var(--surface));
+}
+
+.favoritesHint {
+  margin: 0 0 8px;
+  padding: 10px 11px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.favoritesHint strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 2px;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.emptyBody {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.footerLink {
+  align-self: flex-start;
+  padding: 2px 4px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.footerLink:hover {
+  color: var(--accent);
+}
+
 /* ── Responsive ──
    At this width the rail has moved into the shell bar's hamburger (RAIL_NARROW
    in ShellBar.tsx), which is a vertical dropdown - so the list keeps exactly
@@ -610,8 +656,7 @@
    The one real difference is touch: there is no hover, so the ··· menus have
    to be visible to be reachable. */
 @media (max-width: 900px) {
-  .menuWrap,
-  .addBtn {
+  .menuWrap {
     opacity: 1;
   }
 
@@ -640,8 +685,6 @@
   .pinMenuTrigger,
   .menuTrigger { font-size: 16px; }
 
-  /* The + is an SVG, so it scales by its own box rather than a font size. */
-  .addBtn svg { width: 15px; height: 15px; }
 
   .inlineFaviconWrap { width: 24px; height: 24px; }
   .inlineMonogram { font-size: 12px; }

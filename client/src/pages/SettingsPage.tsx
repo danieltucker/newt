@@ -212,7 +212,9 @@ function BookmarkletsPanel() {
         Can't drag? Use "Copy URL" then create a bookmark manually and paste into the URL field.
       </div>
       <BookmarkletRow label="Save to Reading List" href={open('save-article', 480)} />
-      <BookmarkletRow label="Add Bookmark" href={open('add-bookmark', 500)} />
+      {/* Still sends 'add-bookmark', so bookmarklets dragged out before v2 keep
+          working: the shell reads it as "follow this site". */}
+      <BookmarkletRow label="Follow This Site" href={open('add-bookmark', 500)} />
       <div className={styles.rowHint} style={{ marginTop: 12 }}>
         These open <code>{origin}</code>.
       </div>
@@ -874,26 +876,6 @@ export default function SettingsPage({
                   </div>
                 </div>
 
-                <div className={styles.sectionBlock} data-setting="bookmark-layout">
-                  <div className={styles.row}>
-                    <div>
-                      <div className={styles.rowLabel}>Bookmark layout</div>
-                      <div className={styles.rowHint}>Panel shows a folder’s bookmarks in the grid on the right. Inline expands folders in the sidebar, Arc-style.</div>
-                    </div>
-                    <div className={styles.themePicker}>
-                      {(['panel', 'inline'] as const).map(l => (
-                        <button
-                          key={l}
-                          className={`${styles.themeOption} ${(settings.bookmarkLayout ?? 'panel') === l ? styles.themeOptionActive : ''}`}
-                          onClick={() => onUpdate({ bookmarkLayout: l })}
-                        >
-                          {l === 'panel' ? 'Panel' : 'Inline'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
                 <div className={styles.sectionBlock} data-setting="background">
                   <div className={styles.blockTitle}>Background</div>
                   <div className={styles.gradientGrid}>
@@ -934,7 +916,7 @@ export default function SettingsPage({
                     <div>
                       <div className={styles.rowLabel}>RSS feeds</div>
                       <div className={styles.rowHint}>
-                        Show your feed and auto-detect feeds when you add a bookmark.
+                        Show the articles from the sites you follow.
                         Turning this off hides all feed content.
                       </div>
                     </div>
@@ -1105,12 +1087,14 @@ export default function SettingsPage({
                   </div>
                 </div>
 
+                {/* Still stored as bookmarkOpenMode: the setting is the same one,
+                    it's what the sidebar opens that changed. */}
                 <div className={styles.sectionBlock} data-setting="bookmark-open">
-                  <div className={styles.blockTitle}>Bookmarks</div>
+                  <div className={styles.blockTitle}>Sites</div>
                   <div className={styles.openModeList}>
                     {([
-                      { value: 'same-tab', label: 'Same tab', hint: 'Navigate to the bookmarked site in the current tab' },
-                      { value: 'new-tab',  label: 'New tab',  hint: 'Open bookmarks in a new browser tab' },
+                      { value: 'same-tab', label: 'Same tab', hint: 'Clicking a site in the sidebar opens it in this tab' },
+                      { value: 'new-tab',  label: 'New tab',  hint: 'Clicking a site in the sidebar opens it in a new tab' },
                     ] as const).map(opt => {
                       const active = (settings.bookmarkOpenMode ?? 'same-tab') === opt.value;
                       return (
@@ -1520,8 +1504,8 @@ export default function SettingsPage({
                   <div className={styles.sectionBlock} data-setting="import">
                     <div className={styles.row}>
                       <div>
-                        <div className={styles.rowLabel}>Import bookmarks</div>
-                        <div className={styles.rowHint}>Import bookmarks from a browser HTML export or JSON file</div>
+                        <div className={styles.rowLabel}>Import or export sites</div>
+                        <div className={styles.rowHint}>Bring your sites from another reader, or take them with you, as an OPML file</div>
                       </div>
                       {/* The importer is still a dialog, and it opens over
                           this page rather than in place of it - so coming out

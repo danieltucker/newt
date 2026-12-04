@@ -349,3 +349,22 @@
   filter: none;
   box-shadow: none;
 }
+
+/* "Add to favorites" / "Favorite" in the site dialogs. A plain checkbox: it's
+   one yes-or-no, and a toggle switch would be the only one in the app. */
+.favoriteToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 14px;
+  font-size: 13.5px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.favoriteToggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}

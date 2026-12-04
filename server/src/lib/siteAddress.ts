@@ -110,6 +110,29 @@ export function siteHostOf(input: string): string | null {
   return s;
 }
 
+/**
+ * Where a site lives, in the form bookmarks always used for `domain`: host
+ * (lowercase, no `www.`) plus any path, no query or fragment, no trailing
+ * slash, and no scheme unless it's plain http, which can't be inferred. So
+ * `github.com/someone`, `theatlantic.com`, `http://192.168.1.5:8080`.
+ *
+ * The path is the point. Clicking a site opens it, and a GitHub profile or a
+ * Substack under a path is that page, not the host's front door. Favicon and
+ * tint come from the host part alone (siteHostOf).
+ */
+export function siteAddressOf(input: string): string | null {
+  const trimmed = input.trim().slice(0, 500);
+  const insecure = /^http:\/\//i.test(trimmed);
+  const stripped = trimmed.replace(/^https?:\/\//i, '').replace(/^www\./i, '');
+  const q = stripped.search(/[?#]/);
+  const noQuery = q === -1 ? stripped : stripped.slice(0, q);
+  const slash = noQuery.indexOf('/');
+  const host = (slash === -1 ? noQuery : noQuery.slice(0, slash)).toLowerCase();
+  if (!host || /[^a-z0-9.:_[\]-]/.test(host)) return null;
+  const path = (slash === -1 ? '' : noQuery.slice(slash)).replace(/\/+$/, '');
+  return (insecure ? 'http://' : '') + host + path;
+}
+
 /** Where a bookmark's `domain` points: scheme-less means https. */
 export function bookmarkHref(domain: string): string {
   return /^https?:\/\//i.test(domain) ? domain : `https://${domain}`;

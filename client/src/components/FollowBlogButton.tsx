@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { apiFetch, apiGet, apiPost } from '../services/api';
 import styles from './FollowBlogButton.module.css';
 
-// Subscribing to someone's blog is "bookmarking their profile": the server adds
-// their feed to a folder you choose (so their posts appear in that folder's
-// article list) and creates a sidebar tile for them, with the unread badge any
-// other site gets. Only public posts travel this way - friends-only posts are
-// read on the profile, or through your personal feed.
+// Following someone's blog makes them a site you follow: their posts arrive in
+// the river like any feed's, and they appear in the sidebar's folder of your
+// choosing (or Unfiled) with an unread badge, opening their profile when
+// clicked. Only public posts travel this way - friends-only posts are read on
+// the profile, or through your personal feed.
 //
 // Lives here rather than inside ProfilePage because a reader who lands straight
 // on a post is the person most likely to want the author's feed, and that page
@@ -38,10 +38,9 @@ export default function FollowBlogButton({ username, variant = 'ghost' }: Props)
   async function openPicker() {
     setErr('');
     try {
-      const list = await apiGet<{ id: string; name: string }[]>('/api/v1/folders');
-      if (list.length === 0) { setErr('Make a folder first'); return; }
-      // With one folder there is nothing to choose - just use it.
-      if (list.length === 1) { await follow(list[0].id); return; }
+      const { folders: list } = await apiGet<{ folders: { id: string; name: string }[] }>('/api/v1/feeds');
+      // With no folders there is nothing to choose: follow them unfiled.
+      if (list.length === 0) { await follow(null); return; }
       setFolders(list);
       setPicking(true);
     } catch {
@@ -49,10 +48,10 @@ export default function FollowBlogButton({ username, variant = 'ghost' }: Props)
     }
   }
 
-  async function follow(folderId: string) {
+  async function follow(feedFolderId: string | null) {
     setBusy(true); setErr('');
     try {
-      await apiPost(`/api/v1/blogs/${encodeURIComponent(username)}/follow`, { folderId });
+      await apiPost(`/api/v1/blogs/${encodeURIComponent(username)}/follow`, { feedFolderId });
       setFollowing(true);
       setPicking(false);
     } catch {
@@ -91,6 +90,9 @@ export default function FollowBlogButton({ username, variant = 'ghost' }: Props)
               {f.name}
             </button>
           ))}
+          <button className={styles.folderOption} disabled={busy} onClick={() => follow(null)}>
+            Unfiled
+          </button>
           <button className={styles.ghostBtn} onClick={() => setPicking(false)}>Cancel</button>
         </div>
       ) : following ? (
@@ -100,7 +102,7 @@ export default function FollowBlogButton({ username, variant = 'ghost' }: Props)
         </button>
       ) : (
         <button className={followClass} disabled={busy} onClick={openPicker}
-          title="Follow this author’s posts in one of your RSS folders">
+          title="Follow this author’s posts as a site">
           Follow posts
         </button>
       )}
