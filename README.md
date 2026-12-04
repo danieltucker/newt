@@ -8,7 +8,7 @@ notes, a blog of your own, and an AI that reads what you read.
 Sign up and point your new tab at it, nothing to install.** The rest of this
 README is for running your own instance.
 
-![Tech Stack](https://img.shields.io/badge/React-18-blue) ![Node](https://img.shields.io/badge/Node.js-20-green) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-blue) ![Prisma](https://img.shields.io/badge/Prisma-7-2D3748) ![Docker](https://img.shields.io/badge/Docker-ready-2496ED)
+![Tech Stack](https://img.shields.io/badge/React-18-blue) ![Node](https://img.shields.io/badge/Node.js-26-green) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-blue) ![Prisma](https://img.shields.io/badge/Prisma-7-2D3748) ![Docker](https://img.shields.io/badge/Docker-ready-2496ED)
 
 ![The Newt new tab: pinned bookmarks and colour-coded folders in the sidebar, a reading list with cover artwork, and feed articles carrying unread markers](client/public/shots/hero.png)
 
@@ -256,7 +256,7 @@ A profile is a public page. This one is live at
 | Layer | Technology |
 |---|---|
 | Frontend | React 18, TypeScript, Vite, CSS Modules |
-| Backend | Node.js 20, Express 4, TypeScript |
+| Backend | Node.js 26, Express 4, TypeScript |
 | Database | PostgreSQL 17 via Prisma 7 |
 | Search | Postgres full-text over stored generated `tsvector` columns |
 | Auth | JWT (access plus refresh token rotation), bcryptjs, TOTP |
@@ -268,7 +268,7 @@ A profile is a public page. This one is live at
 ### Prerequisites
 
 - [Docker](https://www.docker.com/) and Docker Compose (recommended)
-- Or: Node.js 20+ and PostgreSQL 17
+- Or: Node.js 26+ and PostgreSQL 17
 
 ### 1. Clone and configure
 
