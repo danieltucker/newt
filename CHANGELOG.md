@@ -2,6 +2,35 @@
 
 Notable changes to Newt, newest first.
 
+## v1.28.1 - Eighteen security advisories closed, nothing you will see
+
+**2026-12-04**
+
+**Every advisory `npm audit` reported is fixed: 3 critical, 8 high and 7
+moderate, down to none.** This is the same database Dependabot reads, so its
+alerts clear with it. Nothing in the interface changes. Most of the fixes were
+patch releases deep in the dependency tree, in the libraries that parse request
+bodies and query strings, spawn processes, quote shell arguments and speak
+WebSocket, and they came in without changing anything above them.
+
+**The server's copy of Vite was pinned to a vulnerable release.** It had been
+fixed to exactly 8.1.3 at some point, so it never moved to a patched one. The
+server never imports Vite, so the vulnerable code was installed but never ran,
+but a pin with no reason behind it is how a fix gets left behind. Both
+workspaces now take `^8.4.1`.
+
+**Two of the fixes needed more than a bump.** The test runner was quietly
+installing a second, older Vite (7.3.6) through the React plugin, which needed
+a major upgrade of the plugin (4 → 5) to drop it. And Prisma 7.10.1 pins a
+version of `effect` with a known advisory, so the root `package.json` now
+overrides it to a patched release. The alternative was going back to Prisma 6,
+which would have traded a fixed advisory for a downgrade of the database
+layer. `@prisma/client` and `@prisma/adapter-pg` now match the 7.10.1 CLI,
+which they had drifted from.
+
+**happy-dom moved to 21,** its only patched release. It is the browser stand-in
+the client's tests run in and never ships to anyone.
+
 ## v1.28.0 - The reading list stops asking you to save what you already saved
 
 **2026-09-23**
