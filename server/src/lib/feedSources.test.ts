@@ -63,7 +63,13 @@ describe('staticPlatformFeed', () => {
 
   it('leaves non-repo GitHub paths to ordinary discovery', () => {
     expect(feedFor('https://github.com/orgs/nodejs')).toBeNull();
-    expect(feedFor('https://github.com/facebook')).toBeNull();
+    expect(feedFor('https://github.com/settings')).toBeNull();
+  });
+
+  it("offers a person's public activity feed for a profile", () => {
+    // An org gets the same candidate; it 404s and falls through to ordinary
+    // discovery, which is what happened before this existed.
+    expect(feedFor('https://github.com/danieltucker')).toEqual(['https://github.com/danieltucker.atom']);
   });
 
   it('ignores sites it knows nothing about', () => {

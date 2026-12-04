@@ -657,7 +657,7 @@ model Notification {
   id           String   @id @default(cuid())
   userId       String
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type         String // 'friend_request' | 'friend_accept' | 'comment_reply' | 'friend_comment' | 'report_new'
+  type         String // 'friend_request' | 'friend_accept' | 'comment_reply' | 'friend_comment' | 'report_new' | 'system_notice'
   actorId      String?
   actor        User?    @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
   articleKey   String?
@@ -669,6 +669,11 @@ model Notification {
   // reason commentId is — a notification must not hold a row hostage, and a
   // report that is somehow gone should leave a dead link, not a failed delete.
   reportId     String?
+  // Free text for a notice from the instance itself rather than from another
+  // person ('system_notice'), where there's no actor or article to render the
+  // message from. First used to tell people which of their bookmarks became
+  // sites in v2 and which were removed for having no feed.
+  body         String?
   read         Boolean  @default(false)
   createdAt    DateTime @default(now())
 
@@ -749,6 +754,25 @@ model FeedSubscription {
   position     Int         @default(0)
   createdAt    DateTime    @default(now())
 
+  // ── v2: a subscription is a "site" ──
+  // Favorited sites get more of the page (their own band on Today, the tile
+  // grid at the top of the sidebar). favoritedAt orders that grid and band:
+  // most recently favorited last, so a new favorite lands at the end rather
+  // than reshuffling what the reader already knows the place of.
+  favorite     Boolean     @default(false)
+  favoritedAt  DateTime?
+  // The tile tint. Null means "derive it from siteDomain", the same derivation
+  // bookmark tiles used, so only a colour somebody actually chose is stored.
+  // Always #RRGGBB when set (validated in the PATCH route).
+  color        String?
+  // The site this subscription is shown as: favicon, tint and the /s/<domain>
+  // page. Not derivable from `url`, because feeds are often hosted somewhere
+  // else entirely (feeds.feedburner.com, a CDN, a platform), and a FeedBurner
+  // favicon on a tile for The Atlantic is wrong. Null means fall back to the
+  // feed URL's host. Filled from the address the person typed, an OPML
+  // outline's htmlUrl, or the bookmark it was migrated from.
+  siteDomain   String?
+
   // One subscription per URL per user, now that the feed is unified: the same
   // URL filed in two categories would deal every one of its articles twice into
   // the same river. Note this is the literal URL, not canonicalFeedKey — two
@@ -757,6 +781,7 @@ model FeedSubscription {
   @@unique([userId, url])
   @@index([userId])
   @@index([feedFolderId])
+  @@index([userId, favorite])
 }
 
 // Feeds and their items are shared across all users — one fetch per feed

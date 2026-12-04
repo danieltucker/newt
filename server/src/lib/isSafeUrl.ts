@@ -76,8 +76,20 @@ export type SafeAgent = http.Agent | https.Agent;
  * the single most useful thing to know when a feed stops working.
  */
 export type SafeAgentResult =
-  | { agent: SafeAgent; address: string; reason?: undefined }
-  | { agent: null; address: null; reason: string };
+  | { agent: SafeAgent; address: string; reason?: undefined; kind?: undefined }
+  | { agent: null; address: null; reason: string; kind: SafeAgentRefusal };
+
+/**
+ * The reason, for code rather than for people.
+ *
+ * `reason` is a sentence for an admin; `kind` is what a caller branches on.
+ * The split between the two DNS kinds is the one that matters most: `dns-missing`
+ * (ENOTFOUND) means the name doesn't exist, which is as permanent as anything
+ * on the internet gets, while `dns-error` is the resolver itself failing and
+ * will usually have cleared by the next attempt. The bookmark-to-site migration
+ * deletes on the first and retries on the second.
+ */
+export type SafeAgentRefusal = 'invalid' | 'scheme' | 'dns-missing' | 'dns-error' | 'private';
 
 /**
  * Resolves the URL's hostname, validates it's not a private/internal IP, then
@@ -110,12 +122,13 @@ export async function resolveSafeAgent(
   try {
     parsed = new URL(urlStr);
   } catch {
-    return { agent: null, address: null, reason: 'the address could not be parsed as a URL' };
+    return { agent: null, address: null, kind: 'invalid', reason: 'the address could not be parsed as a URL' };
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     return {
       agent: null,
       address: null,
+      kind: 'scheme',
       reason: `the scheme "${parsed.protocol}" is not allowed - only http and https are fetched`,
     };
   }
@@ -132,6 +145,7 @@ export async function resolveSafeAgent(
     return {
       agent: null,
       address: null,
+      kind: code === 'ENOTFOUND' ? 'dns-missing' : 'dns-error',
       reason: `DNS lookup for "${parsed.hostname}" failed${code ? ` (${code})` : ''}`,
     };
   }
@@ -140,6 +154,7 @@ export async function resolveSafeAgent(
     return {
       agent: null,
       address: null,
+      kind: 'private',
       reason: `"${parsed.hostname}" resolved to ${address}, which is not allowed - `
         + 'that is a private, loopback or otherwise reserved address rather than the public internet',
     };

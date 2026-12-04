@@ -124,6 +124,10 @@ describe('POST /feeds/batch — the block gate', () => {
     // One bad address in an OPML import must not cost the other forty-nine.
     withRules([{ id: 'r1', pattern: '.xyz', kind: 'suffix' }]);
     prismaMock.feedFolder.findMany.mockResolvedValue([]);
+    // Since v2 every batch address resolves to a real feed (feedSites.routes.test
+    // covers that). Here each one simply resolves to itself, so this test stays
+    // about the block gate.
+    resolveFeedUrl.mockImplementation(async (u: string) => ({ ok: true, url: u, title: '', itemCount: 1 }));
     prismaMock.feedSubscription.create.mockImplementation(
       async ({ data }: { data: { url: string } }) =>
         ({ id: `s-${data.url}`, url: data.url, name: '', position: 0, feedFolderId: null }),

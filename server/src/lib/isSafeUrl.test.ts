@@ -82,10 +82,12 @@ describe('resolveSafeAgent reasons', () => {
     const bad = await resolveSafeAgent('not a url');
     expect(bad.agent).toBeNull();
     expect(bad.reason).toMatch(/could not be parsed/);
+    expect(bad.kind).toBe('invalid');
 
     const ftp = await resolveSafeAgent('ftp://8.8.8.8');
     expect(ftp.agent).toBeNull();
     expect(ftp.reason).toMatch(/scheme "ftp:" is not allowed/);
+    expect(ftp.kind).toBe('scheme');
   });
 
   // The address is named, because "which one" is the first question an admin
@@ -95,6 +97,7 @@ describe('resolveSafeAgent reasons', () => {
     expect(res.agent).toBeNull();
     expect(res.reason).toContain('169.254.169.254');
     expect(res.reason).toMatch(/not allowed/);
+    expect(res.kind).toBe('private');
   });
 
   it('reports a name that does not resolve as a DNS failure, not a blocked address', async () => {
@@ -105,6 +108,8 @@ describe('resolveSafeAgent reasons', () => {
     // address, and telling an admin it was would send them looking in the
     // wrong place entirely.
     expect(res.reason).not.toMatch(/reserved address/);
+    // .invalid is reserved never to resolve (RFC 2606): NXDOMAIN, not a flaky resolver.
+    expect(res.kind).toBe('dns-missing');
   });
 
   it('hands back the agent and the address it pinned when the URL is fine', async () => {
@@ -112,6 +117,7 @@ describe('resolveSafeAgent reasons', () => {
     expect(res.agent).not.toBeNull();
     expect(res.address).toBe('8.8.8.8');
     expect(res.reason).toBeUndefined();
+    expect(res.kind).toBeUndefined();
   });
 
   it('allows a public IP', async () => {

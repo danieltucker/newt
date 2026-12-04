@@ -33,13 +33,19 @@ the rest of the app reads, so it goes first.
 
 ## Phase 0 · Groundwork
 
-- [ ] Commit the dependency audit fixes on `deps/audit-fixes` and merge them to `master`
-- [ ] Create a `v2` branch from `master`
-- [ ] Add `.github/workflows/ci.yml` to run on pull requests: `npm ci`, `npm run build`,
-      `npm test`, `npm audit --audit-level=high`. Today the only workflow is
-      `publish.yml`, so nothing checks a PR before it's merged.
-- [ ] Enable Dependabot version updates (`.github/dependabot.yml`, weekly, grouped
-      minor/patch) so audits stop being a one-off clean-up
+- [x] Commit the dependency audit fixes on `deps/audit-fixes` and merge them to
+      `master` (shipped as v1.28.1, PR #22)
+- [x] Create a `v2` branch from `master`
+- [x] `.github/workflows/ci.yml` runs on every PR and on pushes to `master`/`v2`,
+      with four jobs:
+  - build + test
+  - every migration applied to an empty Postgres 17 (verified locally: all 62
+    apply cleanly)
+  - both Docker images built without pushing
+  - `npm audit --audit-level=high`
+- [x] Dependabot version updates (`.github/dependabot.yml`): npm with minor/patch
+      grouped weekly, GitHub Actions, and the Docker base images
+- [x] Docker images and CI moved from `node:20` (end of life April 2026) to `node:26` (LTS)
 - [x] Claude workflow files: `CLAUDE.md`, plus the `/feature`, `/check`, `/bug-hunt`,
       `/security-audit` and `/release` skills
 - [ ] Answer the open questions. 1, 2, 3 and 5 are settled (see Decision log).
@@ -48,69 +54,137 @@ the rest of the app reads, so it goes first.
 ## Phase 1 · Sites replace bookmarks
 
 The groundwork is already there. `FeedSubscription` is a followed site, and
-`FeedFolder` is a folder of them. Bookmarks (`Bookmark` + `Folder`) are a
-separate system that sits next to it. v2 makes the feed side the only side.
+`FeedFolder` is a folder of them (the UI calls them "categories"). Bookmarks
+(`Bookmark` + `Folder`) are a separate system that sits next to it. v2 makes
+the feed side the only side.
 
-**Data model**
+Three PRs, each leaving the app working: 1a only adds, 1b switches the UI over,
+1c deletes.
 
-- [ ] Migration: add `favorite Boolean @default(false)` and `favoritedAt DateTime?` to
-      `FeedSubscription`, plus an index on `(userId, favorite)`
-- [ ] Migration script `server/scripts/migrateBookmarksToSites.ts`. It must be
-      idempotent, take a `--dry-run` flag, and print a per-user report:
-  - Bookmark with `feedUrl` → `FeedSubscription`, filed into a `FeedFolder` with
-    the bookmark folder's name and color (created if missing). Skip it if the
-    URL is already subscribed.
-  - Bookmark without a stored feed → run discovery through `safeFetch` /
-    `feedDiscovery`. If a feed is found, subscribe. If not, **delete the
-    bookmark**.
-  - `pinned` → `favorite`
-  - **Tell each affected user.** Create one `Notification` per user saying how
-    many bookmarks became sites and listing the ones removed for having no feed,
-    by name and domain, so they can still re-find a site somewhere else.
-  - Discovery is rate-limited per host, and the report records failures that
-    look temporary (timeouts, 5xx) separately from "no feed found". Delete only
-    on "no feed found". A temporary failure is kept and retried on the next
-    run, so a site that was down during the deploy isn't lost.
+### 1a · Server groundwork (additive)
+
+- [x] Migration `20261204120000_site_favorites`. It adds to `FeedSubscription`:
+  - `favorite Boolean @default(false)` and `favoritedAt DateTime?`, with an
+    index on `(userId, favorite)`
+  - `color String?`. Null means "derive from the domain", the way bookmark
+    tints are derived today. A color someone picked for a bookmark carries
+    over to the site.
+  - `siteDomain String?`: the site a subscription is shown as (favicon, tint,
+    `/s/<domain>`). Feeds are often hosted elsewhere, so the feed URL's host
+    is only the fallback.
+
+  It also adds `Notification.body` and a `system_notice` type, for the
+  migration's notice.
+- [x] `PATCH /api/v1/feeds/:id` accepts:
+  - `favorite`, which stamps `favoritedAt` only when it actually changes
+  - `color` (`#RRGGBB` or null)
+  - `siteDomain`
+- [x] `resolveFeedUrl` returns a machine-readable `reason` beside its message:
+      `invalid`, `private-address`, `no-host`, `unreachable`, `no-feed` or
+      `empty`. `resolveSafeAgent` gained a matching `kind`, so a missing
+      domain (permanent) and a failing resolver (temporary) are no longer the
+      same failure.
+- [x] **Sites must have a feed, on every way in** (`lib/siteAddress.ts`):
+  - `POST /feeds`, `POST /feeds/batch` (OPML import, first-run picker) and the
+    URL change in `PATCH /feeds/:id` all resolve the address to a real feed.
+    The exception is an address the server vouches for: one in the suggested
+    directory, or a feed this instance already polls successfully. Those skip
+    the fetch, but never the address check or the blocklist.
+  - `skipValidation` from the client is no longer read
+  - Batch resolves six at a time and reports failures per URL
+  - Fixed along the way: re-pointing a site skipped the blocklist and the
+    canonical duplicate check. Both now apply.
+- [x] `GET /feeds` returns each subscription's unread count, so the sidebar
+      doesn't need the bookmark badge cache (`syncBookmarkBadges`)
+- [x] Migration script `server/src/scripts/migrateBookmarksToSites.ts`, with
+      its decisions in `lib/bookmarkMigration.ts`, unit-tested. It lives under
+      `src/` because the production image only contains what the build
+      compiled; `server/scripts/` isn't part of that.
+  - Local: `npm run migrate-bookmarks --workspace=server -- --dry-run`
+  - Production: `docker compose exec server node dist/scripts/migrateBookmarksToSites.js --dry-run`
+  - `--dry-run` writes nothing, `--user <name>` limits it to one account, and
+    it prints a per-user report
+  - It's idempotent: converted and removed bookmarks are deleted, so a re-run
+    only sees what's left
+  - Bookmark with a feed → site:
+    - filed into the site folder with the same name (case-insensitive), or a
+      new one using the bookmark folder's color
+    - `pinned` → `favorite`
+    - a chosen tint carries over to `color`
+    - if the site is already followed, it's merged into that site, which is
+      never un-favorited or recolored
+  - Bookmark with no feed: **deleted**. That covers `no-feed`, `empty`,
+    `no-host`, `private-address` (NAS, router, `localhost`) and blocked domains.
+  - Bookmark that couldn't be reached: **kept** and retried on the next run.
+    `--final` deletes whatever is still unreachable, and it's the run made
+    before v2.0.1. A bookmark with no recorded outcome is never deleted.
+  - One `system_notice` per affected user per run, listing what became a site
+    and what was removed (name, domain, reason)
+  - Discovery runs one site at a time with a pause between sites, and repeated
+    addresses are looked up once
+  - **Tried on a copy of the dev database:**
+    - 95 bookmarks became 33 sites, 54 were removed and 8 were kept, in about
+      3 minutes
+    - The real run, the re-run (which saw only the 8 kept) and the notices all
+      checked out
+    - Take a `pg_dump` before the production run anyway
 - [ ] Drop `Bookmark` and `Folder` in **v2.0.1, not v2.0**. `server/Dockerfile`
       runs `prisma migrate deploy` at container start, so a drop migration in
       v2.0 would run before the script could read the tables. Deploy order:
-      v2.0 → dry run → real run → check report → v2.0.1.
+      v2.0 → `pg_dump` → dry run → real run → re-run → `--final` → v2.0.1.
 
-**Server**
+### 1b · Client switches to sites
 
-- [ ] `PATCH /api/v1/feeds/subscriptions/:id` accepts `favorite`
-- [ ] Remove `routes/bookmarks.ts`, `routes/folders.ts` and their registration in `app.ts`
-- [ ] **Sites must have a feed.** Adding a site (API, console `add`, OPML import)
-      fails with a clear message ("No RSS or Atom feed found at example.com")
-      when discovery finds nothing. Nothing gets saved half-converted.
-- [ ] Following a person (`FollowBlogButton`, `routes/blogs.ts` follow): subscribe
-      to their blog feed and file it in a folder. Stop creating a bookmark tile.
-- [ ] `lib/unread.ts` counts per subscription, not per bookmark
+- [ ] **Sidebar** (`FolderSidebar`, `ShellRail`) shows folders of sites, using
+      the same favicon tiles with their tints and an unread badge
+  - Favorites fill the tile grid at the top, which today holds pinned bookmarks
+  - **A folder row shows only its name.** The **+** button and the expand
+    chevron go, giving the name the room it's cut off for today. The **···**
+    menu appears over the end of the row on hover, the way it does on tiles
+    (always visible on touch).
+  - **Clicking a folder expands it in place.** Clicking a site opens the
+    website. The site's **···** menu holds edit, move, favorite, site page
+    (`/s/<domain>`) and unfollow.
+  - Drag to reorder, and drag between folders, using the existing dnd-kit setup
+- [ ] **"Folder" replaces "Category"** everywhere in the UI: filter bar, feed
+      manager, settings, OPML import, console. Code and API names
+      (`feedFolderId`) stay the same.
+- [ ] **"Add site" replaces "Add link"** (`AddLinkModal` → `AddSiteModal`):
+      paste an address, preview the discovered feed, choose a folder,
+      optionally favorite it. If no feed is found, it says so and saves nothing.
+- [ ] The follow button (`FollowBlogButton`, `routes/blogs.ts` follow) subscribes
+      to the person's blog and files it in a folder. It stops creating a
+      bookmark tile.
+- [ ] OPML import/export, which already exists in Settings, moves to the sidebar
+      footer and the empty state: it's the RSS reader's version of "bring your
+      bookmarks"
+- [ ] Console: `add` adds a site, `folder` opens a site folder
+- [ ] The notification bell renders `system_notice` (its `body`, as plain text
+      with line breaks). This must ship in v2.0, before the migration script
+      runs in production, or the notice it sends is invisible.
+- [ ] **Empty favorites after migration.** Every pinned bookmark in the dev
+      data was an app launcher with no feed (Mail, Calendar, Plex, YouTube), so
+      after migration the favorites grid starts empty. Its empty state should
+      say how to favorite a site, not just collapse.
+- [ ] Pass OPML `htmlUrl` as `siteUrl` in the batch import, so imported sites
+      get the right favicon and tint
+
+### 1c · Remove bookmarks
+
+- [ ] Server: delete `routes/bookmarks.ts`, `routes/folders.ts`, their
+      `app.ts` lines, `GET /feeds/importable`, `syncBookmarkBadges`, and the
+      bookmark feed-offer path (with `bookmarkFeedOffer.routes.test.ts`)
+- [ ] Search: drop the bookmarks corpus (`lib/search.ts`, `routes/search.ts`,
+      `utils/searchUrl.ts`). Sites you follow take its place.
 - [ ] `routes/sites.ts`: drop the bookmark section. The site page shows the
       subscription, its folder and the favorite state.
-- [ ] Search: drop the bookmarks corpus (`lib/search.ts`, `routes/search.ts`,
-      `utils/searchUrl.ts`). Sites you follow become a corpus in their place.
-- [ ] `feedDiscovery` / `feedRefresh`: remove the bookmark feed-offer path
-      (`bookmarkFeedOffer.routes.test.ts` goes with it)
-- [ ] Admin stats: replace bookmark counts with subscription counts
-
-**Client**
-
-- [ ] Sidebar (`FolderSidebar`, `ShellRail`): folders of sites, each with a favicon,
-      name and unread count. Drag to reorder and drag between folders, reusing
-      the existing dnd-kit setup.
-- [ ] "Add site" replaces "Add link" (`AddLinkModal` → `AddSiteModal`): paste an
-      address, preview the discovered feed, choose a folder, optionally favorite it
-- [ ] Delete `BookmarksGrid`, `EditBookmarkModal`, `ImportBookmarksModal`,
-      `FeedOfferPrompt`, `useBookmarks`, `parseBookmarks`, `SiteTile` (if
-      nothing else uses it)
-- [ ] OPML import/export already exists in Settings. Move it to the front: it's
-      the RSS reader's version of "bring your bookmarks"
-- [ ] Console: retarget `add` and `folder` to sites
-- [ ] Settings: remove bookmark-layout settings
-- [ ] Remove every remaining `bookmark` reference. `grep -ri bookmark client/src server/src`
-      should match only the migration script and the schema models waiting to
-      be dropped in v2.0.1
+- [ ] Admin stats: subscription counts in place of bookmark counts
+- [ ] Client: delete `BookmarksGrid`, `EditBookmarkModal`, `ImportBookmarksModal`,
+      `FeedOfferPrompt`, `useBookmarks`, `useFolders`, `parseBookmarks`, and the
+      bookmark layout and open-mode settings
+- [ ] `seedShowcase.ts`: sites and favorites, no bookmarks
+- [ ] `grep -ri bookmark client/src server/src` matches only the migration
+      script and the two schema models waiting for v2.0.1
 
 ## Phase 2 · Favorites get more of the page
 
@@ -122,7 +196,6 @@ separate system that sits next to it. v2 makes the feed side the only side.
       reuses the existing gold favorite-tag styling.
 - [ ] "Favorites" chip in the filter bar narrows to favorited sites (server-side, so
       counts and "Load more" stay correct, the same way Category and Site do)
-- [ ] Favorited sites sort first in the sidebar, in their own group above folders
 - [ ] Check the filter bar still fits: `node scripts/measure-filter-bar.mjs` and
       `--filtered`
 
@@ -151,7 +224,7 @@ connected. v2 gives the name to discovery, which everyone gets.
   2. **Posts by people you follow:** authors whose blog feed you subscribe to,
      plus accepted friends
   3. **Posts by people you don't follow**
-  
+
   Results show in one list with a small heading where each tier starts, so the
   order is visible rather than looking arbitrary. A followed author's posts can
   also arrive as feed items through their blog feed. Those are de-duplicated
@@ -286,5 +359,14 @@ Questions 1, 2, 3, 5 and 6 are settled. See the decision log.
 | 2026-12-04 | The AI feature is renamed **Ask** (`/ask`). **Explore** becomes discovery search | "Explore" fits discovery. "Ask" matches the `/ask` command people already use |
 | 2026-12-04 | The signed-out feed comes from suggested-directory feeds flagged `frontPage`, falling back to the whole directory | The admin controls the front page, and a fresh instance isn't empty |
 | 2026-12-04 | Notes, reading list, posts/profiles and Ask all stay as full features | They make the reader more useful. Only their marketing prominence changes |
+| 2026-12-04 | CI applies migrations to an empty database but does **not** run a schema drift check | `migrate diff` always reports the generated `tsvector` search columns and `LlmCredential.updatedAt`'s default, which `schema.prisma` can't express, so a drift check would fail every run |
+| 2026-12-04 | Production runtime moves to Node 26 | Node 20 reached end of life in April 2026. 26 is the LTS line and the version every local build and test already runs on. The new CI image-build job verifies the Dockerfiles before `publish.yml` does |
+| 2026-12-04 | Sidebar: clicking a folder expands it in place, clicking a site opens the website, and **···** holds editing. Folder rows lose the **+** and the expand chevron, and **···** sits over the end of the row on hover | Folder names were being cut off by three controls. The tile grid already uses the overlapping menu, so the rows match it |
+| 2026-12-04 | Folders expand in place only. The right-side panel layout is removed | Follows from "clicking a folder expands it". *Interpretation, not yet confirmed: say so if the panel layout should stay as an option* |
+| 2026-12-04 | The UI says **Folder**, not Category | There is now only one kind of folder. Code and API names stay as they are |
+| 2026-12-04 | Bookmarks that fail the SSRF gate (NAS, router, `localhost`) count as "no feed" and are deleted | The server can never fetch them, so they can never be sites |
 | 2026-12-04 | Analytics is **admin-only** | Instance health and onboarding are an operator's questions. No per-user analytics view in v2.0 |
 | 2026-12-04 | Discovery searches **all** instance content, ranked site articles → posts by people you follow → other posts. Visibility tiers and blocks still apply | Discovery is more useful wide than filtered. Accepted trade-off: on a small instance, a search can show articles from a feed only one person follows. It doesn't say who follows it |
+| 2026-12-04 | Sites behind bot protection count as `unreachable`, are kept for re-runs, and are removed by `--final` | The dry run marked Stack Overflow, npm, Etsy, eBay, Newegg and Autoblog unreachable. Their homepages refuse our fetcher (403/challenge), though some of them do publish feeds. That's the same answer someone adding them by hand would get today. Known limitation, not fixed in v2.0 |
+| 2026-12-04 | The migration notice is a `system_notice` notification with a plain-text `body` | There's no SMTP on this server, and the bell is where people already look. One notice per person per run |
+| 2026-12-04 | A GitHub profile URL resolves to `github.com/<user>.atom` (public activity) | The dry run would have deleted a GitHub profile bookmark as "no feed": the profile page doesn't advertise its feed. Orgs have no such feed and fall through to discovery as before |

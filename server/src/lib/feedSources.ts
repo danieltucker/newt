@@ -119,6 +119,14 @@ export function staticPlatformFeed(target: URL): PlatformFeed | null {
       source: 'GitHub',
     };
   }
+  // A person's profile. GitHub publishes their public activity at <user>.atom;
+  // the profile page doesn't advertise it, so generic discovery never found it
+  // and a GitHub profile looked like a site with no feed (the v2 bookmark
+  // migration would have deleted it). An organisation has no such feed: its
+  // candidate 404s and it falls through to ordinary discovery exactly as before.
+  if (isHost(target, 'github.com') && segs.length === 1 && !GITHUB_RESERVED.has(segs[0])) {
+    return { candidates: [`https://github.com/${segs[0]}.atom`], source: 'GitHub' };
+  }
 
   return null;
 }

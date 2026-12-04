@@ -12,6 +12,7 @@
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
     "make-admin": "ts-node --transpile-only scripts/makeAdmin.ts",
+    "migrate-bookmarks": "ts-node --transpile-only src/scripts/migrateBookmarksToSites.ts",
     "seed-comments": "ts-node --transpile-only scripts/seedComments.ts",
     "seed-deep-threads": "ts-node --transpile-only scripts/seedDeepThreads.ts",
     "seed-recent-chatter": "ts-node --transpile-only scripts/seedRecentChatter.ts",

@@ -15,10 +15,15 @@ export type FeedSubscriptionRow = {
   name: string;
   position: number;
   feedFolderId: string | null;
+  favorite: boolean;
+  favoritedAt: Date | null;
+  color: string | null;
+  siteDomain: string | null;
 };
 
 export const SUBSCRIPTION_SELECT = {
   id: true, url: true, name: true, position: true, feedFolderId: true,
+  favorite: true, favoritedAt: true, color: true, siteDomain: true,
 } as const;
 
 export const FEED_FOLDER_SELECT = {

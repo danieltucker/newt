@@ -2,10 +2,11 @@ import { Router, Response } from 'express';
 import prisma from '../lib/prisma';
 import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth';
 import { ensureFeeds, refreshStaleFeeds } from '../lib/feedRefresh';
-import { syncBookmarkBadges } from '../lib/unread';
+import { syncBookmarkBadges, feedUnreadCounts } from '../lib/unread';
 import { canonicalFeedKey } from '../lib/feedUtils';
-import { resolveFeedUrl } from '../lib/feedDiscovery';
-import { isSafeUrl } from '../lib/isSafeUrl';
+import {
+  normalizeFeedUrl, vouchedFeedKeys, resolveSiteFeed, siteHostOf, isHexColor, mapWithConcurrency,
+} from '../lib/siteAddress';
 import { blockedRuleFor, blockedMessage } from '../lib/feedBlocklist';
 import { perUserLimiter } from '../lib/rateLimit';
 import { searchArticles } from '../lib/articleSearch';
@@ -30,16 +31,6 @@ router.use((req, res, next) => {
   if (req.method === 'GET') { next(); return; }
   feedWriteLimiter(req, res, next);
 });
-
-function normalizeFeedUrl(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
-  const url = raw.trim();
-  if (!url || url.length > MAX_FEED_URL) return null;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? url : null;
-  } catch { return null; }
-}
 
 // How long a batch add will wait for its feeds to fetch before answering
 // anyway. Long enough that a handful of ordinary feeds are populated by the
@@ -93,9 +84,14 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
   const keys = [...new Set(subs.map(s => canonicalFeedKey(s.url)))];
   const feeds = keys.length === 0 ? [] : await prisma.feed.findMany({
     where: { canonicalKey: { in: keys } },
-    select: { canonicalKey: true, title: true, lastCheckedAt: true },
+    select: { id: true, canonicalKey: true, title: true, lastCheckedAt: true },
   });
   const byKey = new Map(feeds.map(f => [f.canonicalKey, f]));
+  // Each site's unread count, for the sidebar's badges. Counted from the same
+  // read/dismissed state the river writes (see lib/unread), in one grouped
+  // query, so the badge and the river's "new" markers are always the same set.
+  // This is what replaces the per-bookmark badge cache in v2.
+  const unread = await feedUnreadCounts(req.userId!, feeds.map(f => f.id));
 
   res.json({
     folders,
@@ -105,6 +101,8 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
         ...s,
         title: feed?.title ?? '',
         lastCheckedAt: feed?.lastCheckedAt ?? null,
+        // No row means nothing unread (GROUP BY omits zeros), not "unknown".
+        unreadCount: feed ? (unread.get(feed.id) ?? 0) : 0,
       };
     }),
   });
@@ -150,14 +148,22 @@ router.get('/suggested', async (req: AuthRequest, res: Response): Promise<void> 
 });
 
 /**
- * Subscribe to a feed.
+ * Follow a site.
  *
- * `url` is whatever the user typed — a feed, a site's front page, or a bare
- * hostname. It is resolved and verified before anything is written, so the
- * failure mode is an explanation ("No feed found at example.com") rather than a
- * subscription that silently never produces an article. Pass `skipValidation`
- * for URLs the server itself vouched for (the suggested list, a bookmark's
- * already-discovered feed) to save the round trip.
+ * `url` is whatever the user typed: a feed, a site's front page, or a bare
+ * hostname. It's resolved to a real feed before anything is written, so the
+ * failure mode is an explanation ("No RSS or Atom feed found at example.com")
+ * rather than a subscription that silently never produces an article. A site
+ * must have a feed; that's the v2 rule, and lib/siteAddress is where it lives.
+ *
+ * Addresses the server already vouches for (the suggested directory, feeds
+ * this instance polls successfully) skip discovery but not the address check
+ * or the blocklist. `skipValidation`, which older clients send for exactly
+ * those, is no longer read: the server decides what it vouches for.
+ *
+ * `siteUrl`, optional, is the site this feed belongs to when the caller knows
+ * better than the typed address does (an OPML outline's htmlUrl). It sets the
+ * tile's favicon and tint. Without it, the typed address is the site.
  */
 router.post('/', async (req: AuthRequest, res: Response): Promise<void> => {
   const body = (req.body ?? {}) as Record<string, unknown>;
@@ -168,57 +174,35 @@ router.post('/', async (req: AuthRequest, res: Response): Promise<void> => {
   }
 
   const feedFolderId = await resolveFeedFolder(req.userId!, body.feedFolderId);
-  if (feedFolderId === 'invalid') { res.status(404).json({ error: 'That category no longer exists' }); return; }
+  if (feedFolderId === 'invalid') { res.status(404).json({ error: 'That folder no longer exists' }); return; }
 
   try {
     const count = await prisma.feedSubscription.count({ where: { userId: req.userId! } });
     if (count >= MAX_FEEDS_PER_USER) {
-      res.status(400).json({ error: `You can follow up to ${MAX_FEEDS_PER_USER} feeds` });
+      res.status(400).json({ error: `You can follow up to ${MAX_FEEDS_PER_USER} sites` });
       return;
     }
 
-    let url: string;
-    let discoveredTitle = '';
-    // Whether the address still has to be run past the SSRF gate. The discovery
-    // branch below does it inside resolveFeedUrl; the skipValidation branch has
-    // nothing that would.
-    let needsAddressCheck = false;
-    if (body.skipValidation === true) {
-      const normalized = normalizeFeedUrl(rawUrl);
-      if (!normalized) { res.status(400).json({ error: 'A valid http(s) feed URL is required' }); return; }
-      url = normalized;
-      needsAddressCheck = true;
-    } else {
-      const resolved = await resolveFeedUrl(rawUrl);
-      if (!resolved.ok) { res.status(400).json({ error: resolved.error }); return; }
-      url = resolved.url;
-      discoveredTitle = resolved.title;
+    // A blocked address is turned away before anything is fetched for it. The
+    // check runs again on the resolved address below, which is the one that
+    // matters (a shortener or a redirect through a clean host would otherwise
+    // walk straight past the rule); this one just saves the round trip.
+    const typed = normalizeFeedUrl(rawUrl);
+    if (typed) {
+      const early = await blockedRuleFor(typed);
+      if (early) { res.status(403).json({ error: blockedMessage(early) }); return; }
     }
 
-    // Checked against the *resolved* address, after discovery has followed
-    // wherever the typed one led. Gating on the raw input instead would let a
-    // shortener or a redirect through a clean host walk straight past the rule.
-    // skipValidation URLs are checked too — the server vouched for those being
-    // real feeds, not for them being permitted ones.
+    const vouched = typed ? await vouchedFeedKeys([typed]) : new Set<string>();
+    const resolved = await resolveSiteFeed(rawUrl, vouched);
+    if (!resolved.ok) { res.status(400).json({ error: resolved.error, reason: resolved.reason }); return; }
+    const url = resolved.url;
+
     const blocked = await blockedRuleFor(url);
     if (blocked) { res.status(403).json({ error: blockedMessage(blocked) }); return; }
 
-    // skipValidation skips *discovery*, not the address check. Discovery is
-    // where resolveFeedUrl applies the SSRF gate, so taking that branch was a
-    // way to store "http://127.0.0.1:9200/" as a subscription and have the
-    // scheduler poll it from then on. The flag means "I already know the feed
-    // address, don't go looking"; it was never meant to mean "and don't check
-    // where it points".
-    //
-    // After the blocklist, not before: this one resolves DNS, and a blocked
-    // domain should be turned away on the rule rather than on whether it
-    // happens to be up.
-    if (needsAddressCheck && !(await isSafeUrl(url))) {
-      res.status(400).json({ error: "That address can't be reached" }); return;
-    }
-
     // The unique index is on the literal URL, but "the same feed spelled
-    // differently" is still the same feed — and the whole point of resolving
+    // differently" is still the same feed, and the whole point of resolving
     // above is that two people typing "npr.org" and the real feed URL land in
     // the same place. Check canonically before writing.
     const key = canonicalFeedKey(url);
@@ -227,16 +211,17 @@ router.post('/', async (req: AuthRequest, res: Response): Promise<void> => {
       select: { id: true, url: true },
     });
     if (existing.some(s => canonicalFeedKey(s.url) === key)) {
-      res.status(409).json({ error: "You're already following that feed" });
+      res.status(409).json({ error: "You're already following that site" });
       return;
     }
 
     const name = typeof body.name === 'string' && body.name.trim()
       ? body.name.trim().slice(0, MAX_FEED_NAME)
       : '';
+    const siteDomain = siteHostOf(typeof body.siteUrl === 'string' && body.siteUrl.trim() ? body.siteUrl : rawUrl);
 
     const sub = await prisma.feedSubscription.create({
-      data: { userId: req.userId!, url, name, position: count, feedFolderId },
+      data: { userId: req.userId!, url, name, position: count, feedFolderId, siteDomain },
       select: SUBSCRIPTION_SELECT,
     });
 
@@ -244,17 +229,29 @@ router.post('/', async (req: AuthRequest, res: Response): Promise<void> => {
     // isn't missing the thing that was just added.
     ensureFeeds([url]).then(feeds => refreshStaleFeeds(feeds)).catch(() => {});
 
-    res.status(201).json({ ...sub, title: discoveredTitle, lastCheckedAt: null });
+    res.status(201).json({ ...sub, title: resolved.title, lastCheckedAt: null, unreadCount: 0 });
   } catch (err) {
-    if (isDuplicate(err)) { res.status(409).json({ error: "You're already following that feed" }); return; }
+    if (isDuplicate(err)) { res.status(409).json({ error: "You're already following that site" }); return; }
     logger.error(err, 'Add feed error');
     res.status(500).json({ error: 'Server error' });
   }
 });
 
-// Subscribe to several at once — the first-run picker and the bookmark import
-// both hand over a list. Reports per-URL outcomes rather than failing the batch:
-// one dead address in a list of ten shouldn't cost the other nine.
+// How many addresses a batch resolves at once. Each resolution can be several
+// requests to one origin, so this bounds the burst one OPML import produces
+// while keeping a 50-feed file to seconds rather than minutes.
+const BATCH_RESOLVE_CONCURRENCY = 6;
+
+// Follow several at once: the first-run picker, the feed manager's Discover tab
+// and OPML import all hand over a list. Reports per-URL outcomes rather than
+// failing the batch: one dead address in a list of ten shouldn't cost the
+// other nine.
+//
+// Every address has to resolve to a real feed, the same rule the single add
+// applies. Before v2 this route only checked the URL parsed, so an OPML file
+// could add rows that never produced an article. Vouched addresses (the
+// directory, feeds already polled here) skip the fetch, which is what keeps the
+// first-run picker fast.
 router.post('/batch', async (req: AuthRequest, res: Response): Promise<void> => {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const raw = body.feeds;
@@ -264,7 +261,7 @@ router.post('/batch', async (req: AuthRequest, res: Response): Promise<void> => 
   }
   if (raw.length > 50) { res.status(400).json({ error: 'Too many feeds at once' }); return; }
 
-  type Incoming = { url?: unknown; name?: unknown; category?: unknown; feedFolderId?: unknown };
+  type Incoming = { url?: unknown; name?: unknown; category?: unknown; feedFolderId?: unknown; siteUrl?: unknown };
   const items = raw as Incoming[];
 
   try {
@@ -275,29 +272,52 @@ router.post('/batch', async (req: AuthRequest, res: Response): Promise<void> => 
     const seen = new Set(existing.map(s => canonicalFeedKey(s.url)));
     let position = existing.length;
 
-    // `category` is a name, not an id: the first-run picker offers categories
-    // that don't exist yet ("Tech", "News"), and making the client create them
-    // first would mean a half-finished set of empty categories if it stopped
-    // halfway. Matched case-insensitively against what the user already has so a
-    // second import doesn't produce "Tech" twice.
+    // `category` is a name, not an id: the first-run picker offers folders that
+    // don't exist yet ("Tech", "News"), and making the client create them first
+    // would mean a half-finished set of empty folders if it stopped halfway.
+    // Matched case-insensitively against what the user already has so a second
+    // import doesn't produce "Tech" twice.
     const folderIdByName = new Map(ownFolders.map(f => [f.name.toLowerCase(), f.id]));
     let folderCount = ownFolders.length;
 
     const added: unknown[] = [];
     const skipped: { url: string; reason: string }[] = [];
 
-    for (const item of items) {
-      const url = normalizeFeedUrl(item.url);
-      if (!url) { skipped.push({ url: String(item.url ?? ''), reason: 'Not a valid address' }); continue; }
-      if (position >= MAX_FEEDS_PER_USER) { skipped.push({ url, reason: 'Feed limit reached' }); continue; }
+    // ── 1. Resolve, concurrently ──
+    // Nothing is written here, so running these side by side is safe. Anything
+    // that can be ruled out without a fetch (malformed, blocked as typed,
+    // already followed) is ruled out first, so it costs no outbound request.
+    const typed = items.map(i => normalizeFeedUrl(i.url));
+    const vouched = await vouchedFeedKeys(typed.filter((u): u is string => u !== null));
+    type Outcome = { url: string } | { skip: string };
+    const outcomes = await mapWithConcurrency(items, BATCH_RESOLVE_CONCURRENCY, async (_item, i): Promise<Outcome> => {
+      const t = typed[i];
+      if (!t) return { skip: 'Not a valid address' };
+      const early = await blockedRuleFor(t);
+      if (early) return { skip: blockedMessage(early) };
+      if (seen.has(canonicalFeedKey(t))) return { skip: 'Already following' };
+      const resolved = await resolveSiteFeed(t, vouched);
+      return resolved.ok ? { url: resolved.url } : { skip: resolved.error };
+    });
+
+    // ── 2. Write, in order ──
+    // Sequential, because position, the folder-by-name map and `seen` are all
+    // shared state, and because two items can resolve to the same feed.
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const outcome = outcomes[i];
+      const reportUrl = typed[i] ?? String(item.url ?? '');
+      if ('skip' in outcome) { skipped.push({ url: reportUrl, reason: outcome.skip }); continue; }
+      const url = outcome.url;
+      if (position >= MAX_FEEDS_PER_USER) { skipped.push({ url: reportUrl, reason: 'Site limit reached' }); continue; }
 
       const key = canonicalFeedKey(url);
-      if (seen.has(key)) { skipped.push({ url, reason: 'Already following' }); continue; }
+      if (seen.has(key)) { skipped.push({ url: reportUrl, reason: 'Already following' }); continue; }
 
-      // Reported per URL like every other rejection here — one blocked address
+      // Reported per URL like every other rejection here: one blocked address
       // in an OPML import shouldn't cost the other forty-nine.
       const blocked = await blockedRuleFor(url);
-      if (blocked) { skipped.push({ url, reason: blockedMessage(blocked) }); continue; }
+      if (blocked) { skipped.push({ url: reportUrl, reason: blockedMessage(blocked) }); continue; }
 
       let feedFolderId: string | null = null;
       if (typeof item.feedFolderId === 'string' && item.feedFolderId) {
@@ -325,16 +345,17 @@ router.post('/batch', async (req: AuthRequest, res: Response): Promise<void> => 
       }
 
       const name = typeof item.name === 'string' ? item.name.trim().slice(0, MAX_FEED_NAME) : '';
+      const siteDomain = siteHostOf(typeof item.siteUrl === 'string' && item.siteUrl.trim() ? item.siteUrl : url);
       try {
         const sub = await prisma.feedSubscription.create({
-          data: { userId: req.userId!, url, name, position, feedFolderId },
+          data: { userId: req.userId!, url, name, position, feedFolderId, siteDomain },
           select: SUBSCRIPTION_SELECT,
         });
         added.push(sub);
         seen.add(key);
         position++;
       } catch (err) {
-        if (isDuplicate(err)) { skipped.push({ url, reason: 'Already following' }); continue; }
+        if (isDuplicate(err)) { skipped.push({ url: reportUrl, reason: 'Already following' }); continue; }
         throw err;
       }
     }
@@ -372,15 +393,16 @@ function colorForCategory(name: string): string {
   return PALETTE[h % PALETTE.length];
 }
 
-// Rename a feed, re-point it at a different URL, or move it to another category.
-// The row survives all three, which is the reason it exists: a feed that moves
-// or changes address is still the same subscription, and keeps its name.
+// Change a site: rename it, move it to another folder, favorite it, tint it, or
+// re-point it at a different feed URL. The row survives all of these, which is
+// the reason it exists: a feed that moves address is still the same site, and
+// keeps its name, folder and favorite.
 router.patch('/:id', async (req: AuthRequest, res: Response): Promise<void> => {
   const body = (req.body ?? {}) as Record<string, unknown>;
   try {
     const existing = await prisma.feedSubscription.findFirst({
       where: { id: req.params.id, userId: req.userId! },
-      select: { id: true, url: true },
+      select: { id: true, url: true, favorite: true },
     });
     if (!existing) { res.status(404).json({ error: 'Not found' }); return; }
 
@@ -391,16 +413,68 @@ router.patch('/:id', async (req: AuthRequest, res: Response): Promise<void> => {
       data.name = body.name.trim().slice(0, MAX_FEED_NAME);
     }
 
-    if ('url' in body) {
-      const url = normalizeFeedUrl(body.url);
-      if (!url) { res.status(400).json({ error: 'A valid http(s) feed URL is required' }); return; }
-      data.url = url;
-    }
-
     if ('feedFolderId' in body) {
       const folderId = await resolveFeedFolder(req.userId!, body.feedFolderId);
-      if (folderId === 'invalid') { res.status(404).json({ error: 'That category no longer exists' }); return; }
+      if (folderId === 'invalid') { res.status(404).json({ error: 'That folder no longer exists' }); return; }
       data.feedFolderId = folderId;
+    }
+
+    if ('favorite' in body) {
+      if (typeof body.favorite !== 'boolean') { res.status(400).json({ error: 'favorite must be true or false' }); return; }
+      // Stamped only on a change: favoritedAt orders the favorites, and sending
+      // `favorite: true` again (a double click, a retry) mustn't move a site to
+      // the end of the row.
+      if (body.favorite !== existing.favorite) {
+        data.favorite = body.favorite;
+        data.favoritedAt = body.favorite ? new Date() : null;
+      }
+    }
+
+    if ('color' in body) {
+      // null hands the tint back to the domain; anything else must be #RRGGBB,
+      // because it's interpolated into a style on every tile.
+      if (body.color !== null && !isHexColor(body.color)) {
+        res.status(400).json({ error: 'color must be #RRGGBB or null' }); return;
+      }
+      data.color = body.color === null ? null : (body.color as string).toUpperCase();
+    }
+
+    if ('siteDomain' in body) {
+      if (body.siteDomain === null) data.siteDomain = null;
+      else {
+        const host = typeof body.siteDomain === 'string' ? siteHostOf(body.siteDomain) : null;
+        if (!host) { res.status(400).json({ error: 'siteDomain must be a host name or null' }); return; }
+        data.siteDomain = host;
+      }
+    }
+
+    if ('url' in body) {
+      const typed = normalizeFeedUrl(body.url);
+      if (!typed) { res.status(400).json({ error: 'A valid http(s) feed URL is required' }); return; }
+      if (canonicalFeedKey(typed) === canonicalFeedKey(existing.url)) {
+        // The same feed spelled differently. Nothing to resolve.
+        data.url = typed;
+      } else {
+        // Re-pointing is adding a feed by another route, so it gets the same
+        // checks the add does: the blocklist (before v2 it didn't, so a site
+        // could be moved onto a blocked domain after being added), resolution
+        // to a real feed, and the canonical duplicate check.
+        const early = await blockedRuleFor(typed);
+        if (early) { res.status(403).json({ error: blockedMessage(early) }); return; }
+        const resolved = await resolveSiteFeed(typed, await vouchedFeedKeys([typed]));
+        if (!resolved.ok) { res.status(400).json({ error: resolved.error, reason: resolved.reason }); return; }
+        const blocked = await blockedRuleFor(resolved.url);
+        if (blocked) { res.status(403).json({ error: blockedMessage(blocked) }); return; }
+        const key = canonicalFeedKey(resolved.url);
+        const others = await prisma.feedSubscription.findMany({
+          where: { userId: req.userId!, NOT: { id: existing.id } },
+          select: { url: true },
+        });
+        if (others.some(s => canonicalFeedKey(s.url) === key)) {
+          res.status(409).json({ error: "You're already following that site" }); return;
+        }
+        data.url = resolved.url;
+      }
     }
 
     if (Object.keys(data).length === 0) { res.json({ ok: true }); return; }
@@ -417,7 +491,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response): Promise<void> => {
 
     res.json(sub);
   } catch (err) {
-    if (isDuplicate(err)) { res.status(409).json({ error: "You're already following that feed" }); return; }
+    if (isDuplicate(err)) { res.status(409).json({ error: "You're already following that site" }); return; }
     logger.error(err, 'Update feed error');
     res.status(500).json({ error: 'Server error' });
   }
