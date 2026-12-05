@@ -65,6 +65,10 @@ export interface FeedArticle {
   source: string;
   /** The category of the subscription it arrived through, for filtering. */
   feedFolderId?: string | null;
+  /** The site (subscription) it arrived through. */
+  subscriptionId?: string | null;
+  /** Whether that site is a favorite: more room in magazine, a gold byline. */
+  favorite?: boolean;
   pubDate: string | null;
   fetchedAt: string;
   readTime: number | null;

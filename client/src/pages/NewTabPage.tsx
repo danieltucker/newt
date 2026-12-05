@@ -20,6 +20,7 @@ import ImportOpmlModal from '../components/ImportOpmlModal';
 import ArticleModal from '../components/ArticleModal';
 import Console from '../components/Console';
 import FeedPanel from '../components/FeedPanel';
+import FavoritesBand from '../components/FavoritesBand';
 import FeedManagerModal from '../components/FeedManagerModal';
 import FeedOnboarding from '../components/FeedOnboarding';
 import SaveArticleModal from '../components/SaveArticleModal';
@@ -1013,6 +1014,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 navigate={navigate}
                 onOpenThread={openThread}
                 onFollowSite={handleFollowSite}
+                onToggleFavorite={setFavorite}
                 layout={settings.siteLayout ?? 'list'}
                 onLayoutChange={l => updateSetting({ siteLayout: l })}
               />
@@ -1169,6 +1171,15 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onSetFavoriteTags={handleSetFavoriteTags}
               />
             </div>
+            {/* What's new from your favorite sites, above the river. Renders
+                nothing until there's a favorite with something unread. */}
+            {rssOn && (
+              <FavoritesBand
+                sites={subscriptions}
+                refreshKey={feedRefreshKey}
+                onUnreadCountsChange={applyUnreadCounts}
+              />
+            )}
             {/* No longer gated on the active folder having feeds: the feed is
                 the whole account's, and the panel handles its own empty state
                 (which is the one that offers to fix it). */}
@@ -1194,6 +1205,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onOpenSite={goSite}
                 favoriteTags={settings.favoriteTags ?? []}
                 onToggleFavoriteTag={handleToggleFavoriteTag}
+                onToggleFavoriteSite={setFavorite}
               />
             )}
           </div>

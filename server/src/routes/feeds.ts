@@ -828,8 +828,8 @@ async function storyItemIds(itemIds: string[]): Promise<string[]> {
   return [...new Set([...itemIds, ...siblings.map(s => s.id)])];
 }
 
-async function scopedFeeds(userId: string, folderParam: unknown, feedParam?: unknown) {
-  const where: { userId: string; feedFolderId?: string | null; id?: string } = { userId };
+async function scopedFeeds(userId: string, folderParam: unknown, feedParam?: unknown, favoritesParam?: unknown) {
+  const where: { userId: string; feedFolderId?: string | null; id?: string; favorite?: boolean } = { userId };
   if (typeof folderParam === 'string' && folderParam && folderParam !== 'all') {
     where.feedFolderId = folderParam === 'none' ? null : folderParam;
   }
@@ -849,10 +849,16 @@ async function scopedFeeds(userId: string, folderParam: unknown, feedParam?: unk
   if (typeof feedParam === 'string' && feedParam && feedParam !== 'all') {
     where.id = feedParam;
   }
+  // Favorite sites only: the Favorites filter and the favorites band on Today.
+  // The same axis again, composing with the other two, so counts and paging
+  // stay honest when it's on.
+  if (favoritesParam === true || favoritesParam === 'true' || favoritesParam === '1') {
+    where.favorite = true;
+  }
   const subs = await prisma.feedSubscription.findMany({
     where,
     orderBy: { position: 'asc' },
-    select: { id: true, url: true, name: true, feedFolderId: true },
+    select: { id: true, url: true, name: true, feedFolderId: true, favorite: true },
   });
   return subs;
 }
@@ -908,7 +914,7 @@ router.get('/articles', async (req: AuthRequest, res: Response): Promise<void> =
   const loadedAt   = new Date();
 
   try {
-    const subs = await scopedFeeds(req.userId!, req.query.folder, req.query.feed);
+    const subs = await scopedFeeds(req.userId!, req.query.folder, req.query.feed, req.query.favorites);
     if (subs.length === 0) {
       res.json({ articles: [], total: 0, unread: 0, hasMore: false, loadedAt: loadedAt.toISOString() });
       return;
@@ -959,6 +965,10 @@ router.get('/articles', async (req: AuthRequest, res: Response): Promise<void> =
         // carry no <title>, and a card with a blank byline reads as broken.
         source: sub?.name || feed?.title || hostOf(feed?.fetchUrl ?? ''),
         feedFolderId: sub?.feedFolderId ?? null,
+        // Which site it came through, and whether that's a favorite: the river
+        // gives favorites' articles more room and a gold byline.
+        subscriptionId: sub?.id ?? null,
+        favorite: sub?.favorite ?? false,
         pubDate: i.pubDate,
         fetchedAt: i.fetchedAt,
         readTime: i.readTime,
@@ -1002,7 +1012,7 @@ router.get('/articles/new-count', async (req: AuthRequest, res: Response): Promi
   }
 
   try {
-    const subs = await scopedFeeds(req.userId!, req.query.folder, req.query.feed);
+    const subs = await scopedFeeds(req.userId!, req.query.folder, req.query.feed, req.query.favorites);
     if (subs.length === 0) { res.json({ count: 0 }); return; }
 
     // ensureFeeds, not a plain lookup: it records the demand that keeps the
@@ -1034,7 +1044,7 @@ router.get('/articles/new-count', async (req: AuthRequest, res: Response): Promi
 // metered by the same per-user limiter as every other feed write.
 router.post('/refresh', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const subs = await scopedFeeds(req.userId!, req.body?.folder ?? req.query.folder, req.body?.feed ?? req.query.feed);
+    const subs = await scopedFeeds(req.userId!, req.body?.folder ?? req.query.folder, req.body?.feed ?? req.query.feed, req.body?.favorites ?? req.query.favorites);
     if (subs.length === 0) { res.json({ checked: 0 }); return; }
 
     const feeds = await ensureFeeds(subs.map(s => s.url));
@@ -1106,7 +1116,7 @@ router.post('/articles/read', async (req: AuthRequest, res: Response): Promise<v
 // silently clear the news you hadn't got to.
 router.post('/articles/read-all', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const subs = await scopedFeeds(req.userId!, req.body?.folder ?? req.query.folder, req.body?.feed ?? req.query.feed);
+    const subs = await scopedFeeds(req.userId!, req.body?.folder ?? req.query.folder, req.body?.feed ?? req.query.feed, req.body?.favorites ?? req.query.favorites);
     if (subs.length === 0) { res.json({ itemIds: [], sites: [] }); return; }
 
     const feeds = await ensureFeeds(subs.map(s => s.url));
