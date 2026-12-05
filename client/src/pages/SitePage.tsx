@@ -45,6 +45,12 @@ interface Props {
    * Resolves when the subscription exists; rejects with a message to show.
    */
   onFollowSite: (siteUrl: string) => Promise<void>;
+  /**
+   * Favorite or unfavorite one of the subscriptions shown here. Through the
+   * shell for the same reason following is: the sidebar's favorites grid reads
+   * the shell's copy of the list.
+   */
+  onToggleFavorite?: (subscriptionId: string, favorite: boolean) => Promise<void>;
 }
 
 type LoadState = 'loading' | 'ready' | 'error';
@@ -127,7 +133,7 @@ function magazineVariants(entries: Entry[]): MagVariant[] {
   });
 }
 
-export default function SitePage({ domain, navigate, onOpenThread, onFollowSite, layout = 'list', onLayoutChange }: Props) {
+export default function SitePage({ domain, navigate, onOpenThread, onFollowSite, layout = 'list', onLayoutChange, onToggleFavorite }: Props) {
   const [state, setState] = useState<LoadState>('loading');
   const [site, setSite] = useState<SiteOverview | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -285,12 +291,34 @@ export default function SitePage({ domain, navigate, onOpenThread, onFollowSite,
             {sub.failing && <span className={styles.badgeWarn}>not loading</span>}
           </span>
         ))}
-        {site.subscriptions.some(s => s.favorite) && (
-          <span className={styles.badge}>
-            <StarIcon />
-            <span>Favorite</span>
-          </span>
-        )}
+        {/* The star as a control when there's something to favorite. All of
+            this site's subscriptions move together: a domain followed through
+            two feeds is still one site to the person reading it. */}
+        {site.subscriptions.length > 0 && (() => {
+          const favorite = site.subscriptions.some(s => s.favorite);
+          if (!onToggleFavorite) {
+            return favorite ? <span className={styles.badge}><StarIcon /><span>Favorite</span></span> : null;
+          }
+          const toggle = () => {
+            const next = !favorite;
+            const apply = (to: boolean) => setSite(prev => prev && {
+              ...prev, subscriptions: prev.subscriptions.map(s => ({ ...s, favorite: to })),
+            });
+            apply(next);
+            Promise.all(site.subscriptions.map(s => onToggleFavorite(s.id, next))).catch(() => apply(!next));
+          };
+          return (
+            <button
+              type="button"
+              className={`${styles.badge} ${styles.badgeButton} ${favorite ? styles.badgeFavorite : ''}`}
+              aria-pressed={favorite}
+              onClick={toggle}
+            >
+              <StarIcon />
+              <span>{favorite ? 'Favorite' : 'Add to favorites'}</span>
+            </button>
+          );
+        })()}
       </div>
 
       <div className={styles.stats}>

@@ -65,7 +65,7 @@ await page.waitForTimeout(3000);
 async function applyWorstCaseFilters(page) {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.waitForTimeout(400);
-  const bar = page.locator('[class*="_filterBox_"]').first();
+  const bar = page.locator('[class*="_frame_"]').first();
   await bar.evaluate(el => el.scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(300);
 
@@ -92,7 +92,7 @@ async function applyWorstCaseFilters(page) {
   }
 }
 
-const bar = page.locator('[class*="_filterBox_"]').first();
+const bar = page.locator('[class*="_frame_"]').first();
 await bar.evaluate(el => el.scrollIntoView({ block: "center" }));
 
 if (FILTERED) { console.log('worst case: two filters on'); await applyWorstCaseFilters(page); }

@@ -455,3 +455,20 @@
   max-width: 420px;
   line-height: 1.5;
 }
+
+/* The favorite badge doubles as its own toggle. Reset to look like the badges
+   beside it, gold once it's on. */
+.badgeButton {
+  font: inherit;
+  cursor: pointer;
+}
+
+.badgeButton:hover {
+  border-color: var(--fav);
+}
+
+.badgeFavorite {
+  color: var(--fav);
+  border-color: color-mix(in oklab, var(--fav) 45%, transparent);
+  background: color-mix(in oklab, var(--fav) 10%, transparent);
+}

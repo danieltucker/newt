@@ -220,3 +220,46 @@ describe('feed scope — the Site filter', () => {
     expect(scopeArg()).toMatchObject({ userId: ME, id: 'sub-7' });
   });
 });
+
+describe('feed scope — the Favorites filter', () => {
+  const scopeArg = () => prismaMock.feedSubscription.findMany.mock.calls.at(-1)![0].where;
+  function rawResults(page: unknown[] = []) {
+    prismaMock.$queryRaw.mockImplementation((strings: TemplateStringsArray) => {
+      const sql = strings.join(' ');
+      if (/DISTINCT ON/.test(sql)) return Promise.resolve(page);
+      return Promise.resolve([{ total: BigInt(page.length), unread: BigInt(page.length) }]);
+    });
+  }
+
+  it('narrows to favorite sites, composing with folder', async () => {
+    rawResults();
+    await request(app).get('/api/v1/feeds/articles?favorites=1&folder=f1').set(auth).expect(200);
+    expect(scopeArg()).toMatchObject({ userId: ME, favorite: true, feedFolderId: 'f1' });
+  });
+
+  it('leaves favorites out of the scope when not asked', async () => {
+    rawResults();
+    await request(app).get('/api/v1/feeds/articles').set(auth).expect(200);
+    expect(scopeArg()).not.toHaveProperty('favorite');
+  });
+
+  it('scopes mark-all-read and the new count to favorites too', async () => {
+    rawResults();
+    await request(app).post('/api/v1/feeds/articles/read-all').set(auth).send({ favorites: true }).expect(200);
+    expect(scopeArg()).toMatchObject({ favorite: true });
+    await request(app).get(`/api/v1/feeds/articles/new-count?since=${new Date().toISOString()}&favorites=1`).set(auth);
+    expect(scopeArg()).toMatchObject({ favorite: true });
+  });
+
+  it('marks each article with its site and whether that site is a favorite', async () => {
+    prismaMock.feedSubscription.findMany.mockResolvedValue([
+      { id: 'sub-a', url: 'https://a.example/feed', name: 'A', feedFolderId: null, favorite: true },
+    ]);
+    rawResults([{
+      id: 'i1', feedId: 'feed-a', title: 'T', link: 'https://a.example/1', pubDate: new Date(),
+      fetchedAt: new Date(), firstSeenAt: new Date(), readTime: 1, snippet: null, imageUrl: null, categories: [],
+    }]);
+    const res = await request(app).get('/api/v1/feeds/articles').set(auth).expect(200);
+    expect(res.body.articles[0]).toMatchObject({ subscriptionId: 'sub-a', favorite: true });
+  });
+});

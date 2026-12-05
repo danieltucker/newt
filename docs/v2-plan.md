@@ -45,11 +45,14 @@ the rest of the app reads, so it goes first.
   - `npm audit --audit-level=high`
 - [x] Dependabot version updates (`.github/dependabot.yml`): npm with minor/patch
       grouped weekly, GitHub Actions, and the Docker base images
+- [ ] Replace `ts-node-dev` with `tsx` (server `dev` script and the scripts that
+      use `ts-node`). `ts-node-dev → rimraf → glob ≤14.0.5` carries a moderate
+      advisory (GHSA-c6wh-w8c3-cv3g, 2026-12-04) with no fix upstream. It's
+      dev-only and CI audits at high, so it doesn't block anything.
 - [x] Docker images and CI moved from `node:20` (end of life April 2026) to `node:26` (LTS)
 - [x] Claude workflow files: `CLAUDE.md`, plus the `/feature`, `/check`, `/bug-hunt`,
       `/security-audit` and `/release` skills
-- [ ] Answer the open questions. 1, 2, 3 and 5 are settled (see Decision log).
-      4 (favorites) is needed before Phase 2. 6 is settled: analytics is admin-only.
+- [x] Answer the open questions (all settled; see Decision log)
 
 ## Phase 1 · Sites replace bookmarks
 
@@ -245,16 +248,47 @@ Three PRs, each leaving the app working: 1a only adds, 1b switches the UI over,
 
 ## Phase 2 · Favorites get more of the page
 
-- [ ] Star control on site rows, site pages and article cards (on the source)
-- [ ] **Today** opens with a Favorites band: the latest unread from favorited
-      sites, drawn as large cover cards above the main river
-- [ ] In the river, articles from a favorited site get the feature (two-column)
-      treatment in magazine layout and a gold source chip in list/cards. This
-      reuses the existing gold favorite-tag styling.
-- [ ] "Favorites" chip in the filter bar narrows to favorited sites (server-side, so
-      counts and "Load more" stay correct, the same way Category and Site do)
-- [ ] Check the filter bar still fits: `node scripts/measure-filter-bar.mjs` and
-      `--filtered`
+- [x] **Star controls:**
+  - site rows (the ··· menu, 1b)
+  - site pages (the Favorite badge is a toggle)
+  - article cards: the byline star is gold on a favorite's cards and appears
+    on hover on others; one click favorites the source site
+
+  The cards read favorite status from the shared site list, so favoriting
+  anywhere updates every card from that site at once.
+- [x] **Today: "New from your favorites"** (`FavoritesBand`): up to six of the
+      newest unread articles from favorite sites, as cover cards between the
+      reading list and the river.
+  - Opening one marks it read and takes it out of the band
+  - It renders nothing when there are no favorites or nothing unread
+  - The river still lists the same articles: the band is a shortlist, not a
+    separate feed
+- [x] In the river, a favorite site's articles get a gold star and byline. In
+      magazine layout an article with artwork always qualifies for the wide
+      feature card, at half the usual spacing.
+- [x] **One ★ Favorites group** leads the filter bar (decision log): sites then
+      tags, each with an "All" row.
+  - "All favorite sites" scopes the query on the server (`favorites=1`, also
+    on mark-all-read and the new-arrivals count), so Unread and "Load more"
+    count against favorites
+  - Single sites and tags drive the existing Site and Topic filters
+  - The tag toggle moved here from Topic; starring tags stays in Topic
+  - Logic in `utils/favoritesFilter.ts`, tested
+- [x] The filter bar fits four groups:
+  - `EXPAND_MAX_GROUPS` is 4, and a fourth group needs 100px more before the
+    row spreads out
+  - `measure-filter-bar.mjs` (plain and `--filtered`): one line at every
+    width, nothing overflowing
+  - The four chips spread out from a 1200px window; narrower windows fold into
+    Filters as before
+  - The script's selector had gone stale when the bar moved into
+    `FeedFilterBar` (`_filterBox_` → `_frame_`); fixed here
+- [x] **Checked in the running app** (scratch copy, `maren` with four favorites):
+  - the band, the menu with its sections, and favorites-only
+  - **Bug caught there:** picking "All favorite sites" changed the chip but
+    not the list. The reload effect listed its filters by hand and
+    `favoritesScope` wasn't among them.
+  - starring a site from a card
 
 ## Phase 3 · Explore becomes discovery
 
@@ -400,11 +434,8 @@ first-party page views exist.
 
 ## Open questions
 
-4. **Favorite sites vs favorite tags.** Both are called "favorite" and both are
-   gold. *Recommendation:* keep both and group them under one Favorites group
-   in the filter bar. Favoriting a site shows its articles; favoriting a tag
-   only highlights matches. Needed before Phase 2.
-Questions 1, 2, 3, 5 and 6 are settled. See the decision log.
+All open questions are settled. See the decision log.
+
 
 ## Decision log
 
@@ -432,3 +463,4 @@ Questions 1, 2, 3, 5 and 6 are settled. See the decision log.
 | 2026-12-04 | Site menu labels are "Favorite" / "Unfavorite" | "Remove from favorites" wrapped onto two lines in the rail; seen in the running app |
 | 2026-12-04 | The SSRF guard judges IPv6 addresses by their bits, not their spelling | The first Linux CI run showed bracketed IPv6 hostnames never resolved in production. Fixing that exposed `::ffff:7f00:1` (loopback in the form the URL parser writes) passing a dotted-form-only check. Both fixed together, so the gap was never open on a deployed build |
 | 2026-12-04 | GitHub Actions versions are left to Dependabot | CI warns that `actions/checkout@v4` and `setup-node@v4` target Node 20; the `github-actions` Dependabot group will raise the bump |
+| 2026-12-04 | Favorite sites and favorite tags share **one Favorites group** in the filter bar: sites first (narrow to that site), then tags (narrow to matching articles), both gold | One place for everything starred. Keeps favorite tags rather than retiring them |
