@@ -1,6 +1,6 @@
 # Newt v2.0 plan
 
-**Status:** planning · **Target version:** 2.0.0 · **Branch:** `v2` (feature branches off it)
+**Status:** release candidate · **Target version:** 2.0.0 · **Branch:** `v2` (feature branches off it)
 
 ## The idea
 
@@ -399,19 +399,19 @@ first-party page views exist.
 
 ## Phase 6 · Release
 
-- [ ] `/security-audit` across the whole v2 diff (`git diff master...v2`), with
+- [x] `/security-audit` across the whole v2 diff (`git diff master...v2`), with
       particular attention on the new unauthenticated routes (`/public/feed`,
       `/events`)
-- [ ] `/check` clean: build, tests, `check:html`, `check-css`, `measure-filter-bar`,
+- [x] `/check` clean: build, tests, `check:html`, `check-css`, `measure-filter-bar`,
       `marketing:check`, `npm audit`
-- [ ] **README rewrite**:
+- [x] **README rewrite**:
   - New one-line description ("A visual RSS reader…")
   - Features reordered as Sites & folders, Favorites, Feed, Explore, then the rest
   - Bookmarks section removed and Analytics added
   - New env vars added to the table
   - Project Structure updated
   - Fresh screenshots
-- [ ] CHANGELOG `v2.0.0` entry in the existing voice. It needs a **self-hoster
+- [x] CHANGELOG `v2.0.0` entry in the existing voice. It needs a **self-hoster
       upgrade section** covering:
   - migrations run on their own at container start
   - then run `migrateBookmarksToSites --dry-run`, then the real run
@@ -420,7 +420,7 @@ first-party page views exist.
   - new env vars
   - the `/explore` → `/ask` move
   - v2.0.1 drops the old tables, so run the script before upgrading to it
-- [ ] `/release 2.0.0`: bump `client/package.json`, `server/package.json`, the two
+- [x] `/release 2.0.0`: bump `client/package.json`, `server/package.json`, the two
       workspace entries in `package-lock.json`, and README "Current release"
 - [ ] Merge `v2` → `master` and tag `v2.0.0`. The tag triggers `publish.yml`,
       which builds the GHCR images.
@@ -487,3 +487,7 @@ All open questions are settled. See the decision log.
 | 2026-12-08 | Analytics is a second tab under Admin → Overview, not a fifth section | The section row is kept four wide so it survives a narrow window |
 | 2026-12-08 | Cloudflare Web Analytics stays for now | The plan said to decide once first-party page views exist. They exist from this release; compare the two for a few weeks before removing the CSP allowance |
 | 2026-12-08 | The signup site picker now sends each directory entry's site address with the follow | A feed is often served from another host (feeds.arstechnica.com); without it, the follow was recorded against the wrong host and the tile used the feed host's favicon |
+| 2026-12-07 | Release audit: analytics ingestion gets a daily allowance of 2,000 events per network (an IPv4 address or an IPv6 /56), in memory | The per-minute limit stopped bursts but not a slow fill: one address could add over three million rows a day, each kept 90 days. A busy reader sends a few hundred a day. In memory because the point is bounding the table, not exact accounting; a restart resets it |
+| 2026-12-07 | Release audit: the front page caches at most 100 pages, dropping expired ones on each insert | The cache key is the caller's own offset and limit, so up to ~9,000 pages could sit in memory, and an expired page was only ever replaced, never removed |
+| 2026-12-07 | Release audit: feed items whose link has a scheme other than http(s) are dropped at parse time | The CSP already blocked a `javascript:` link from running, but Explore and the front page show articles to people who never chose the feed. Relative links are kept as before (broken, not dangerous). Items already stored age out |
+| 2026-12-07 | The two-account threshold for Explore's shared feeds stays as it is for v2.0 | Raised in the audit as a way to put a feed in front of everybody with two accounts. Accepted: on a small instance a higher bar would leave Explore close to empty, and the admin blocklist removes a feed from it immediately |
