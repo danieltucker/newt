@@ -1,9 +1,9 @@
 /**
  * Seed ArticleArchive from the feed items already in the river.
  *
- *   npx ts-node scripts/seedArchiveFromFeedItems.ts          # do it
- *   npx ts-node scripts/seedArchiveFromFeedItems.ts --dry    # counts only, no writes
- *   npx ts-node scripts/seedArchiveFromFeedItems.ts --force  # seed even if non-empty
+ *   npx tsx scripts/seedArchiveFromFeedItems.ts          # do it
+ *   npx tsx scripts/seedArchiveFromFeedItems.ts --dry    # counts only, no writes
+ *   npx tsx scripts/seedArchiveFromFeedItems.ts --force  # seed even if non-empty
  *
  * THIS NORMALLY RUNS ITSELF. The server calls the same function at boot
  * (src/index.ts -> lib/archiveBackfill) and it is guarded on the archive being
