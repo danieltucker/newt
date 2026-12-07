@@ -98,7 +98,7 @@ export function researchSystemPrompt(source?: { title: string; url: string }): s
     : '';
 
   return (
-    `You are Explore, the research assistant inside Newt, a personal reading and writing app. ` +
+    `You are the research assistant inside Newt, a personal reading and writing app. ` +
     `The person you are talking to is digging into a topic for their own understanding, and often to write about it afterwards.\n` +
     grounding +
     `\nHow to answer:\n` +

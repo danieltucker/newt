@@ -62,7 +62,7 @@ bar in the gutter rather than a tinted card, which is what stays legible at list
 heights.
 
 Each card carries a **Save** pill that says how many *people* have kept the
-article, a comment count, and a caret with Explore, Repost and Share behind it.
+article, a comment count, and a caret with Ask, Repost and Share behind it.
 Share copies this instance's page for the piece —
 `newt.page/s/www.example.com/2026/sep/05/the-headline` — which is a link somebody
 can read before opening, and which lands where the conversation is rather than at
@@ -86,11 +86,30 @@ Save menu.
 
 ![The reading list open over the page in the light theme: shelf chips across the top, then a grid of saved articles with cover artwork and read times](client/public/shots/reading-light.png)
 
+### Explore
+
+**`/explore`** is for finding things you don't follow yet, and every account
+has it. Search it and the whole instance answers, in three tiers with a heading
+where each starts:
+
+1. **Articles from sites.** Not every feed anyone has added: your own, the
+   suggested directory, and feeds at least two accounts follow. A private feed
+   with someone's token in its address is nearly always one subscriber, and so
+   is a feed added to push spam at everybody.
+2. **Posts by people you follow**, meaning authors whose blog feed you
+   subscribe to, plus your friends.
+3. **Posts by everyone else** you're allowed to see.
+
+Posts keep their visibility in every tier, drafts never appear, and blocks
+work in both directions. An article result has **Follow site**, which opens the
+usual Follow a site dialog already filled in. A post has its author's follow
+button. With nothing typed, the page shows the suggested directory by category.
+
 ### Search
 
 The box in the header searches here first. A plain query opens **`/search`**: six
-corpora at once — feed articles, posts, explores, your saved articles, your
-bookmarks and your notes — each in its own section with a count, and a tab per
+corpora at once — feed articles, posts, Ask threads, your saved articles, your
+sites and your notes — each in its own section with a count, and a tab per
 corpus for when you know which one you want. Both the query and the tab are in
 the address, so a result set is something you can send to somebody or come back
 to.
@@ -105,21 +124,22 @@ that order, and a typed hostname still goes to the hostname.
 
 Ranking is deliberately blind — it ranks every matching row on the instance — and
 the tiers-and-blocks visibility rule the rest of the app runs on is applied
-afterwards, in one place. Your own drafts and private explores appear in your own
-results, badged as what they are. A post's body and an explore's transcript are
+afterwards, in one place. Your own drafts and private Ask threads appear in your
+own results, badged as what they are. A post's body and a thread's transcript are
 deliberately **not** indexed: the first is sanitized HTML, and the second quotes
 your private notes back at you.
 
-### Explore, Proofread and /ask (bring your own model)
+### Ask and Proofread (bring your own model)
 
 Newt can use an AI model, and the model is yours. Paste your own API key into
 Settings → AI, and the provider bills you. There is no shared key and no
 operator account behind it. Until you connect one, none of these features appear
 in the interface at all.
 
-- **Explore** at `/explore` is a saved thread, not a chat window. Ask a
-  question, keep asking, come back to it next week. Any article or post has an
-  Explore button that opens a thread with that piece as context.
+- **Ask** at `/ask` is a saved thread, not a chat window. Ask a question, keep
+  asking, come back to it next week. Any article or post has an Ask button that
+  opens a thread with that piece as context. It was called Explore until v2.0,
+  and old `/explore/<id>` links redirect.
 - **The article is actually read.** Most feeds publish a two-sentence teaser, so
   Newt fetches the article's own page when the stored copy is too thin, caches
   the text and shares it between readers. When a paywall or a consent wall
@@ -132,13 +152,13 @@ in the interface at all.
   fetched for this.
 - **Proofread** in the composer reports and does not rewrite. Each finding is a
   quote from your draft, a reason and a suggestion; you make the change.
-- **`/ask your question`** from the search bar opens it in Explore instead of
+- **`/ask your question`** from the search bar opens it in Ask instead of
   sending you to a search engine.
-- **`/reference`** decides what the model reads. Type it in Explore's composer
+- **`/reference`** decides what the model reads. Type it in Ask's composer
   to attach up to four pieces to your next question — from what you have saved,
   what you have written, or the whole archive of your feeds — and they stay with
   the question in the transcript. The search bar takes it too, as the short way
-  round: pick an article there and Explore opens with it already attached.
+  round: pick an article there and Ask opens with it already attached.
   Nothing is fetched for this either; it points at what you already have.
 - **Condense into a post** turns a thread that got somewhere into a private
   draft.
@@ -147,10 +167,10 @@ in the interface at all.
   with no account. It is read-only in the strong sense: the route behind it
   cannot call a model at all, so nobody can continue your research on your
   credit. Sharing is a dialog that shows you every message about to become
-  visible, because an explore is answered partly with your own writing —
+  visible, because a thread is answered partly with your own writing —
   *including the private tier the interface calls a Personal Note*.
 - **Explored paths.** An article page lists what has been *shared* about the
-  piece: explores their authors published, and posts written about it. Your own
+  piece: Ask threads their authors published, and posts written about it. Your own
   private threads are never listed, not even to you.
 
 Three providers work: **Claude**, **ChatGPT**, and anything speaking the OpenAI
@@ -425,7 +445,7 @@ newt/
 │   └── src/
 │       ├── components/     # UI components
 │       ├── pages/          # NewTabPage, SearchPage, SitePage, HubPage,
-│       │                   # ResearchPage (Explore), SharedExplorePage, Admin...
+│       │                   # ResearchPage (Ask), ExplorePage, SharedExplorePage, Admin...
 │       ├── hooks/          # useAuth, useFolders, useBookmarks, useSettings...
 │       ├── marketing/      # Landing and feature page copy (sections.ts)
 │       ├── services/       # API service layer
@@ -471,7 +491,7 @@ newt/
   `OPERATOR_LLM_PRIVATE_HOSTS` on the host machine and nowhere else, and
   connected to over an agent pinned to the address just validated. An admin web
   session cannot grant this.
-- **A shared explore cannot spend your money.** The public `/e/<id>` route has no
+- **A shared Ask thread cannot spend your money.** The public `/e/<id>` route has no
   path to a model at all, rather than a check that it is not being asked for one.
 - Auth endpoints are rate-limited to 20 requests per 15 minutes per IP. Writes
   are additionally metered per account, so rotating IPs does not buy more.

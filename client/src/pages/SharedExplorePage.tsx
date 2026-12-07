@@ -77,7 +77,7 @@ export default function SharedExplorePage({ threadId, navigate }: Props) {
     <div className={styles.wrap}>
       <header className={styles.header}>
         <div className={styles.kicker}>
-          Explored with Newt
+          Asked on Newt
           {thread.visibility === 'friends' && <span className={styles.tier}>Friends only</span>}
         </div>
         <h1 className={styles.title}>{thread.title}</h1>

@@ -105,14 +105,16 @@ interface Props {
   onUnsaveArticle?: (url: string) => void;
   onCreateFolder?: (name: string) => Promise<string>;
   /** Opens an Explore thread. Undefined when the account has no model. */
-  onExplore?: (url: string, title: string) => void;
+  onAsk?: (url: string, title: string) => void;
 }
 
 const KIND_LABELS: Record<SearchFilter, string> = {
   all: 'All',
   articles: 'Articles',
   posts: 'Posts',
-  explores: 'Explores',
+  // The AI threads, which were Explores until v2.0 renamed the feature Ask.
+  // The URL still says kind=explores, since links to it were already shared.
+  explores: 'Ask threads',
   saved: 'Saved',
   sites: 'Sites',
   notes: 'Notes',
@@ -230,7 +232,7 @@ export default function SearchPage({
   query, filter, navigate, sites, readingItems, notes,
   onOpenArticle, onOpenNote, onOpenSite, layout = 'list', onLayoutChange,
   favoriteTags = [], onToggleFavoriteTag,
-  savedKeys, readingFolders = [], onSaveArticle, onUnsaveArticle, onCreateFolder, onExplore,
+  savedKeys, readingFolders = [], onSaveArticle, onUnsaveArticle, onCreateFolder, onAsk,
 }: Props) {
   // A leading '#' searches labels rather than text, the same as it does in the
   // box's dropdown. The term below is the query with that marker taken off:
@@ -600,7 +602,7 @@ export default function SearchPage({
     onUnsave: onUnsaveArticle ? handleUnsave : undefined,
     onCreateFolder,
     onOpenArticle,
-    onExplore,
+    onAsk,
   } : null;
 
   // ── The bar ────────────────────────────────────────────────────────────
@@ -672,8 +674,8 @@ export default function SearchPage({
       return (
         <p className={styles.note}>
           Type a search in the box above. Everything here — your feeds, the posts
-          and explores you can see, your saves, your sites and notes — is searched
-          at once.
+          and Ask threads you can see, your saves, your sites and notes — is
+          searched at once. To look beyond your own feeds, use Explore.
         </p>
       );
     }
@@ -793,7 +795,7 @@ interface Actions {
   onUnsave?: (url: string) => void;
   onCreateFolder?: (name: string) => Promise<string>;
   onOpenArticle: (url: string) => void;
-  onExplore?: (url: string, title: string) => void;
+  onAsk?: (url: string, title: string) => void;
 }
 
 interface ListProps {
@@ -965,7 +967,7 @@ function ResultActions({ article, actions }: { article: SaveFields; actions: Act
       <CommentBar
         count={actions.commentCounts[article.url] ?? 0}
         onClick={() => actions.onOpenArticle(article.url)}
-        onExplore={actions.onExplore && (() => actions.onExplore!(article.url, article.title))}
+        onAsk={actions.onAsk && (() => actions.onAsk!(article.url, article.title))}
         onRepost={() => startRepost({
           title: article.title,
           embed: articleEmbed({

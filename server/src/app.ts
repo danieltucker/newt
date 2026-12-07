@@ -30,6 +30,7 @@ import llmRoutes from './routes/llm';
 import researchRoutes from './routes/research';
 import exploreRoutes from './routes/explores';
 import searchRoutes from './routes/search';
+import discoverRoutes from './routes/discover';
 import { errorHandler } from './middleware/errorHandler';
 
 // The wired-up Express app, with no side effects: no port bound, no background
@@ -188,6 +189,8 @@ app.use('/api/v1/explores', apiLimiter, exploreRoutes);
 // from /feeds/search, which is the search box's dropdown and stays scoped to
 // articles — a keystroke should not cost three index lookups.
 app.use('/api/v1/search', apiLimiter, searchRoutes);
+// Explore's discovery search: the whole instance, in tiers. See lib/discover.
+app.use('/api/v1/discover', apiLimiter, discoverRoutes);
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 

@@ -1,7 +1,7 @@
 // The avatar menu, which is the only list the app bar hangs off now.
 //
 // It is deliberately *not* a list of destinations any more. The navigation rail
-// carries those - Today, Posts, Explore - and having them here too meant two
+// carries those - Today, Explore, Posts, Ask - and having them here too meant two
 // places to look for the same row, with the menu winning by being nearer the
 // pointer and the rail then reading as decoration.
 //
@@ -34,7 +34,7 @@ export function accountMenuItems(opts: {
   // No people entry: friends moved onto the profile's own Friends tab, and the
   // bell in the bar covers notifications. Both would be duplicates here.
   //
-  // No Posts and no Explore either, for the same reason by a different route -
+  // No Posts and no Ask either, for the same reason by a different route -
   // both are places you go, and places you go are the rail's job. Posts in
   // particular used to be here because there was nowhere else to put the blog
   // manager; now there is.

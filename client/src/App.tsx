@@ -36,10 +36,8 @@ import { parseSitePath } from './utils/siteUrl';
 import { parseBlogPath, parseBlogEditPath } from './utils/blogUrl';
 import { isSelfHostPath, parseFeaturePath } from './utils/marketingUrl';
 import { parseTagPath, isRecentPath } from './utils/hubUrl';
-import {
-  isExplorePath, parseExplorePath, isLegacyResearchPath, explorePathFromLegacy,
-  parseExploreRefs,
-} from './utils/researchUrl';
+import { isAskPath, parseAskPath, legacyAskPath, parseAskRefs } from './utils/askUrl';
+import { isExplorePath, parseExploreQuery, parseExploreCategory } from './utils/exploreUrl';
 import { parseSharedExplorePath } from './utils/exploreShareUrl';
 import { isSettingsPath, parseSettingsSection } from './utils/settingsUrl';
 import { isSearchPath, parseSearchQuery, parseSearchFilter } from './utils/searchUrl';
@@ -121,7 +119,7 @@ export default function App() {
   /**
    * `replace` swaps the current history entry instead of adding one.
    *
-   * For an address that was an instruction rather than a place. `/explore?q=…`
+   * For an address that was an instruction rather than a place. `/ask?q=…`
    * tells the page to start a thread; once it has, the thread has its own URL
    * and the instruction is spent. Leaving it in history means Back re-issues it
    * and starts the same thread a second time, which is a worse answer than Back
@@ -152,16 +150,20 @@ export default function App() {
   }, []);
   const viewProfile = useCallback((name: string) => navigate(profilePathFor(name)), [navigate]);
 
-  // Research became Explore in v1.17.0. Thread links get pasted into notes and
-  // messages, so the old address redirects instead of 404ing. `replaceState`
-  // rather than a push: the reader never chose to visit /research, so it has no
+  // The AI threads were Research until v1.17.0 and Explore until v2.0, and are
+  // Ask now. Thread links get pasted into notes and messages, so the old
+  // addresses redirect instead of 404ing. legacyAskPath decides which /explore
+  // links count, since bare /explore is discovery now. `replaceState` rather
+  // than a push: the reader never chose to visit the old address, so it has no
   // business sitting in their back history.
+  const legacyTarget = legacyAskPath(path, search);
   useEffect(() => {
-    if (!isLegacyResearchPath(path)) return;
-    const to = explorePathFromLegacy(path, search);
-    window.history.replaceState({}, '', to);
-    setPath(to.split('?')[0]);
-  }, [path, search]);
+    if (!legacyTarget) return;
+    window.history.replaceState({}, '', legacyTarget);
+    const q = legacyTarget.indexOf('?');
+    setPath(q === -1 ? legacyTarget : legacyTarget.slice(0, q));
+    setSearch(q === -1 ? '' : legacyTarget.slice(q));
+  }, [legacyTarget]);
 
   useEffect(() => {
     const resolved = resolveTheme(themeSetting);
@@ -189,6 +191,10 @@ export default function App() {
   }, [accessToken, username, path, navigate]);
 
   if (loading) return null;
+  // One frame of nothing while the effect above rewrites the address, rather
+  // than one frame of whatever the old address would otherwise match: Today
+  // for /explore/<id>, the discovery page for /explore?url=.
+  if (legacyTarget) return null;
 
   // Blog posts are matched ahead of profiles, since /u/<name>/<slug> sits under
   // /u/<name>. (parseProfilePath only matches a single segment, so the two can't
@@ -248,7 +254,7 @@ export default function App() {
   // it reads the same signed in or out: it is one person's conversation, sent
   // to somebody, and the recipient's own account has nothing to add to it.
   //
-  // Note this is /e/<id>, not /explore/<id>. The second is the owner's
+  // Note this is /e/<id>, not /ask/<id>. The second is the owner's
   // workspace and stays signed-in only, further down.
   const sharedExploreId = parseSharedExplorePath(path);
   if (sharedExploreId) {
@@ -337,37 +343,45 @@ export default function App() {
   // page behind a sign-in wall.
   const editId = parseBlogEditPath(path);
   const siteDomain = parseSitePath(path);
-  // Explore is signed-in only and has no public counterpart — a thread is one
-  // person's working notes. For a signed-out visitor /explore falls through to
+  // Ask is signed-in only and has no public counterpart — a thread is one
+  // person's working notes. For a signed-out visitor /ask falls through to
   // the landing page above rather than a sign-in wall, the same way /s/ does.
   //
-  // ?url= and ?title= are how an article's Explore button hands the article
+  // ?url= and ?title= are how an article's Ask button hands the article
   // over: the page starts a thread about it once, on mount.
   //
   // ?ref= is the quieter half of that — one or more articles attached to a
   // question the reader has not typed yet (the search bar's /reference). It
   // sends nothing on arrival; it fills the composer's attachment row and waits.
-  const exploreParams = new URLSearchParams(search);
+  const askParams = new URLSearchParams(search);
   const view: ShellView | null =
     editId ? { kind: 'editor', postId: editId === 'new' ? null : editId }
+    : isAskPath(path) ? {
+        kind: 'ask',
+        threadId: parseAskPath(path),
+        seedUrl: askParams.get('url'),
+        seedQuestion: askParams.get('q'),
+        seedTitle: askParams.get('title'),
+        seedRefs: parseAskRefs(search),
+      }
+    // Discovery. Signed-in only for now: what it searches beyond the reader's
+    // own sites depends on who is asking (whose posts they can see, whose
+    // they follow). The signed-out front page is a separate, public feed.
     : isExplorePath(path) ? {
         kind: 'explore',
-        threadId: parseExplorePath(path),
-        seedUrl: exploreParams.get('url'),
-        seedQuestion: exploreParams.get('q'),
-        seedTitle: exploreParams.get('title'),
-        seedRefs: parseExploreRefs(search),
+        query: parseExploreQuery(search),
+        category: parseExploreCategory(search),
       }
     // Settings is signed-in only and has no public counterpart - it is one
     // account's own preferences. A signed-out visitor asking for /settings
     // falls through to the landing page above rather than a sign-in wall, the
-    // same way /s/ and /explore do.
+    // same way /s/ and /ask do.
     //
     // The #hash names one setting inside the section. It is passed on rather
     // than acted on here: which anchors exist is the settings page's business,
     // and an unknown one simply lands nowhere.
     // The search page. Signed-in only and with no public counterpart, like
-    // /explore and /s/ above it: two of the three corpora it searches are
+    // /ask and /s/ above it: two of the three corpora it searches are
     // scoped to the reader (their subscriptions, their visibility tiers), so
     // there is no coherent signed-out version of it. A signed-out visitor asking
     // for /search falls through to the landing page rather than a sign-in wall.

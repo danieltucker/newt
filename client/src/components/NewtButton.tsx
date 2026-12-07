@@ -175,14 +175,14 @@ export default function NewtButton({
 
   // Published so the other things pinned to the bottom of the window can get
   // out of the way - the feed offer sits in the left corner, back-to-top stacks
-  // above this button while it's in the right one, and Explore's composer keeps
+  // above this button while it's in the right one, and Ask's composer keeps
   // its send button out from under it. A data attribute rather than a variable
   // each of them has to read: what they need to know is which corner is taken,
   // not where exactly.
   //
   // Never cleared. It describes a preference, not a mounted component, and this
   // button unmounts every time the notes console opens - which, on a window wide
-  // enough for the console to leave the page visible around it, meant Explore's
+  // enough for the console to leave the page visible around it, meant Ask's
   // composer visibly reflowing 72px wider behind the overlay and back again.
   useEffect(() => {
     document.documentElement.dataset.newtDock = side;
@@ -288,14 +288,14 @@ export default function NewtButton({
     onAsk(question, attachedUrls);
     setDraft('');
     setAttached([]);
-    // Immediate: the question has gone, and Explore is arriving over the top.
+    // Immediate: the question has gone, and Ask is arriving over the top.
     close(true);
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     // Escape abandons a /reference mid-search rather than closing the card, and
     // takes only the command with it - the picker is a detour, not a mode you
-    // get stuck in. The same bargain Explore's composer makes. Stopping
+    // get stuck in. The same bargain Ask's composer makes. Stopping
     // propagation is what keeps the document-level Escape from closing the card
     // out from under it.
     if (e.key === 'Escape' && refTerm !== null) {

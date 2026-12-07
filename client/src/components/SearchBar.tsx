@@ -13,7 +13,7 @@ import { webSearchUrl, webEngine } from '../utils/webSearch';
 // Telling someone to "search the web" in the box that no longer does that by
 // default is the kind of small lie that costs a reader one confused search.
 const HINTS = [
-  'Search Newt - articles, posts, explores, your saves and notes',
+  'Search Newt - articles, posts, Ask threads, your saves and notes',
   'Ask Claude anything with /c your question',
   'Press Enter to search everything here - try #tag',
   'The web is a keystroke away: /g Google · /d DuckDuckGo · /b Bing · /br Brave',
@@ -541,7 +541,7 @@ export default function SearchBar({
                   </span>
                   <span className={styles.resultSub}>
                     {item.text
-                      ? 'Opens in Explore, with whatever you have open as context'
+                      ? 'Opens in Ask, with whatever you have open as context'
                       : 'Type your question…'}
                   </span>
                 </div>
@@ -642,7 +642,7 @@ export default function SearchBar({
                 <div className={styles.resultText}>
                   <span className={styles.resultLabel}>Search for <strong>{item.text}</strong></span>
                   <span className={styles.resultSub}>
-                    Articles, posts, explores, your saves and notes
+                    Articles, posts, Ask threads, your saves and notes
                   </span>
                 </div>
                 <span className={styles.badge}>Newt</span>

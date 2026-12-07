@@ -375,7 +375,7 @@ describe('GET /e/:id — a shared explore', () => {
 
     const res = await request(app).get('/e/thr1').expect(200);
 
-    expect(res.text).toContain('content="An explore about A piece on looms, on Newt."');
+    expect(res.text).toContain('content="A conversation about A piece on looms, on Newt."');
   });
 
   // The sharpest edge in the file: an explore can quote its author's private

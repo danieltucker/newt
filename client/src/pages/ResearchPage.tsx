@@ -9,7 +9,7 @@ import {
 } from '../services/llm';
 import { apiGet, apiPost } from '../services/api';
 import { blogEditPathFor } from '../utils/blogUrl';
-import { explorePathFor } from '../utils/researchUrl';
+import { askPathFor } from '../utils/askUrl';
 import { MAX_REFERENCES, referenceCommandAt, referenceSuggestions } from '../utils/referenceCommand';
 import { EmbedData, commentLabel } from '../utils/noteEmbed';
 import { relTime } from '../utils/notifications';
@@ -440,7 +440,7 @@ export default function ResearchPage({
    * Seeding this from `threadId` is what a deep link looks like, so it read
    * correctly — and it meant the effect below, which fetches the transcript,
    * was guarded by `threadId !== activeId` against a value that already
-   * matched. Nothing was ever fetched. Opening /explore/<id> directly, or
+   * matched. Nothing was ever fetched. Opening /ask/<id> directly, or
    * reloading one, gave you the conversation's title from the list and an empty
    * transcript underneath it, every time.
    *
@@ -586,7 +586,7 @@ export default function ResearchPage({
       setOpen(false);
       setSharing(false);
       setShareWanted(null);
-      navigate(explorePathFor());
+      navigate(askPathFor());
     }, EXIT_MS);
   }, [navigate]);
 
@@ -668,7 +668,7 @@ export default function ResearchPage({
     // Keeps the address bar honest about which thread is open, so reloading or
     // sharing gets you this one. `navigate` no-ops when the URL already matches,
     // which is the case when this ran *because* of the URL changing.
-    navigate(explorePathFor(id));
+    navigate(askPathFor(id));
     try {
       const { messages: msgs } = await getThread(id);
       setMessages(msgs);
@@ -810,7 +810,7 @@ export default function ResearchPage({
         // Safe against the deep-link effect below: `activeId` is already set to
         // this thread in the same commit, so the `threadId !== activeId` guard
         // there holds and nothing re-fetches over the stream about to start.
-        navigate(explorePathFor(thread.id), true);
+        navigate(askPathFor(thread.id), true);
         // The opening question is already stored, so the reply is asked for
         // without re-sending it.
         runReply(thread.id);
@@ -946,7 +946,7 @@ export default function ResearchPage({
       inputRef.current?.focus();
       // Spend the instruction: without this a reload attaches the same article
       // again, and the thread that was open would drop out of the address bar.
-      navigate(explorePathFor(activeId ?? undefined), true);
+      navigate(askPathFor(activeId ?? undefined), true);
     })();
     // Unmount is the only thing that stops this - see mountedRef above.
     // activeId is read to keep the address bar pointed at the open thread, not
@@ -1015,7 +1015,7 @@ export default function ResearchPage({
     setError(null);
     // Back to the bare /explore, dropping both the old thread's id and any
     // spent `?q=`. Without this a reload would reopen the thread just left.
-    navigate(explorePathFor());
+    navigate(askPathFor());
   }
 
   function newThread() {
@@ -1170,9 +1170,9 @@ export default function ResearchPage({
     return (
       <div className={styles.wrap}>
         <div className={styles.empty}>
-          <h1 className={styles.emptyHeading}>Explore needs a model</h1>
+          <h1 className={styles.emptyHeading}>Ask needs a model</h1>
           <p className={styles.emptyBody}>
-            Explore runs on your own AI provider, using your own API key. Nothing is
+            Ask runs on your own AI provider, using your own API key. Nothing is
             connected to this account yet, so there is nothing to ask.
           </p>
           <button className={styles.primaryBtn} onClick={onOpenSettings}>
@@ -1414,7 +1414,7 @@ export default function ResearchPage({
               )}
               {/* A close rather than a back arrow. Back is a claim about where
                   you came from, and you may well have arrived here from an
-                  article's Explore button rather than from the index; putting
+                  article's Ask button rather than from the index; putting
                   the card down is true either way. Clicking off the sheet does
                   the same, but a stack with no visible way to take the top card
                   off is a stack people learn to distrust. */}
@@ -1461,7 +1461,7 @@ export default function ResearchPage({
                   <article key={m.id} className={m.role === 'user' ? styles.turnUser : styles.turnAssistant}>
                     <div className={styles.turnRole}>
                       <span className={styles.roleMark} aria-hidden />
-                      {m.role === 'user' ? 'You' : 'Explore'}
+                      {m.role === 'user' ? 'You' : 'Newt'}
                     </div>
                     {/* Above the answer, in the same place they appeared while it
                         was streaming — so the layout does not shuffle the moment
@@ -1488,7 +1488,7 @@ export default function ResearchPage({
                   <article className={styles.turnAssistant}>
                     <div className={styles.turnRole}>
                       <span className={styles.roleMark} aria-hidden />
-                      Explore
+                      Newt
                     </div>
                     {/* Shown as soon as the feed search comes back, before the
                         answer starts. It explains the pause, and it is the part

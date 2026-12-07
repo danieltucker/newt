@@ -705,7 +705,7 @@ router.get('/e/:id', async (req: Request, res: Response): Promise<void> => {
     const canonical = `${publicOrigin()}/e/${encodeURIComponent(thread.id)}`;
     const question = excerptOf(opening?.body ?? '');
     const description = question
-      || (thread.sourceTitle ? `An explore about ${thread.sourceTitle}, on Newt.` : `An explore by ${name}, on Newt.`);
+      || (thread.sourceTitle ? `A conversation about ${thread.sourceTitle}, on Newt.` : `A conversation by ${name}, on Newt.`);
 
     const head = renderHead({
       title: thread.title,

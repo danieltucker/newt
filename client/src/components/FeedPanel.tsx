@@ -102,7 +102,7 @@ interface Props {
   onAllMarkedRead?: () => void;
   onViewProfile?: (username: string) => void;
   /** Start an Explore thread about an article. Absent when no model is connected. */
-  onExplore?: (url: string, title: string) => void;
+  onAsk?: (url: string, title: string) => void;
   /** Open a publisher's page (/s/<domain>) from a card's byline. Absent means
    *  the byline stays a plain link out to the site, which is what it was. */
   onOpenSite?: (domain: string) => void;
@@ -249,7 +249,7 @@ function magazineVariants(articles: FeedArticle[]): MagVariant[] {
 // on this set, and a fresh empty one every render would re-run it every render.
 const NO_SAVED_KEYS: Set<string> = new Set();
 
-export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, layout = 'magazine', onLayoutChange, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onExplore, onOpenSite, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite }: Props) {
+export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, layout = 'magazine', onLayoutChange, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, onOpenSite, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite }: Props) {
   const [readIds, setReadIds]           = useState<Set<string>>(new Set());
   const [articles, setArticles]         = useState<FeedArticle[]>([]);
   const [total, setTotal]               = useState(0);
@@ -1254,7 +1254,7 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
             onOpenLink={() => markRead([a.id])}
             onViewProfile={onViewProfile}
             onOpenSite={onOpenSite}
-            onExplore={onExplore}
+            onAsk={onAsk}
             favHits={favHits.get(a.id)}
             favoriteTags={favoriteTags}
             onToggleFavoriteTag={onToggleFavoriteTag}
@@ -1289,7 +1289,7 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
           onCountChange={setCommentCount}
           onClose={() => setReading(null)}
           onViewProfile={onViewProfile}
-          onExplore={onExplore}
+          onAsk={onAsk}
           actions={
             // The card's own control, unchanged: the reading list on the label,
             // a shelf behind the caret. Deciding after reading is the common
@@ -1320,7 +1320,7 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
   );
 }
 
-function ArticleCard({ article, variant, isNew, read, saved, cardRef, onSave, onUnsave, readingFolders = [], onCreateFolder, commentCount, saveCount, onOpenReader, onOpenLink, onViewProfile, onOpenSite, onExplore, favHits, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite }: {
+function ArticleCard({ article, variant, isNew, read, saved, cardRef, onSave, onUnsave, readingFolders = [], onCreateFolder, commentCount, saveCount, onOpenReader, onOpenLink, onViewProfile, onOpenSite, onAsk, favHits, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite }: {
   article: FeedArticle; variant?: MagVariant; isNew?: boolean;
   onToggleFavoriteSite?: (subscriptionId: string, favorite: boolean) => void;
   /**
@@ -1348,7 +1348,7 @@ function ArticleCard({ article, variant, isNew, read, saved, cardRef, onSave, on
   onViewProfile?: (username: string) => void;
   onOpenSite?: (domain: string) => void;
   /** Opens an Explore thread. Undefined when the account has no model. */
-  onExplore?: (url: string, title: string) => void;
+  onAsk?: (url: string, title: string) => void;
   /** Favorites this article matched, if any - the parent did the matching. */
   favHits?: string[];
   favoriteTags?: string[];
@@ -1566,7 +1566,7 @@ function ArticleCard({ article, variant, isNew, read, saved, cardRef, onSave, on
           <CommentBar
             count={commentCount}
             onClick={onOpenReader}
-            onExplore={onExplore && (() => onExplore(article.link, article.title))}
+            onAsk={onAsk && (() => onAsk(article.link, article.title))}
             onRepost={() => startRepost({
               title: article.title,
               embed: articleEmbed({
