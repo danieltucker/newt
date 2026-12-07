@@ -22,7 +22,7 @@
     "prisma@7.10.1": true,
     "@prisma/engines@7.10.1": true,
     "sharp@0.33.5": true,
-    "esbuild@0.21.5": true
+    "esbuild@0.28.2": true
   },
   "overrides": {
     "prisma": {
