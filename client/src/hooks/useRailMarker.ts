@@ -12,7 +12,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
  * the colour is reserved for the one row that has earned it.
  *
  * The position is measured rather than stepped. Rows are 38px under a pointer
- * and 44px under a thumb, so no constant survives both, and the Explore row
+ * and 44px under a thumb, so no constant survives both, and the Ask row
  * appears and disappears with whether a model is connected.
  *
  * Both axes are reported, because there are now two navs using one highlight

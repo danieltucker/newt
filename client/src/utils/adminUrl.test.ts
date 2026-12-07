@@ -128,7 +128,7 @@ describe('sections', () => {
 
   it('reports the views in a section, in sub-nav order', () => {
     expect(tabsInSection('moderation')).toEqual(['reports', 'users', 'comments', 'blog']);
-    expect(tabsInSection('system')).toEqual(['feeds', 'errors', 'audit']);
+    expect(tabsInSection('system')).toEqual(['feeds', 'frontpage', 'errors', 'audit']);
     // Sections of one render no sub-nav at all; the length is what decides it.
     expect(tabsInSection('overview')).toHaveLength(1);
     expect(tabsInSection('ai')).toHaveLength(1);

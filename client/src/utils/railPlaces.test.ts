@@ -5,12 +5,19 @@ const ids = (list: { id: string }[]) => list.map(p => p.id);
 
 describe('railPlaces', () => {
   it('offers the places that have addresses today', () => {
-    expect(ids(railPlaces())).toEqual(['today', 'posts']);
+    expect(ids(railPlaces())).toEqual(['today', 'explore', 'posts']);
   });
 
-  it('adds Explore only once a model is connected', () => {
-    expect(ids(railPlaces({ hasModel: true }))).toEqual(['today', 'posts', 'explore']);
-    expect(ids(railPlaces({ hasModel: false }))).not.toContain('explore');
+  it('offers Explore to everyone, model or not', () => {
+    // Discovery search needs no model - it is the AI feature that moved to Ask.
+    expect(ids(railPlaces({ hasModel: false }))).toContain('explore');
+    expect(railPlaces().find(p => p.id === 'explore')?.href).toBe('/explore');
+  });
+
+  it('adds Ask only once a model is connected', () => {
+    expect(ids(railPlaces({ hasModel: true }))).toEqual(['today', 'explore', 'posts', 'ask']);
+    expect(ids(railPlaces({ hasModel: false }))).not.toContain('ask');
+    expect(railPlaces({ hasModel: true }).find(p => p.id === 'ask')?.href).toBe('/ask');
   });
 
   it('points Posts at the blog manager rather than the public tab', () => {
@@ -29,8 +36,9 @@ describe('activeRailPlace', () => {
     expect(activeRailPlace('/blog')).toBe('posts');
     expect(activeRailPlace('/blog/new')).toBe('posts');
     expect(activeRailPlace('/blog/abc123')).toBe('posts');
+    expect(activeRailPlace('/ask')).toBe('ask');
+    expect(activeRailPlace('/ask/thread1')).toBe('ask');
     expect(activeRailPlace('/explore')).toBe('explore');
-    expect(activeRailPlace('/explore/thread1')).toBe('explore');
   });
 
   it('lights up nothing for settings or the admin console', () => {
@@ -61,7 +69,7 @@ describe('activeRailPlace', () => {
     // Every id activeRailPlace can return has to be a row in the rail, or the
     // highlight lands on nothing.
     const known = new Set(ids(railPlaces({ hasModel: true })));
-    for (const path of ['/', '/blog', '/blog/new', '/explore', '/explore/x']) {
+    for (const path of ['/', '/blog', '/blog/new', '/explore', '/ask', '/ask/x']) {
       expect(known).toContain(activeRailPlace(path));
     }
   });

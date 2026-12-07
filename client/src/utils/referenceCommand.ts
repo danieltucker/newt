@@ -2,7 +2,7 @@
  * /reference — the command that attaches an article to a question.
  *
  * Shared by the three boxes that accept it: the shell's search bar, where
- * picking an article carries it into Explore; Explore's own composer, where
+ * picking an article carries it into Ask; Ask's own composer, where
  * picking one pins it to the question being typed; and the newt button's Ask
  * field, which is the composer in miniature. One parser rather than three,
  * because the thing being taught is a command the reader is expected to type in

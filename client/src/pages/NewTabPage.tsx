@@ -39,19 +39,22 @@ import SearchPage, { type SaveFields } from './SearchPage';
 // ── Split out of the main bundle ──────────────────────────────────────────
 // Three of the heaviest things this shell can show, none of which an ordinary
 // new tab ever opens: the admin panel is ~3,400 lines that only an admin sees,
-// and the composer and Explore are both deliberate destinations you arrive at
+// and the composer and Ask are both deliberate destinations you arrive at
 // by pressing something. Static imports put all three in the first chunk every
 // visitor downloads and parses before the page could paint.
 //
 // Each is already rendered behind a condition, so the boundary was free. They
 // are *not* wrapped in a spinner - see FEATURE_FALLBACK below for why.
 //
-// Research was renamed Explore in v1.17.0. Only what a reader sees changed —
-// the file, the API routes and the tables kept the old name, so the rename
-// carried no migration. This is the seam between the two.
+// Research was renamed Explore in v1.17.0 and Ask in v2.0. Only what a reader
+// sees changed — the file, the API routes and the tables kept the old name, so
+// neither rename carried a migration. This is the seam between the two.
 const AdminPage = lazy(() => import('./AdminPage'));
 const BlogEditorPage = lazy(() => import('./BlogEditorPage'));
-const ExplorePage = lazy(() => import('./ResearchPage'));
+const AskPage = lazy(() => import('./ResearchPage'));
+// Discovery, which took the Explore name in v2.0. Everyone gets it, but it is
+// still somewhere you go rather than something every new tab shows.
+const ExplorePage = lazy(() => import('./ExplorePage'));
 // Settings became a route rather than a modal, which is what lets it come out
 // of the main bundle: it used to be part of the shell whether or not anyone
 // opened it, and it brings AiSettingsPanel with it. Nobody lands on a new tab
@@ -76,7 +79,7 @@ import { parseArticlePath } from '../utils/articleUrl';
 import { blogPathFor, blogRefOfUrl } from '../utils/blogUrl';
 import { profilePathFor } from '../utils/profileUrl';
 import { sitePathFor } from '../utils/siteUrl';
-import { exploreArticlePath, exploreAskPath, exploreReferencePath } from '../utils/researchUrl';
+import { askArticlePath, askQuestionPath, askReferencePath } from '../utils/askUrl';
 import { canonicalArticleKey } from '../utils/articleKey';
 import { articleEmbed } from '../utils/noteEmbed';
 import { postReferences } from '../utils/postReferences';
@@ -92,6 +95,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useLlm } from '../hooks/useLlm';
 import { apiGet } from '../services/api';
 import { siteAddress, siteName } from '../utils/site';
+import { isJustSignedUp, clearJustSignedUp, followIntents, clearFollowIntents } from '../utils/welcome';
 import { FeedFolder, FeedSubscription, CommentPrefs } from '../types';
 import { ThemeSetting, ResolvedTheme } from '../App';
 
@@ -132,18 +136,20 @@ export type ShellView =
   // reading. As a page every tab is an address, so Back walks them and a report
   // alert in the bell can link straight to the report it is about.
   | { kind: 'admin'; tab: AdminTab | null; reportId?: string | null }
-  // Explore is in the shell for the same reason the composer is: the notes
+  // Ask is in the shell for the same reason the composer is: the notes
   // console and the reading list are what you dig into an article *against*,
   // and having to leave the conversation to check one would be the worse trade.
   | {
-      kind: 'explore';
+      kind: 'ask';
       threadId: string | null;
       seedUrl?: string | null;
       seedTitle?: string | null;
       seedQuestion?: string | null;
       /** Articles to attach to the next question without asking anything yet. */
       seedRefs?: string[];
-    };
+    }
+  // Discovery: a search over the instance, or the directory by category.
+  | { kind: 'explore'; query: string; category: string | null };
 
 interface Props {
   accessToken: string;
@@ -221,6 +227,11 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // when it's actually going to appear; the manager asks whenever it's open.
   const needsOnboarding = rssOn && settingsLoaded && feedsLoaded
     && settings.feedOnboarded !== true && subscriptions.length === 0;
+  // Read once, on mount: whether this tab has just created the account, and
+  // which sites the visitor tried to follow on the front page beforehand.
+  // Both are a hand-off from the signed-out side (utils/welcome), and held in
+  // state so the picker sees one stable answer for its whole life.
+  const [signupHandoff] = useState(() => ({ afterSignup: isJustSignedUp(), preselect: followIntents() }));
   const { suggested } = useSuggestedFeeds(accessToken, showFeedManager || needsOnboarding);
 
   // Held whole as well as destructured: the embedded ProfilePage takes the
@@ -399,18 +410,18 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
 
   const openSearchPage = useCallback((q: string) => navigate(searchPathFor(q)), [navigate]);
 
-  // The Explore button on an article. Undefined when no model is connected, so
+  // The Ask button on an article. Undefined when no model is connected, so
   // every surface that takes it (the reader, the feed, the reading list) hides
   // the button rather than offering one that opens a settings screen.
   //
   // The article travels in the URL rather than in state, so the thread that
   // comes back is a page you can reload, share with yourself, or reach with the
   // back button — the same treatment the reader path gets.
-  const goExplore = useCallback(
-    (url: string, title: string) => navigate(exploreArticlePath(url, title)),
+  const goAsk = useCallback(
+    (url: string, title: string) => navigate(askArticlePath(url, title)),
     [navigate],
   );
-  const openExplore = llm.hasModel ? goExplore : undefined;
+  const openAsk = llm.hasModel ? goAsk : undefined;
 
   // Following from a site page goes through the shell's subscription list, so
   // the feed panel, the manager and the category filter all see the new feed
@@ -456,7 +467,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   }, [thread, articleUrl, view]);
 
   /**
-   * The search bar's /ask, which goes straight to Explore.
+   * The search bar's /ask, which goes straight to Ask.
    *
    * It used to open its own overlay with a "continue in Explore" button
    * underneath, which was one surface too many: the overlay could not take a
@@ -467,11 +478,11 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
    *
    * `refs` are articles a /reference pinned to the question before it was sent,
    * which the newt button's Ask field collects and the search bar does not -
-   * there, /reference is a command of its own and lands in referenceInExplore
+   * there, /reference is a command of its own and lands in referenceInAsk
    * below.
    */
-  const askInExplore = useCallback((question: string, refs: string[] = []) => {
-    navigate(exploreAskPath(question, page.url, refs));
+  const askQuestion = useCallback((question: string, refs: string[] = []) => {
+    navigate(askQuestionPath(question, page.url, refs));
   }, [navigate, page]);
 
   /**
@@ -504,7 +515,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   }, [page, saveItem]);
 
   /**
-   * The search bar's /reference: carry an article to Explore and attach it to
+   * The search bar's /reference: carry an article to Ask and attach it to
    * whatever gets asked next.
    *
    * Nothing is sent — that is the difference from /ask, and the reason both
@@ -512,8 +523,8 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
    * /reference is an article in search of a question, and the question is typed
    * on the other side.
    */
-  const referenceInExplore = useCallback((url: string) => {
-    navigate(exploreReferencePath(url));
+  const referenceInAsk = useCallback((url: string) => {
+    navigate(askReferencePath(url));
   }, [navigate]);
   const [showConsole, setShowConsole] = useState(false);
   const [consoleFading, setConsoleFading] = useState(false);
@@ -616,11 +627,11 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // decline to fetch - because a new tab that never writes a note should not be
   // paying for a list of blog posts on every load.
   //
-  // Explore joins the gate for the same reason the console is on it: /reference
+  // Ask joins the gate for the same reason the console is on it: /reference
   // works in its composer too, and a picker that silently omits your own posts
   // on one screen and lists them on another is worse than either answer.
   const { posts: myPosts } = useMyPosts(
-    showNotes || view?.kind === 'explore' ? accessToken : null,
+    showNotes || view?.kind === 'ask' ? accessToken : null,
   );
 
   // What a note's /reference command can point at: everything saved, and
@@ -879,8 +890,8 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
       notes={(settings.noteDocs ?? []).filter(n => !n.deletedAt)}
       onOpenNote={openNoteFromSearch}
       onOpenArticle={openSearchResult}
-      onAsk={llm.hasModel ? askInExplore : undefined}
-      onReference={llm.hasModel ? referenceInExplore : undefined}
+      onAsk={llm.hasModel ? askQuestion : undefined}
+      onReference={llm.hasModel ? referenceInAsk : undefined}
       onSearch={openSearchPage}
     />
   );
@@ -1049,7 +1060,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onSaveArticle={handleSaveArticle}
                 onUnsaveArticle={handleUnsaveArticle}
                 onCreateFolder={handleCreateReadingFolder}
-                onExplore={openExplore}
+                onAsk={openAsk}
                 // The Topic filter stars the same words the feed's does, into
                 // the same list - a favourite is one thing, not one per page.
                 favoriteTags={settings.favoriteTags ?? []}
@@ -1112,6 +1123,21 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
             {view.kind === 'explore' && (
               <Suspense fallback={FEATURE_FALLBACK}>
                 <ExplorePage
+                  query={view.query}
+                  category={view.category}
+                  navigate={navigate}
+                  subscriptions={subscriptions}
+                  // The same dialog as everywhere else, filled in, so filing
+                  // and favoriting a site found here work the way they do
+                  // for one typed in.
+                  onFollowSite={openAddSite}
+                  onOpenArticle={openSearchResult}
+                />
+              </Suspense>
+            )}
+            {view.kind === 'ask' && (
+              <Suspense fallback={FEATURE_FALLBACK}>
+                <AskPage
                   navigate={navigate}
                   threadId={view.threadId}
                   // Built here rather than in App so the phrasing of the opening
@@ -1126,7 +1152,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                   } : null}
                   seedRefs={view.seedRefs}
                   // The same corpus a note's /reference points at, so the
-                  // command means one thing in both places. Explore searches
+                  // command means one thing in both places. Ask searches
                   // the feed archive alongside it, on the server.
                   references={noteReferences}
                   hasModel={llm.hasModel}
@@ -1144,7 +1170,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
             <div className={styles.bottomRow}>
               <ReadingList
                 items={readingList}
-                onExplore={openExplore}
+                onAsk={openAsk}
                 onSave={saveItem}
                 onUpdate={updateItem}
                 onAddToLibrary={setInLibrary}
@@ -1185,7 +1211,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 (which is the one that offers to fix it). */}
             {rssOn && (
               <FeedPanel
-                onExplore={openExplore}
+                onAsk={openAsk}
                 feedFolders={feedFolders}
                 subscriptions={subscriptions}
                 onManageFeeds={() => setShowFeedManager(true)}
@@ -1233,7 +1259,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
         <NewtButton
           onOpenNotes={openNotes}
           onNewNote={openNewNote}
-          onAsk={llm.hasModel ? askInExplore : undefined}
+          onAsk={llm.hasModel ? askQuestion : undefined}
           onOpenSettings={() => navigate(settingsPathFor('ai'))}
           contextLabel={page.label}
           references={articleReferences}
@@ -1322,8 +1348,12 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
       {needsOnboarding && (
         <FeedOnboarding
           suggested={suggested}
+          afterSignup={signupHandoff.afterSignup}
+          preselect={signupHandoff.preselect}
           onFollow={feeds => addFeeds(feeds)}
           onDone={() => {
+            clearJustSignedUp();
+            clearFollowIntents();
             updateSetting({ feedOnboarded: true });
             setFeedRefreshKey(k => k + 1);
           }}
@@ -1387,7 +1417,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           focusCommentId={thread.commentId}
           onClose={() => setThread(null)}
           onViewProfile={onViewProfile}
-          onExplore={openExplore}
+          onAsk={openAsk}
         />
       )}
 

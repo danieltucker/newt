@@ -295,20 +295,20 @@ Three PRs, each leaving the app working: 1a only adds, 1b switches the UI over,
 Today "Explore" is the AI research feature, and it's hidden until a model is
 connected. v2 gives the name to discovery, which everyone gets.
 
-- [ ] **Rename the AI feature to Ask.** That covers copy, the rail label,
+- [x] **Rename the AI feature to Ask.** That covers copy, the rail label,
       `/explore` → `/ask`, `researchUrl.ts`, the avatar menu, the article-card
       button, the `/e/<id>` share page title, the marketing pages and the README.
       Add a permanent redirect from `/explore/<id>` to `/ask/<id>`, as was done
       for `/research`. Shared links (`/e/<id>`) don't change. The `/ask`
       search-bar command already matches the new name.
-- [ ] New **Explore** rail place for every signed-in user (`railPlaces.ts`), at
+- [x] New **Explore** rail place for every signed-in user (`railPlaces.ts`), at
       `/explore` once Ask has moved off it:
   - A search box over **all content on the instance**, built on the existing
     `/search` page and its cards
   - Browse the suggested directory (`lib/suggestedFeeds.ts`) by category
   - Feed-article results carry **Follow site**, which opens `AddSiteModal`
     already filled in. Post results carry the author's follow button.
-- [ ] **Ranking in tiers**, applied in this order, and by text relevance then
+- [x] **Ranking in tiers**, applied in this order, and by text relevance then
       recency inside each tier:
   1. **Site content:** feed articles (`FeedItem` / `ArticleArchive`) from any
      feed on the instance
@@ -320,18 +320,18 @@ connected. v2 gives the name to discovery, which everyone gets.
   order is visible rather than looking arbitrary. A followed author's posts can
   also arrive as feed items through their blog feed. Those are de-duplicated
   and kept in tier 2.
-- [ ] Visibility still applies in every tier: posts respect their tier
+- [x] Visibility still applies in every tier: posts respect their tier
       (public / friends / private), drafts are never shown, and blocks are a
       wall both ways. This uses the same single filter `/search` already applies
       after ranking.
-- [ ] Rate limit and test the new search scope, following `feedSearch.routes.test.ts`.
+- [x] Rate limit and test the new search scope, following `feedSearch.routes.test.ts`.
       The tests cover tier order, a friends-only post from a non-friend (hidden),
       and a blocked author (hidden).
 
 ## Phase 4 · Signed-out home
 
-- [ ] Remove the "Live at newt.page · free to start" eyebrow (`LandingPage.tsx:104-107`)
-- [ ] `/` for a signed-out visitor becomes a **public feed**: read-only cards
+- [x] Remove the "Live at newt.page · free to start" eyebrow (`LandingPage.tsx:104-107`)
+- [x] `/` for a signed-out visitor becomes a **public feed**: read-only cards
       from a curated set of feeds, using the same card components and layouts as
       the signed-in river
   - Server: `GET /api/v1/public/feed`. It needs no auth, is rate-limited, sends
@@ -341,23 +341,23 @@ connected. v2 gives the name to discovery, which everyone gets.
   - Admin: a `frontPage` toggle on each suggested-directory entry
   - Card actions that need an account (Save, Follow, Comment) open a small
     "Create an account to…" prompt instead of failing
-- [ ] **"What is Newt?" popup**: the current landing content, rewritten (next
+- [x] **"What is Newt?" popup**: the current landing content, rewritten (next
       item), in a modal. It opens automatically on a visitor's first visit (stored
       in `localStorage`, no cookie) and can be reopened from the header. The
       full-page landing stays at `/about` so links and SEO keep working.
-- [ ] Rewrite the marketing copy for the reader idea: `LandingPage.tsx`,
+- [x] Rewrite the marketing copy for the reader idea: `LandingPage.tsx`,
       `marketing/sections.ts`, `FeaturePage`. Replace the Bookmarks section
       with Sites & favorites and lead with it, Feeds and Explore. Notes, the
       reading list, posts and Ask keep their own sections and feature pages,
       further down. Update the "small things" cards that mention bookmarks.
-- [ ] **Get started = create an account.** The header CTA reads "Create account"
+- [x] **Get started = create an account.** The header CTA reads "Create account"
       and goes straight to `/signup`. The signup page says in two lines what you
       get. After signup, `FeedOnboarding` is step two of the same flow, not a
       surprise on first load.
-- [ ] Regenerate screenshots: update `seedShowcase.ts` (sites and favorites, no
+- [x] Regenerate screenshots: update `seedShowcase.ts` (sites and favorites, no
       bookmarks), then `npm run shots`, `npm run shots -- --light`,
       `npm run marketing:check`
-- [ ] Server-rendered meta for `/` (title, description, og:image) to match the new
+- [x] Server-rendered meta for `/` (title, description, og:image) to match the new
       positioning. Check with `npm run check:html`.
 
 ## Phase 5 · Analytics
@@ -464,3 +464,16 @@ All open questions are settled. See the decision log.
 | 2026-12-04 | The SSRF guard judges IPv6 addresses by their bits, not their spelling | The first Linux CI run showed bracketed IPv6 hostnames never resolved in production. Fixing that exposed `::ffff:7f00:1` (loopback in the form the URL parser writes) passing a dotted-form-only check. Both fixed together, so the gap was never open on a deployed build |
 | 2026-12-04 | GitHub Actions versions are left to Dependabot | CI warns that `actions/checkout@v4` and `setup-node@v4` target Node 20; the `github-actions` Dependabot group will raise the bump |
 | 2026-12-04 | Favorite sites and favorite tags share **one Favorites group** in the filter bar: sites first (narrow to that site), then tags (narrow to matching articles), both gold | One place for everything starred. Keeps favorite tags rather than retiring them |
+| 2026-12-05 | Explore searches **vetted feeds** only: your own, the suggested directory, and feeds at least two unbanned accounts follow. Never Newt's own blog feeds or a blocked domain | Feed rows are shared, so "every feed" would expose one account's private-token feed (a paid newsletter, a podcast) to everyone, and let one account push a junk feed into everybody's results. Blog feeds are excluded because posts are searched as posts, with their visibility; a personal feed carries friends-only posts |
+| 2026-12-05 | Explore never shows drafts, **including your own**, or your own published posts | Explore is for finding other people's writing. `/search` still finds yours |
+| 2026-12-05 | The rename is visible copy and URLs only. Components, API routes (`/api/v1/explores`, `/api/v1/research`), tables and the `kind=explores` search tab value keep their names | Same call as the Research → Explore rename in v1.17.0: renaming a table to match a label is a migration that changes nothing for anyone. Admin AI task kinds still say `explore` |
+| 2026-12-05 | Old AI links redirect: `/explore/<id>`, and bare `/explore` only when it carries `?url=` or `?ref=`. `/explore?q=` stays on discovery | A seeded link can only have meant a thread. `?q=` alone is what a search receives, and those links were replaced by the thread's own address as soon as a thread started, so none were kept |
+| 2026-12-05 | In an Ask thread the model's turns are labelled "Newt", not "Ask"; the search page's tab is "Ask threads" | "You / Ask" reads as a button, not a speaker |
+| 2026-12-07 | The front-page flag is a `FrontPageFeed` table of canonical feed keys, not a column | The suggested directory is code (`lib/suggestedFeeds.ts`), reviewed by hand before each entry ships, and that review is the point. Only directory entries can be flagged, a flag whose entry was later removed is ignored, and a blocked host is left off even when flagged |
+| 2026-12-07 | The public feed carries at most **4 stories per feed** and sorts undated items last | Without a cap the front page is whoever publishes most: a car-news wire posting forty times a day filled the first three screens. The page is meant to show the range of what can be followed |
+| 2026-12-07 | `GET /api/v1/public/feed` is cached for 60 seconds in-process (the promise, so a burst shares one query) and sends `Cache-Control: public, max-age=60`; 60 requests a minute per IP. An admin change clears the cache | Anonymous traffic has no account to meter. The feeds it reads are kept warm by the same demand stamp the signed-in river uses, so the scheduler polls them while people visit and lets them go quiet when nobody does |
+| 2026-12-07 | On the front page every card control works. Save, Repost and Follow open a "Create an account to…" prompt; Discuss opens the read-only reader; Share copies the link | Hiding the controls would show a reader missing half of what it does. Reading a discussion needs no account |
+| 2026-12-07 | "What is Newt?" opens by itself once per browser (`localStorage`, marked when shown). Sites a visitor tried to follow, and "just signed up", are handed to the feed picker through `sessionStorage` | No cookie, so no banner. The picker after signup says "Step 2 of 2" and has those sites already ticked, which is what makes it the second step of signing up rather than a pop-up |
+| 2026-12-07 | The landing page moved to `/about`. `/features/bookmarks` opens the new Sites page | Links and search results pointing at the tour and at the old section keep working |
+| 2026-12-07 | Marketing sections, in order: Sites & favorites, Feeds, Explore, Reading list, Notes, Posts, Together, **Ask** (new, last) | The reader first, then what makes it more useful. Ask is last because it is the one section that needs something the reader brings |
+| 2026-12-07 | The Ask screenshot is a seeded, shared thread about one of the showcase account's own posts, taken at `/e/<id>` | The answer is written by the seed, not a model, and a made-up summary of a real publication's article is not something a marketing shot gets to show. `/ask/<id>` says "needs a model" for an account without one |

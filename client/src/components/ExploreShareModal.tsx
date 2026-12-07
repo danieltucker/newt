@@ -97,7 +97,7 @@ export default function ExploreShareModal({
         onClick={e => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label="Share this explore"
+        aria-label="Share this thread"
       >
         <div className={styles.head}>
           <div className={styles.title}>Share “{title}”</div>
@@ -109,7 +109,7 @@ export default function ExploreShareModal({
               cannot work out for themselves. Everything else on this screen is
               visible; this is the part that isn't. */}
           <div className={styles.warn}>
-            <strong>Read it through before you share it.</strong> An explore is answered
+            <strong>Read it through before you share it.</strong> An Ask thread is answered
             with your own material: your comments on the article - including private
             ones - and your notes about it can be quoted back inside these answers.
             Sharing publishes the conversation exactly as it appears below.

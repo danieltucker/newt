@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, lazy, Suspense } from 'react';
 import { useAuth } from './hooks/useAuth';
 import { useKeyboardInset } from './hooks/useKeyboardInset';
 import AuthPage from './pages/AuthPage';
-import LandingPage from './pages/LandingPage';
+import FrontPage from './pages/FrontPage';
 import NewTabPage, { ShellView } from './pages/NewTabPage';
 import ProfilePage from './pages/ProfilePage';
 import PublicArticlePage from './pages/PublicArticlePage';
@@ -14,10 +14,13 @@ import BlogPostPage from './pages/BlogPostPage';
 // so shipping all four to every visitor who opens a new tab was paying for
 // pages that particular visitor will almost certainly never see.
 //
-// LandingPage, AuthPage and NewTabPage stay eager on purpose: between them they
+// FrontPage, AuthPage and NewTabPage stay eager on purpose: between them they
 // are the first thing every visitor sees, signed in or out, and putting a
 // network round trip in front of a first paint is the opposite of the point.
+// LandingPage used to be on that list, and left it in v2.0 when the public feed
+// took over `/` and the tour moved to /about.
 const FeaturePage = lazy(() => import('./pages/FeaturePage'));
+const LandingPage = lazy(() => import('./pages/LandingPage'));
 const HubPage = lazy(() => import('./pages/HubPage'));
 const SelfHostPage = lazy(() => import('./pages/SelfHostPage'));
 
@@ -34,19 +37,17 @@ import { parseProfilePath, profilePathFor } from './utils/profileUrl';
 import { parseArticlePath } from './utils/articleUrl';
 import { parseSitePath } from './utils/siteUrl';
 import { parseBlogPath, parseBlogEditPath } from './utils/blogUrl';
-import { isSelfHostPath, parseFeaturePath } from './utils/marketingUrl';
+import { isAboutPath, isSelfHostPath, parseFeaturePath } from './utils/marketingUrl';
 import { parseTagPath, isRecentPath } from './utils/hubUrl';
-import {
-  isExplorePath, parseExplorePath, isLegacyResearchPath, explorePathFromLegacy,
-  parseExploreRefs,
-} from './utils/researchUrl';
+import { isAskPath, parseAskPath, legacyAskPath, parseAskRefs } from './utils/askUrl';
+import { isExplorePath, parseExploreQuery, parseExploreCategory } from './utils/exploreUrl';
 import { parseSharedExplorePath } from './utils/exploreShareUrl';
 import { isSettingsPath, parseSettingsSection } from './utils/settingsUrl';
 import { isSearchPath, parseSearchQuery, parseSearchFilter } from './utils/searchUrl';
 import { isAdminPath, parseAdminTab, parseAdminReportId } from './utils/adminUrl';
 
 // The two routes that render the sign-in form. Everything else a signed-out
-// visitor asks for is either a public page or the landing page.
+// visitor asks for is either a public page or the front page.
 const AUTH_PATHS = ['/signin', '/signup'];
 
 export type ThemeSetting = 'dark' | 'light' | 'auto';
@@ -121,7 +122,7 @@ export default function App() {
   /**
    * `replace` swaps the current history entry instead of adding one.
    *
-   * For an address that was an instruction rather than a place. `/explore?q=…`
+   * For an address that was an instruction rather than a place. `/ask?q=…`
    * tells the page to start a thread; once it has, the thread has its own URL
    * and the instruction is spent. Leaving it in history means Back re-issues it
    * and starts the same thread a second time, which is a worse answer than Back
@@ -152,16 +153,20 @@ export default function App() {
   }, []);
   const viewProfile = useCallback((name: string) => navigate(profilePathFor(name)), [navigate]);
 
-  // Research became Explore in v1.17.0. Thread links get pasted into notes and
-  // messages, so the old address redirects instead of 404ing. `replaceState`
-  // rather than a push: the reader never chose to visit /research, so it has no
+  // The AI threads were Research until v1.17.0 and Explore until v2.0, and are
+  // Ask now. Thread links get pasted into notes and messages, so the old
+  // addresses redirect instead of 404ing. legacyAskPath decides which /explore
+  // links count, since bare /explore is discovery now. `replaceState` rather
+  // than a push: the reader never chose to visit the old address, so it has no
   // business sitting in their back history.
+  const legacyTarget = legacyAskPath(path, search);
   useEffect(() => {
-    if (!isLegacyResearchPath(path)) return;
-    const to = explorePathFromLegacy(path, search);
-    window.history.replaceState({}, '', to);
-    setPath(to.split('?')[0]);
-  }, [path, search]);
+    if (!legacyTarget) return;
+    window.history.replaceState({}, '', legacyTarget);
+    const q = legacyTarget.indexOf('?');
+    setPath(q === -1 ? legacyTarget : legacyTarget.slice(0, q));
+    setSearch(q === -1 ? '' : legacyTarget.slice(q));
+  }, [legacyTarget]);
 
   useEffect(() => {
     const resolved = resolveTheme(themeSetting);
@@ -189,6 +194,10 @@ export default function App() {
   }, [accessToken, username, path, navigate]);
 
   if (loading) return null;
+  // One frame of nothing while the effect above rewrites the address, rather
+  // than one frame of whatever the old address would otherwise match: Today
+  // for /explore/<id>, the discovery page for /explore?url=.
+  if (legacyTarget) return null;
 
   // Blog posts are matched ahead of profiles, since /u/<name>/<slug> sits under
   // /u/<name>. (parseProfilePath only matches a single segment, so the two can't
@@ -223,6 +232,13 @@ export default function App() {
       </Suspense>
     );
   }
+  if (isAboutPath(path)) {
+    return (
+      <Suspense fallback={PAGE_FALLBACK}>
+        <LandingPage navigate={navigate} signedIn={signedIn} />
+      </Suspense>
+    );
+  }
 
   // The cross-author hubs, matched here for the same reason the marketing pages
   // are: they read identically signed in or out. A visitor arriving from a
@@ -248,7 +264,7 @@ export default function App() {
   // it reads the same signed in or out: it is one person's conversation, sent
   // to somebody, and the recipient's own account has nothing to add to it.
   //
-  // Note this is /e/<id>, not /explore/<id>. The second is the owner's
+  // Note this is /e/<id>, not /ask/<id>. The second is the owner's
   // workspace and stays signed-in only, further down.
   const sharedExploreId = parseSharedExplorePath(path);
   if (sharedExploreId) {
@@ -300,8 +316,8 @@ export default function App() {
       );
     }
 
-    // The sign-in form is now a destination rather than the default: a visitor
-    // who has never been here gets told what this is first.
+    // The sign-in form is a destination rather than the default: a visitor who
+    // has never been here is shown what this is first.
     if (AUTH_PATHS.includes(path)) {
       return (
         <AuthPage
@@ -314,7 +330,10 @@ export default function App() {
       );
     }
 
-    return <LandingPage navigate={navigate} />;
+    // The public feed (v2.0). Every other address a signed-out visitor can't
+    // have (/s/, /ask, /settings, /search, /admin) lands here too, as it landed
+    // on the landing page before: the honest answer, rather than a sign-in wall.
+    return <FrontPage navigate={navigate} />;
   }
 
   // Signed in from here down.
@@ -333,44 +352,52 @@ export default function App() {
   // A site page (/s/<domain>) is signed-in only and has no public counterpart:
   // everything on it - which feed deals this publisher, what you saved from it -
   // is one account's own record. For a signed-out visitor the path falls through
-  // to the landing page above, which is the honest answer rather than an empty
+  // to the front page above, which is the honest answer rather than an empty
   // page behind a sign-in wall.
   const editId = parseBlogEditPath(path);
   const siteDomain = parseSitePath(path);
-  // Explore is signed-in only and has no public counterpart — a thread is one
-  // person's working notes. For a signed-out visitor /explore falls through to
-  // the landing page above rather than a sign-in wall, the same way /s/ does.
+  // Ask is signed-in only and has no public counterpart — a thread is one
+  // person's working notes. For a signed-out visitor /ask falls through to
+  // the front page above rather than a sign-in wall, the same way /s/ does.
   //
-  // ?url= and ?title= are how an article's Explore button hands the article
+  // ?url= and ?title= are how an article's Ask button hands the article
   // over: the page starts a thread about it once, on mount.
   //
   // ?ref= is the quieter half of that — one or more articles attached to a
   // question the reader has not typed yet (the search bar's /reference). It
   // sends nothing on arrival; it fills the composer's attachment row and waits.
-  const exploreParams = new URLSearchParams(search);
+  const askParams = new URLSearchParams(search);
   const view: ShellView | null =
     editId ? { kind: 'editor', postId: editId === 'new' ? null : editId }
+    : isAskPath(path) ? {
+        kind: 'ask',
+        threadId: parseAskPath(path),
+        seedUrl: askParams.get('url'),
+        seedQuestion: askParams.get('q'),
+        seedTitle: askParams.get('title'),
+        seedRefs: parseAskRefs(search),
+      }
+    // Discovery. Signed-in only for now: what it searches beyond the reader's
+    // own sites depends on who is asking (whose posts they can see, whose
+    // they follow). The signed-out front page is a separate, public feed.
     : isExplorePath(path) ? {
         kind: 'explore',
-        threadId: parseExplorePath(path),
-        seedUrl: exploreParams.get('url'),
-        seedQuestion: exploreParams.get('q'),
-        seedTitle: exploreParams.get('title'),
-        seedRefs: parseExploreRefs(search),
+        query: parseExploreQuery(search),
+        category: parseExploreCategory(search),
       }
     // Settings is signed-in only and has no public counterpart - it is one
     // account's own preferences. A signed-out visitor asking for /settings
-    // falls through to the landing page above rather than a sign-in wall, the
-    // same way /s/ and /explore do.
+    // falls through to the front page above rather than a sign-in wall, the
+    // same way /s/ and /ask do.
     //
     // The #hash names one setting inside the section. It is passed on rather
     // than acted on here: which anchors exist is the settings page's business,
     // and an unknown one simply lands nowhere.
     // The search page. Signed-in only and with no public counterpart, like
-    // /explore and /s/ above it: two of the three corpora it searches are
+    // /ask and /s/ above it: two of the three corpora it searches are
     // scoped to the reader (their subscriptions, their visibility tiers), so
     // there is no coherent signed-out version of it. A signed-out visitor asking
-    // for /search falls through to the landing page rather than a sign-in wall.
+    // for /search falls through to the front page rather than a sign-in wall.
     //
     // Both the query and the tab live in the query string, so this is one of
     // the few views that reads `search` rather than `path`.
@@ -387,7 +414,7 @@ export default function App() {
     // The moderation console. Signed-in only like settings, and gated again on
     // the server for every request it makes - the route is a convenience for
     // people who already have the flag, not the thing that grants it. A
-    // signed-out visitor falls through to the landing page above.
+    // signed-out visitor falls through to the front page above.
     //
     // /admin/reports/<id> is one report rather than the queue: what a report
     // alert in the bell links to. It used to be a prop handed to a modal, which

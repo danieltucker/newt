@@ -37,7 +37,7 @@ import { useRailMarker } from '../hooks/useRailMarker';
  */
 
 interface Props {
-  /** Adds the Explore row. Gated as the old avatar menu gated it. */
+  /** Adds the Ask row. Gated as the old avatar menu gated it. */
   hasModel?: boolean;
   /** Pathname, so the current place highlights. Not the full URL. */
   path: string;
@@ -68,6 +68,10 @@ const PlaceIcon = ({ id }: { id: string }) => {
     case 'posts':
       return <svg {...p}><path d="M4 20h4l10-10a2.5 2.5 0 0 0-3.5-3.5L4.5 16.5z" /><path d="M14 6.5 17.5 10" /></svg>;
     case 'explore':
+      // A compass: going out to look. The sparkle below was Explore's until
+      // v2 and stayed with the AI feature when it became Ask.
+      return <svg {...p}><circle cx="12" cy="12" r="8" /><path d="m15.2 8.8-1.9 4.5-4.5 1.9 1.9-4.5z" /></svg>;
+    case 'ask':
       // Centred at 12,12 like the others. Drawn from 3.5 to 17.5 it sat a
       // unit and a half high in a 24-unit box, which on a row of three icons
       // is the one that looks like it slipped.

@@ -87,7 +87,7 @@ export default function ExploreTaskButton({ url }: Props) {
         aria-expanded={open}
         title={ready ? undefined : 'No site model is configured'}
       >
-        {busy ? 'Queueing…' : 'Explore this'}
+        {busy ? 'Queueing…' : 'Research this'}
       </button>
 
       {open && (

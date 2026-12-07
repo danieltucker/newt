@@ -65,7 +65,7 @@ interface Props {
    * no model connected, which is how the button stays absent rather than
    * appearing and then failing.
    */
-  onExplore?: (url: string, title: string) => void;
+  onAsk?: (url: string, title: string) => void;
   onClose: () => void;
   onViewProfile?: (username: string) => void;
   // Logged-out reader: comments are read-only (view a public thread, can't post).
@@ -96,7 +96,7 @@ function longDate(iso: string | null | undefined): string {
 
 export default function ArticleDetailModal({
   url, title, source, imageUrl, categories, readTime, pubDate, saveCount,
-  prefs, onCountChange, legacyNote, onLegacyNoteMigrated, actions, onExplore, onClose, onViewProfile, readOnly,
+  prefs, onCountChange, legacyNote, onLegacyNoteMigrated, actions, onAsk, onClose, onViewProfile, readOnly,
   focusCommentId,
 }: Props) {
   const [article, setArticle] = useState<DetailArticle | null>(null);
@@ -357,18 +357,18 @@ export default function ArticleDetailModal({
                 something you do *after* reading, to take the article further.
                 Absent entirely when no model is connected — an AI button that
                 only ever opens a settings screen is an advert, not a feature. */}
-            {!readOnly && onExplore && (
+            {!readOnly && onAsk && (
               <button
                 type="button"
                 className={styles.repostBtn}
                 title="Go deeper on this article with your model"
-                onClick={() => onExplore(url, displayTitle)}
+                onClick={() => onAsk(url, displayTitle)}
               >
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                   strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+                  <path d="M12 5l1.9 5.1 5.1 1.9-5.1 1.9L12 19l-1.9-5.1L5 12l5.1-1.9z" />
                 </svg>
-                Explore
+                Ask
               </button>
             )}
             {/* Not gated on an account, unlike the two above: the reader a

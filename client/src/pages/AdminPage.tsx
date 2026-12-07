@@ -100,6 +100,7 @@ interface AdminBlogPost {
 }
 
 import { summarizeMetadata } from '../utils/auditMetadata';
+import AdminFrontPagePanel from '../components/AdminFrontPagePanel';
 import { ModerationReport, ReportStatus, AdminThread, AdminThreadComment } from '../types';
 
 // Re-exported shape only: which tabs exist is the URL helper's business, since
@@ -588,6 +589,7 @@ const TAB_LABELS: Record<Tab, string> = {
   blog: 'Posts',
   ai: 'AI',
   feeds: 'Feeds',
+  frontpage: 'Front page',
   errors: 'Errors',
   audit: 'Audit log',
 };
@@ -3343,6 +3345,8 @@ export default function AdminPage({
               )}
             </div>
           )}
+
+          {tab === 'frontpage' && <AdminFrontPagePanel />}
 
           {tab === 'errors' && (
             <div className={styles.body}>

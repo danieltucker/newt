@@ -141,7 +141,7 @@ export default function ExploredPaths({ articleUrl, navigate }: Props) {
               >
                 <span className={styles.kind} data-kind={p.kind}>
                   {p.kind === 'explore' ? <ExploreGlyph /> : <PostGlyph />}
-                  {p.kind === 'explore' ? 'Explore' : 'Post'}
+                  {p.kind === 'explore' ? 'Ask' : 'Post'}
                 </span>
 
                 <span className={styles.main}>

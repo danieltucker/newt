@@ -13,6 +13,8 @@ import totpRoutes from './routes/totp';
 import adminRoutes from './routes/admin';
 import adminAiRoutes from './routes/adminAi';
 import adminSiteModelRoutes from './routes/adminSiteModels';
+import adminFrontPageRoutes from './routes/adminFrontPage';
+import publicFeedRoutes from './routes/publicFeed';
 import accountRoutes from './routes/account';
 import commentRoutes from './routes/comments';
 import articleRoutes from './routes/articles';
@@ -30,6 +32,7 @@ import llmRoutes from './routes/llm';
 import researchRoutes from './routes/research';
 import exploreRoutes from './routes/explores';
 import searchRoutes from './routes/search';
+import discoverRoutes from './routes/discover';
 import { errorHandler } from './middleware/errorHandler';
 
 // The wired-up Express app, with no side effects: no port bound, no background
@@ -147,6 +150,8 @@ const apiLimiter = rateLimit({
 });
 
 app.use('/api/v1/auth', authLimiter, authRoutes);
+// The signed-out front page. No auth on purpose; see routes/publicFeed.ts.
+app.use('/api/v1/public', apiLimiter, publicFeedRoutes);
 app.use('/api/v1/feeds', apiLimiter, feedRoutes);
 app.use('/api/v1/reading-list', apiLimiter, readingListRoutes);
 app.use('/api/v1/reading-folders', apiLimiter, readingFolderRoutes);
@@ -163,6 +168,7 @@ app.use('/api/v1/totp', apiLimiter, totpRoutes);
 // than a caller's own key; see lib/llm/siteModels.ts.
 app.use('/api/v1/admin/ai', apiLimiter, adminAiRoutes);
 app.use('/api/v1/admin/site-models', apiLimiter, adminSiteModelRoutes);
+app.use('/api/v1/admin/front-page', apiLimiter, adminFrontPageRoutes);
 app.use('/api/v1/admin', apiLimiter, adminRoutes);
 app.use('/api/v1/account', apiLimiter, accountRoutes);
 app.use('/api/v1/comments', apiLimiter, commentRoutes);
@@ -188,6 +194,8 @@ app.use('/api/v1/explores', apiLimiter, exploreRoutes);
 // from /feeds/search, which is the search box's dropdown and stays scoped to
 // articles — a keystroke should not cost three index lookups.
 app.use('/api/v1/search', apiLimiter, searchRoutes);
+// Explore's discovery search: the whole instance, in tiers. See lib/discover.
+app.use('/api/v1/discover', apiLimiter, discoverRoutes);
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 

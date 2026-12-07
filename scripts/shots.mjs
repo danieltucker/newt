@@ -19,7 +19,7 @@
 // Captured at deviceScaleFactor 2, so a 1200x800 shot is a 2400x1600 file —
 // the frames are viewed on retina displays and the README asks for 2x.
 //
-// Eight shots for seven specs: `social` cannot satisfy its own spec, which asks
+// Eleven shots for ten specs: `social` cannot satisfy its own spec, which asks
 // for the Friends tab and an un-followed Follow button in one frame. ProfilePage
 // renders the first only when `profile.isSelf` and the second only when it
 // isn't. Both readings are captured — see the two entries at the end of SHOTS.
@@ -52,8 +52,10 @@ const only = args.filter(a => !a.startsWith('--'));
 // Size per the spec sheet in marketing/sections.ts.
 const SIZES = {
   hero: [1600, 1000],
-  bookmarks: [1200, 800],
+  sites: [1200, 800],
   feeds: [1200, 800],
+  explore: [1200, 800],
+  ask: [1200, 900],
   reading: [1200, 900],
   notes: [1400, 900],
   blog: [1200, 900],
@@ -82,12 +84,10 @@ async function signIn(page, username) {
   }
   if (!res.ok()) throw new Error(`sign-in failed: HTTP ${res.status()}`);
   // Wait for the shell rather than a URL change: signing in leaves the path
-  // alone for a beat. The notes launcher is the marker — it only renders once
-  // signed in, and it survives navigating to a profile or a post, which the
-  // search bar's animated hint (spans, not a placeholder attribute) does not
-  // give us a stable handle on.
-  await page.getByRole('button', { name: 'Open notes' })
-    .waitFor({ state: 'visible', timeout: 45000 });
+  // alone for a beat. The rail is the marker: it only renders signed in, and it
+  // survives navigating to a profile or a post. (It was the notes launcher
+  // until that moved into the Newt button's menu.)
+  await page.locator(SIGNED_IN).first().waitFor({ state: 'visible', timeout: 45000 });
   await settle(page);
   await setTheme(page);
 }
@@ -138,7 +138,7 @@ function watchAuth(page) {
 
 /** Assert the signed-in shell is up, waiting out a throttled refresh if needed. */
 async function ensureSignedIn(page, auth) {
-  const launcher = page.getByRole('button', { name: 'Open notes' });
+  const launcher = page.locator(SIGNED_IN).first();
   try {
     await launcher.waitFor({ state: 'visible', timeout: 10000 });
     return;
@@ -252,7 +252,8 @@ async function scrollTo(page, locator, offset = 90) {
   await page.waitForTimeout(500);
 }
 
-const centre = (box) => [box.x + box.width / 2, box.y + box.height / 2];
+/** Only the signed-in shell draws the rail. */
+const SIGNED_IN = 'nav[aria-label="Navigation"]';
 
 // ── The shots ─────────────────────────────────────────────────────────
 
@@ -271,29 +272,20 @@ const SHOTS = {
     await shoot(page, 'hero');
   } },
 
-  // Colour-coded folders and the pinned row are on screen from the start; the
-  // part that has to be staged is a tile mid-drag. dnd-kit's PointerSensor
-  // arms at 6px of travel, so the pointer goes down, moves in steps, and the
-  // capture happens before it ever comes up — that is the only moment the drop
-  // gap is open.
-  bookmarks: { user: 'maren', async run(page) {
-    const from = await page.getByText('Todoist', { exact: true }).boundingBox();
-    const to = await page.getByText('Calendar', { exact: true }).last().boundingBox();
-    if (!from || !to) throw new Error('could not find the tiles to drag between');
-
-    const [fx, fy] = centre(from);
-    const [tx, ty] = centre(to);
-    await page.mouse.move(fx, fy);
-    await page.mouse.down();
-    // Past the activation distance first, then to the gap, so the sensor arms
-    // before the big move rather than during it.
-    await page.mouse.move(fx + 12, fy + 4, { steps: 5 });
-    await page.mouse.move(tx + 30, ty + 6, { steps: 25 });
-    await page.waitForTimeout(600);
-
-    await describe(page, 'bookmarks mid-drag');
-    await shoot(page, 'bookmarks');
-    await page.mouse.up();
+  // The favorites grid is on screen from the start; the part that has to be
+  // staged is a folder open, so the frame shows sites filed under it as well as
+  // the starred ones above. Replaced the bookmarks shot in v2.0.
+  sites: { user: 'maren', async run(page) {
+    const folder = page.locator(`${SIGNED_IN} ~ * button[aria-expanded], aside button[aria-expanded]`)
+      .filter({ hasText: 'Build' }).first();
+    if (await folder.count()) {
+      if (await folder.getAttribute('aria-expanded') !== 'true') await folder.click();
+    } else {
+      await page.getByText('Build', { exact: true }).first().click();
+    }
+    await settle(page, 800);
+    await describe(page, 'sites');
+    await shoot(page, 'sites');
   } },
 
   // The river, with its unread outlines and the gold favourite chips that are
@@ -312,6 +304,34 @@ const SHOTS = {
 
     await describe(page, 'feeds');
     await shoot(page, 'feeds');
+  } },
+
+  // Discovery with a query. The subject has to be one the seeded account
+  // mostly does *not* follow: the frame is for the Follow site buttons, and a
+  // subject her own sites cover (Apple was tried) fills it with "Following".
+  // SHOTS_EXPLORE_QUERY overrides it for a database with different feeds.
+  explore: { user: 'maren', async run(page, auth) {
+    await go(page, `${BASE}/explore?q=${encodeURIComponent(process.env.SHOTS_EXPLORE_QUERY || 'climate')}`, auth);
+    await page.waitForFunction(() => !document.body.innerText.includes('Searching…'), null, { timeout: 20000 });
+    await settle(page, 800);
+    await describe(page, 'explore');
+    await shoot(page, 'explore');
+  } },
+
+  // An Ask thread, at its shared address. Nobody in the cast has a model, and
+  // /ask/<id> says "Ask needs a model" instead of drawing the thread; the shared
+  // page draws it for anyone. The seed shares one thread about a post of
+  // Maren's; the search page's Ask threads tab finds it, and its link carries
+  // the id the shared address needs.
+  ask: { user: 'maren', async run(page, auth) {
+    await go(page, `${BASE}/search?q=eight&kind=explores`, auth);
+    const link = page.locator('a[href*="/ask/"], a[href*="/e/"]').filter({ hasText: 'eight' }).first();
+    await link.waitFor({ state: 'attached', timeout: 15000 });
+    const id = (await link.getAttribute('href')).split('/').pop().split(/[?#]/)[0];
+    await page.goto(`${BASE}/e/${id}`, { waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await describe(page, 'ask');
+    await shoot(page, 'ask');
   } },
 
   // Magazine layout. The seed floats a feature-worthy article to the top.
@@ -348,10 +368,12 @@ const SHOTS = {
   // The notes console over the dimmed page, with the slash menu open. Typing
   // "/" on a fresh line is what opens it — see RichEditor's slashOpen.
   notes: { user: 'maren', async run(page) {
-    // The launcher button rather than the `n` shortcut: the shortcut stands
-    // down whenever focus is in a text field, and after a fresh navigation
-    // there is no guarantee about where focus has landed.
-    await page.getByRole('button', { name: 'Open notes' }).click();
+    // The `n` shortcut, with focus taken off anything first: the shortcut
+    // stands down while focus is in a text field, and after a fresh navigation
+    // there is no guarantee about where focus has landed. (There was a launcher
+    // button for this until it moved into the Newt button's menu.)
+    await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+    await page.keyboard.press('n');
     await page.waitForTimeout(1200);
 
     // Maximised. At its default height the console body is ~480px, and the

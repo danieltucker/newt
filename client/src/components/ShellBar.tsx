@@ -243,7 +243,7 @@ export default function ShellBar({
     setAcctOpen(false);
     switch (item.id) {
       case 'profile': navigate(`/u/${encodeURIComponent(username)}`); break;
-      // No 'myblog' or 'explore' here any more: both are places, and places are
+      // No 'myblog' or 'ask' here any more: both are places, and places are
       // the navigation rail's. See shellNav for the split.
       case 'settings': onOpenSettings(); break;
       case 'admin': onOpenAdmin(); break;

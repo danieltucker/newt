@@ -240,7 +240,7 @@ interface Props {
   commentPrefs: CommentPrefs;
   onViewProfile?: (username: string) => void;
   /** Start an Explore thread about an article. Absent when no model is connected. */
-  onExplore?: (url: string, title: string) => void;
+  onAsk?: (url: string, title: string) => void;
   /** Tags worth flagging, as the user typed them. See utils/favoriteTags. */
   favoriteTags?: string[];
   /** Star/unstar one tag, from a tag chip. */
@@ -406,10 +406,10 @@ interface CardProps {
   onCreateFolder?: (name: string) => Promise<string>;
   onOpenSite?: (domain: string) => void;
   /** Opens an Explore thread. Undefined when the account has no model. */
-  onExplore?: (url: string, title: string) => void;
+  onAsk?: (url: string, title: string) => void;
 }
 
-function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFiling, visited, onOpened, onArchive, onUnarchive, onUnsave, onUndo, articleOpenMode = 'new-tab', onOpenArticle, commentCount, saveCount, onOpenReader, favHits, favorites = [], readingFolders = [], onCreateFolder, onOpenSite, onExplore }: CardProps) {
+function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFiling, visited, onOpened, onArchive, onUnarchive, onUnsave, onUndo, articleOpenMode = 'new-tab', onOpenArticle, commentCount, saveCount, onOpenReader, favHits, favorites = [], readingFolders = [], onCreateFolder, onOpenSite, onAsk }: CardProps) {
   const tags = parseTags(item.tag);
   const isGhost = !!ghost;
   const savesText = saveCountLabel(saveCount);
@@ -595,7 +595,7 @@ function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFi
         <CommentBar
           count={commentCount}
           onClick={onOpenReader}
-          onExplore={onExplore && (() => onExplore(item.url, item.title))}
+          onAsk={onAsk && (() => onAsk(item.url, item.title))}
           onRepost={() => startRepost({ title: item.title, embed: articleEmbed(item) })}
           shareUrl={item.url}
         />
@@ -643,7 +643,7 @@ function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFi
   );
 }
 
-export default function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, onAddToLibrary, readingFolders = [], onMoveToFolder, onOpenLibrary, articleOpenMode, onOpenArticle, layout = 'magazine', onLayoutChange, commentPrefs, onViewProfile, onExplore, favoriteTags = [], onToggleFavoriteTag, onSetFavoriteTags, onCreateFolder, onOpenSite, onRefresh }: Props) {
+export default function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, onAddToLibrary, readingFolders = [], onMoveToFolder, onOpenLibrary, articleOpenMode, onOpenArticle, layout = 'magazine', onLayoutChange, commentPrefs, onViewProfile, onAsk, favoriteTags = [], onToggleFavoriteTag, onSetFavoriteTags, onCreateFolder, onOpenSite, onRefresh }: Props) {
   // The list is a room you go into now, not a drawer under the feed. See
   // ReadingListLauncher for why.
   const [open, setOpen] = useState(false);
@@ -1323,7 +1323,7 @@ export default function ReadingList({ items, onSave, onUpdate, onDelete, onResto
             readingFolders={readingFolders}
             onCreateFolder={onCreateFolder}
             onOpenSite={onOpenSite}
-            onExplore={onExplore}
+            onAsk={onAsk}
           />
         ))}
       </div>
@@ -1353,7 +1353,7 @@ export default function ReadingList({ items, onSave, onUpdate, onDelete, onResto
           onLegacyNoteMigrated={() => handleNoteMigrated(reading.id)}
           onClose={() => setReading(null)}
           onViewProfile={onViewProfile}
-          onExplore={onExplore}
+          onAsk={onAsk}
           actions={
             /* The same control the card carries, so filing works identically
                whether you decided before opening the article or after reading

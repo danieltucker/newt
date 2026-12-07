@@ -8,7 +8,7 @@ import styles from './SplitMenuButton.module.css';
 //
 // This was SaveButton's, and it stayed SaveButton's for as long as saving was
 // the only decision on a card with more than one answer. Once the comment pill
-// beside it grew a menu too - Explore, Repost - keeping the popover/sheet
+// beside it grew a menu too - Ask, Repost - keeping the popover/sheet
 // machinery in one of them and copying it into the other would have meant two
 // menus that agree today and drift by the next change. So the shell lives here
 // and both cards' controls are the same control with different contents.

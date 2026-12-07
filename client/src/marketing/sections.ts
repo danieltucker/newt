@@ -1,10 +1,16 @@
-// The six things Newt is, written once and used everywhere: the nav menu, the
+// The eight things Newt is, written once and used everywhere: the nav menu, the
 // landing page's feature stripes, the cross-link strips, and a full page each.
 //
 // Every section carries a `tint`. It is not decoration - it is how a visitor
-// knows which of the six they are reading without checking the heading: the
+// knows which of the eight they are reading without checking the heading: the
 // kicker, the glow behind the screenshot, the nav dot, the tick marks and the
-// band washes on that section's page all come from this one colour.
+// band washes on that section's page all come from this one color.
+//
+// Order is the argument (v2.0): the reader first (sites, the feed, finding
+// more), then the things that make it more useful (the reading list, notes,
+// posts, the people), and Ask last, since it is the one that needs a model the
+// reader brings. `landing.flip` alternates down that order so the screenshots
+// zigzag on the landing page; keep it alternating if a section moves.
 
 export interface ShotSpec {
   id: string;
@@ -41,7 +47,7 @@ export interface Section {
   nav: string;
   /** The uppercase mono kicker above every heading on the section. */
   kicker: string;
-  /** Hex, not a token: these are fixed brand colours in both themes. */
+  /** Hex, not a token: these are fixed brand colors in both themes. */
   tint: string;
   /** One line, for the nav menu and the cross-link cards. */
   blurb: string;
@@ -70,112 +76,114 @@ export interface Section {
 }
 
 export const SECTIONS: Section[] = [
-  // ── Bookmarks ───────────────────────────────────────────────────────
+  // ── Sites & favorites ───────────────────────────────────────────────
+  // Was Bookmarks until v2.0. /features/bookmarks still opens this page (see
+  // SLUG_ALIASES in utils/marketingUrl), because that address has been linked.
   {
-    slug: 'bookmarks',
-    nav: 'Bookmarks',
-    kicker: 'Bookmarks',
+    slug: 'sites',
+    nav: 'Sites',
+    kicker: 'Sites & favorites',
     tint: '#9B8CFF',
-    blurb: 'The sites you actually open, where you can see them.',
+    blurb: 'Follow a site, file it in a folder, star the ones that matter.',
     landing: {
-      title: 'A desk, not a drawer',
+      title: 'Your sites, where you can see them',
       body:
-        'Colour-coded folders you can actually tell apart, drag-and-drop that goes where you ' +
-        'aimed it, and a pinned row for the eight or nine sites you open without thinking. ' +
-        'Already have a tangle? Import your browser’s bookmarks file and sort it out here.',
-      points: ['Colour-coded folders', 'Pin to the top row', 'Import from any browser', 'Panel or inline layout'],
+        'Follow a site by its address and Newt finds its feed. File sites into folders in colors ' +
+        'you can tell apart, and star the handful you would read every day: favorites get a tile ' +
+        'grid of their own at the top of the sidebar and more room in the feed. Coming from ' +
+        'another reader? Bring your OPML file.',
+      points: ['Follow any site with a feed', 'Folders in your colors', 'Favorites get more of the page', 'OPML in and out'],
     },
     page: {
-      title: 'The sites you actually open, in front of you',
+      title: 'The sites you read, laid out like you meant it',
       lede:
-        'Browser bookmarks are a filing cabinet: everything goes in, nothing comes out, and ' +
-        'the good stuff is four folders deep behind a chevron. Newt turns the same list into ' +
-        'a surface - one you look at a hundred times a day, laid out so the sites you care ' +
-        'about are the ones you can see.',
+        'A reader is only as good as the list behind it. Newt makes that list something you look ' +
+        'at rather than a settings screen: every site you follow is a tile with its own icon and ' +
+        'color, filed where you put it, and the few you care most about sit at the top, where ' +
+        'your eye lands first.',
       statement:
-        'A hundred tabs a day open on a blank page. This is the argument for putting your own ' +
-        'shortlist there instead.',
+        'You choose the sites. Newt makes sure the ones you starred are the ones you see.',
       steps: [
         {
-          title: 'Bring what you already have',
+          title: 'Follow a site',
           body:
-            'Export the bookmarks file every browser knows how to write, drop it on the import ' +
-            'window, and the whole tree arrives - folders, names, favicons and all.',
+            'Paste its address. Newt reads the page for its RSS or Atom feed and follows that. ' +
+            'If a site has no feed, Newt says so, rather than adding something that will never ' +
+            'show you anything.',
         },
         {
-          title: 'Give the folders colours',
+          title: 'File it',
           body:
-            'Twelve of them, assigned per folder. Colour is faster to read than a label, and ' +
-            'after a week you stop reading the names entirely.',
+            'Folders hold sites, in whatever grouping you think in: work, news, the friends who ' +
+            'still blog. Click a folder to open it in place, and click a site to visit it.',
         },
         {
-          title: 'Pin the ones you never think about',
+          title: 'Star the few',
           body:
-            'The handful you type from muscle memory go in a grid across the top of the ' +
-            'sidebar. Pinning is a view flag, not a move - a pinned site still lives in its ' +
-            'folder too.',
+            'Favorites get a tile grid at the top of the sidebar, a band of their own on Today, and ' +
+            'bigger cards in the feed. Starring is a view, not a move: a favorite still lives in ' +
+            'its folder.',
         },
       ],
       useCases: [
         {
           who: 'The person with the morning six',
           problem:
-            'Same six sites, every morning, typed out letter by letter because the bookmarks ' +
-            'bar ran out of room two years ago.',
+            'The same six sites every morning, opened one at a time to see whether any of them ' +
+            'has posted.',
           answer:
-            'They live in the pinned grid. One tab, six targets, no typing - and the tiles show ' +
-            'you which of them has published something since you last looked.',
+            'They are the six favorites. One page shows their tiles and the newest from each, so ' +
+            'the morning check is one look instead of six tabs.',
         },
         {
-          who: 'Someone with a work self and a home self',
+          who: 'Someone leaving another reader',
           problem:
-            'Work links, hobby links and the shop you keep meaning to order from all sat in one ' +
-            'undifferentiated list.',
+            'Four hundred subscriptions in a reader they stopped opening, and no wish to type any ' +
+            'of them again.',
           answer:
-            'A folder each, in three colours you can tell apart at a glance. Switch folders and ' +
-            'the grid switches with you - the other two are still one click away, not in your face.',
+            'Export OPML there and import it here. Folders come across as folders, and anything ' +
+            'without a working feed is listed rather than silently dropped.',
         },
         {
           who: 'Anyone mid-project',
           problem:
-            'Twenty tabs open because closing one means losing it, and the project ends in three ' +
-            'weeks anyway.',
+            'Twenty sites worth watching for three weeks, and then never again.',
           answer:
-            'A folder for the project, filled in a single drag apiece. When it ends, the folder ' +
-            'goes, and your browser gets its memory back.',
+            'A folder for the project. When it ends, delete the folder: its sites fall back to ' +
+            'Unsorted rather than vanishing, so nothing goes before you say so.',
         },
       ],
       details: [
         {
-          title: 'Drag and drop that lands',
-          body: 'Tiles reorder within a folder and move between folders, with the gap opening where the tile will go.',
-        },
-        {
-          title: 'Panel or inline',
+          title: 'Feeds found for you',
           body:
-            'Panel keeps folders in the sidebar and their contents in a grid to the right. ' +
-            'Inline expands folders in place, several at once, if you would rather see everything.',
+            'Declared feed links first, then the usual paths. A YouTube channel or a GitHub ' +
+            'profile works from its ordinary address.',
         },
         {
-          title: 'Names you chose',
-          body: 'Newt guesses a display name from the domain when you add a link; you get the final say before it saves.',
+          title: 'Colors you pick',
+          body: 'Folders and sites each take a color, so a glance tells you where you are.',
         },
         {
-          title: 'Found by search first',
-          body: 'The search bar looks through your own bookmarks before it offers to send the words to a search engine.',
+          title: 'Edit from the row',
+          body: 'Rename, refile, favorite or unfollow from the ··· menu on the site itself.',
+        },
+        {
+          title: 'OPML both ways',
+          body: 'Import from any reader that exports OPML, and export yours whenever you like. The list is yours.',
         },
       ],
     },
     shot: {
-      id: 'bookmarks',
-      title: 'Bookmarks and folders',
+      id: 'sites',
+      title: 'Sites, folders and favorites',
       size: '1200 × 800',
       capture: [
-        'Four or five colour-coded folders in the sidebar',
-        'A tile mid-drag, with the drop gap open',
-        'The pinned row across the top of the sidebar',
+        'The favorites tile grid at the top of the sidebar',
+        'Two or three color-coded folders, one of them open',
+        'The feed beside it, with favorites given more room',
       ],
-      src: '/shots/bookmarks.png',
+      src: '/shots/sites.png',
     },
   },
 
@@ -185,44 +193,45 @@ export const SECTIONS: Section[] = [
     nav: 'Feeds',
     kicker: 'Feeds',
     tint: '#5BC8E6',
-    blurb: 'Your bookmarks tell you when they’ve published.',
+    blurb: 'Everything you follow, newest first, in one visual feed.',
     landing: {
-      title: 'It goes and finds the RSS for you',
+      title: 'A feed that reads like a magazine',
       body:
-        'Bookmark a site and Newt quietly checks whether it publishes a feed. If it does, new ' +
-        'posts light up on the tile, and the whole folder’s worth of articles is one click ' +
-        'away. No feed reader to keep in sync, no separate app to remember.',
-      points: ['Auto-discovered feeds', 'Unread indicators', 'Read by folder', 'Star a tag to flag matches'],
+        'Everything from the sites you follow arrives in one feed, in the order it was ' +
+        'published, with the artwork it was published with. Lay it out as a magazine, as cards ' +
+        'or as a plain list, narrow it to a folder, a site or a topic, and let it mark things ' +
+        'read as you scroll past them.',
+      points: ['Magazine, cards or list', 'Newest first, never ranked', 'Unread counts per site', 'Star a tag to flag matches'],
       flip: true,
     },
     page: {
-      title: 'Your bookmarks already know when there’s something new',
+      title: 'Every site you follow, in the order it happened',
       lede:
-        'The sites you like still publish. They just have no way to tell you, because the ' +
+        'The sites you like still publish. They just have no way to reach you, because the ' +
         'timeline that used to carry them now decides who sees what. Newt goes back to the ' +
         'plumbing: you say which sites matter, and each one gets to tell you when it has ' +
-        'posted - in the order it posted, not in the order anything ranked it.',
+        'posted, in the order it posted, not in the order anything ranked it.',
       statement:
-        'A feed you assembled by hand, in the order it happened. No ranking, no suggestions, ' +
-        'nothing you didn’t ask for.',
+        'A feed you assembled by hand, in the order it happened. No ranking, and nothing you ' +
+        'didn’t ask for.',
       steps: [
         {
-          title: 'You bookmark a site',
+          title: 'Follow a few sites',
           body:
-            'That’s the whole subscribe step. Nothing to paste, no feed URL to hunt for in a ' +
-            'page footer.',
+            'From the directory on your first visit, from Explore, or by pasting an address. ' +
+            'Nothing is followed until you pick it.',
         },
         {
-          title: 'Newt goes looking for the feed',
+          title: 'Read the feed',
           body:
-            'It reads the page for a declared RSS or Atom feed, then tries the usual paths if ' +
-            'there isn’t one. Most sites have one. Plenty of people running them don’t know.',
+            'New articles land newest first. Open one to read it in Newt with its discussion ' +
+            'underneath, or follow the headline out to the site that wrote it.',
         },
         {
-          title: 'The tile lights up',
+          title: 'Narrow it when you want to',
           body:
-            'New posts since your last visit put a mark on the tile. Open the folder to read ' +
-            'the headlines from every site in it, together.',
+            'A folder, one site, your favorites, a tag you starred, or only what you haven’t ' +
+            'read. The filters sit in one bar above the feed.',
         },
       ],
       useCases: [
@@ -232,7 +241,7 @@ export const SECTIONS: Section[] = [
             'The blogs and independents worth reading post twice a month, have no newsletter, ' +
             'and vanish from every feed that ranks by engagement.',
           answer:
-            'Two posts a month is two marks on a tile. Nothing has to be popular to reach you - ' +
+            'Two posts a month is two cards in the feed. Nothing has to be popular to reach you; ' +
             'it only has to be something you chose.',
         },
         {
@@ -241,8 +250,8 @@ export const SECTIONS: Section[] = [
             'Six outlets cover the thing they care about, and checking all six daily is a chore ' +
             'nobody keeps up for long.',
           answer:
-            'One category, six sites, one list of headlines in date order. Star the tags you’re ' +
-            'watching and matching stories flag themselves.',
+            'One folder, six sites, one feed in date order. Star the tags you’re watching and ' +
+            'matching stories flag themselves.',
         },
         {
           who: 'The lapsed feed-reader user',
@@ -250,41 +259,149 @@ export const SECTIONS: Section[] = [
             'They loved RSS, then stopped opening the app, and now there are 4,000 unread items ' +
             'in a tab they never visit.',
           answer:
-            'There is no app to open. The feeds sit on the page the browser already puts in ' +
-            'front of you, and the count only ever covers sites you chose to follow.',
+            'The feed is a page worth opening, artwork and all, and unread is counted per site, ' +
+            'so one busy publication doesn’t bury the rest.',
         },
       ],
       details: [
         {
-          title: 'Discovery, not configuration',
-          body: 'Declared feed links first, common paths second. If a site has no feed, the bookmark simply stays a bookmark.',
+          title: 'Three layouts',
+          body: 'Magazine leads with big cards and artwork, Cards is even-handed, and List is a plain queue.',
         },
         {
-          title: 'Unread, per site',
-          body: 'A mark appears when the newest post is newer than your last visit, and clears when you go.',
+          title: 'Read as you scroll',
+          body: 'Articles you scroll past are marked read. Turn that off if you would rather mark them yourself.',
         },
         {
-          title: 'One feed, filed how you like',
-          body: 'Everything you follow in one river, newest first - narrowed to a category, a site or a topic when you want it.',
+          title: 'A discussion on every article',
+          body: 'Open an article and its comments come with it, along with the posts people here wrote about it.',
         },
         {
           title: 'Straight to the publisher',
           body:
-            'Headlines open the site that wrote them. The point of the list is to get you there - ' +
-            'the traffic goes where the work was done.',
+            'Headlines open the site that wrote them. The point of the feed is to get you there, ' +
+            'so the traffic goes where the work was done.',
         },
       ],
     },
     shot: {
       id: 'feeds',
-      title: 'RSS, discovered for you',
+      title: 'The feed',
       size: '1200 × 800',
       capture: [
-        'The combined feed with real headlines from several sites',
+        'The feed in magazine layout, with real headlines and artwork',
         'At least two unread indicators',
-        'A favourited tag chip, so the gold is visible',
+        'A favorited tag chip, so the gold is visible',
       ],
       src: '/shots/feeds.png',
+    },
+  },
+
+  // ── Explore ─────────────────────────────────────────────────────────
+  {
+    slug: 'explore',
+    nav: 'Explore',
+    kicker: 'Explore',
+    tint: '#F2D45C',
+    blurb: 'Find sites and writers you don’t follow yet.',
+    landing: {
+      title: 'Find the next site worth following',
+      body:
+        'Search everything people here read, not only your own feeds. Articles from sites come ' +
+        'first, then posts by people you follow, then everyone else. Every site in the results ' +
+        'has a Follow button, and with nothing typed, Explore is a directory of sites to start ' +
+        'from, by category.',
+      points: ['Search the whole instance', 'Sites first, then people', 'Follow from the result', 'A directory by category'],
+    },
+    page: {
+      title: 'A way in to things you didn’t know to follow',
+      lede:
+        'A reader you fill by hand has one weakness: you can only follow what you already know ' +
+        'about. Explore is the other half. Search it and it answers from the sites people here ' +
+        'read and the posts people here write, with the sites first and a Follow button on ' +
+        'every result.',
+      statement:
+        'Search for a subject. Leave with a site.',
+      steps: [
+        {
+          title: 'Search for something',
+          body:
+            'A subject, a name, a phrase. Explore looks through articles from the sites people ' +
+            'here read and the posts people here write.',
+        },
+        {
+          title: 'Read the tiers',
+          body:
+            'Articles from sites come first, then posts by people you follow, then posts by ' +
+            'everyone else you’re allowed to see. Each tier has a heading, so you know which ' +
+            'one you’re in.',
+        },
+        {
+          title: 'Follow from the result',
+          body:
+            'Follow site opens the usual dialog, already filled in. A post carries its author’s ' +
+            'follow button.',
+        },
+      ],
+      useCases: [
+        {
+          who: 'Someone new to a subject',
+          problem:
+            'They know what they want to read about, and not who writes about it well.',
+          answer:
+            'One search shows which sites have been covering it lately. Follow the two that keep ' +
+            'coming up.',
+        },
+        {
+          who: 'A brand-new account',
+          problem:
+            'An empty reader on day one, and no idea where to start.',
+          answer:
+            'With nothing typed, Explore is the directory: sites checked by hand, by category, ' +
+            'each one a click from your feed.',
+        },
+        {
+          who: 'Someone who liked a post',
+          problem:
+            'They read one good post here and want more like it.',
+          answer:
+            'Search the subject, and the posts tiers show who else here is writing about it, ' +
+            'with a follow button on each.',
+        },
+      ],
+      details: [
+        {
+          title: 'Only vetted sites',
+          body:
+            'Explore searches the directory, the sites you follow, and sites at least two people ' +
+            'here follow. One account can’t push a feed into everyone’s results.',
+        },
+        {
+          title: 'Visibility holds',
+          body: 'Friends-only posts reach friends only, drafts never appear, and blocks work both ways.',
+        },
+        {
+          title: 'Yours are marked',
+          body: 'Results from sites you already follow say Following, so the new ones stand out.',
+        },
+        {
+          title: 'The directory, by category',
+          body:
+            'Tech, news, science, design and more, every entry fetched and checked before it was ' +
+            'added. Paywalled sites are labeled as such.',
+        },
+      ],
+    },
+    shot: {
+      id: 'explore',
+      title: 'Explore',
+      size: '1200 × 800',
+      capture: [
+        'A search with results in at least two tiers',
+        'The tier headings visible',
+        'Follow site buttons on the article results',
+      ],
+      src: '/shots/explore.png',
     },
   },
 
@@ -302,6 +419,7 @@ export const SECTIONS: Section[] = [
         '"I’ll read this later" becomes a plan rather than a lie. Lays out as a magazine, ' +
         'as cards, or as a plain list, depending on how much you want to be tempted.',
       points: ['Tags and personal notes', 'Read-time estimates', 'Magazine / cards / list', 'Keep it in the Library'],
+      flip: true,
     },
     page: {
       title: '“I’ll read this later” - and this time you do',
@@ -340,7 +458,7 @@ export const SECTIONS: Section[] = [
             'again.',
           answer:
             'Newt is a website, so it’s the same list on the phone and on the desk. Save it at ' +
-            'lunch, and it’s waiting on the new tab that evening.',
+            'lunch, and it’s waiting in Newt that evening.',
         },
         {
           who: 'Someone researching something',
@@ -357,7 +475,7 @@ export const SECTIONS: Section[] = [
             'Tabs are the reading list, the laptop fan knows it, and closing one still feels ' +
             'like deleting it.',
           answer:
-            'Save the tab, close the tab. It’s on the new tab page now, with a note about why - ' +
+            'Save the tab, close the tab. It’s in Newt now, with a note about why - ' +
             'which is more than the tab was telling you.',
         },
       ],
@@ -401,26 +519,25 @@ export const SECTIONS: Section[] = [
     nav: 'Notes',
     kicker: 'Notes',
     tint: '#36D6A6',
-    blurb: 'A writing surface hiding behind the new tab.',
+    blurb: 'A writing surface one keystroke from your feed.',
     landing: {
       title: 'Type / and keep going',
       body:
-        'A proper writing surface hiding behind your new tab: folders, headings, to-dos, tables, ' +
+        'A proper writing surface one keystroke from your feed: folders, headings, to-dos, tables, ' +
         'code blocks, images you can paste straight in. Reference a saved article or one of your ' +
         'own posts and it embeds as a card. Delete something and it waits fifteen days before it ' +
         'means it.',
       points: ['Slash commands', 'Folders and search', 'To-dos, tables, code, images', 'Recently deleted'],
-      flip: true,
     },
     page: {
       title: 'The nearest place to write something down',
       lede:
         'Most notes die in the gap between having a thought and finding somewhere to put it. ' +
-        'Newt closes the gap: the writing surface is behind the page your browser already ' +
-        'opens, one keystroke away, with folders and search for when the note turns out to ' +
-        'have been worth keeping.',
+        'Newt closes the gap: the writing surface comes down over whatever you were reading, ' +
+        'one keystroke away, with folders and search for when the note turns out to have been ' +
+        'worth keeping.',
       statement:
-        'The best place to write something down is the page that was already open.',
+        'The best place to write something down is right next to the thing that gave you the idea.',
       steps: [
         {
           title: 'Open it from wherever you are',
@@ -487,7 +604,7 @@ export const SECTIONS: Section[] = [
       title: 'The notes console',
       size: '1400 × 900',
       capture: [
-        'Console open over the dimmed new tab page',
+        'Console open over the dimmed feed',
         'The slash command menu open, mid-list',
         'A note with a heading, a to-do or two, and a reference card',
       ],
@@ -516,6 +633,7 @@ export const SECTIONS: Section[] = [
         'readers who follow you - and posts can be public, friends-only, or private, where ' +
         'private doubles as your drafts folder. Every post carries its own comment thread.',
       points: ['Public, friends-only, private', 'Drafts are just private posts', 'Cover images', 'Followers'],
+      flip: true,
     },
     page: {
       title: 'Everyone can post. Use it or don’t.',
@@ -621,7 +739,6 @@ export const SECTIONS: Section[] = [
         'conversation you started from an RSS card is the same one you find on the saved copy ' +
         'a month later. Say it publicly, to friends only, or to nobody but future you.',
       points: ['Threads on any URL', 'Three visibility levels', 'Friend requests', 'Block and report'],
-      flip: true,
     },
     page: {
       title: 'The conversation lives with the article',
@@ -716,6 +833,112 @@ export const SECTIONS: Section[] = [
       src: '/shots/social.png',
     },
   },
+
+  // ── Ask ─────────────────────────────────────────────────────────────
+  // Last on purpose: it is the one section that needs something the reader
+  // brings (a model), and the reader idea stands without it.
+  {
+    slug: 'ask',
+    nav: 'Ask',
+    kicker: 'Ask',
+    tint: '#FF8A7A',
+    blurb: 'Questions about what you read, answered by your own model.',
+    landing: {
+      title: 'Ask about what you’re reading',
+      body:
+        'Connect a model you already pay for, and Ask answers questions about an article or ' +
+        'about your feeds as a saved thread you can come back to. Nothing is sent anywhere ' +
+        'until you connect one, and every answer lists the articles it was given.',
+      points: ['Bring your own model', 'Threads you keep', 'Sources on every answer', 'Share a thread, or don’t'],
+      flip: true,
+    },
+    page: {
+      title: 'Questions about your reading, answered from your reading',
+      lede:
+        'Some articles leave you with a question the article doesn’t answer. Ask is where you ' +
+        'take it: a saved thread with the article attached, answered by a model you connected ' +
+        'and grounded in what your own feeds have published. It is off until you turn it on.',
+      statement:
+        'A thread, not a chat window. Ask today, come back to it next week.',
+      steps: [
+        {
+          title: 'Connect a model',
+          body:
+            'An API key from Claude, ChatGPT or any OpenAI-compatible endpoint. Keys are stored ' +
+            'encrypted and used only for your own questions.',
+        },
+        {
+          title: 'Ask from anywhere',
+          body:
+            'Every article has an Ask button that starts a thread with that piece attached. Or ' +
+            'type /ask in the search bar.',
+        },
+        {
+          title: 'Keep the thread',
+          body:
+            'Threads are saved. Rename them, come back to them, and share one if it is worth ' +
+            'someone else reading.',
+        },
+      ],
+      useCases: [
+        {
+          who: 'The reader with a follow-up question',
+          problem:
+            'An article mentions a study in passing, and they want to know more than the ' +
+            'article says.',
+          answer:
+            'Ask from the article. The thread starts with the piece as context, and every answer ' +
+            'lists what it was given.',
+        },
+        {
+          who: 'Someone catching up',
+          problem:
+            'A week away, a hundred unread, and one subject they actually care about.',
+          answer:
+            'Ask what their feeds said about it this week. The answer is drawn from articles in ' +
+            'their own feed, and names them.',
+        },
+        {
+          who: 'A writer',
+          problem:
+            'They want to argue with an idea before writing about it.',
+          answer:
+            'A thread with the article attached, saved, and still there when they sit down to ' +
+            'write the post.',
+        },
+      ],
+      details: [
+        {
+          title: 'Your model, your bill',
+          body: 'Claude, ChatGPT, or any endpoint that speaks the OpenAI API. Newt doesn’t resell a model.',
+        },
+        {
+          title: 'Sources kept',
+          body: 'Every answer records the articles it was given, and they stay listed after they age out of the feed.',
+        },
+        {
+          title: 'Private by default',
+          body: 'A thread is yours alone until you share it. A shared thread can be read by anyone with the link, and can’t spend your money.',
+        },
+        {
+          title: 'Proofread, too',
+          body: 'The same model can read a post over before you publish it.',
+        },
+      ],
+    },
+    shot: {
+      id: 'ask',
+      title: 'An Ask thread',
+      size: '1200 × 900',
+      capture: [
+        'A thread with a question and an answer',
+        'What it started from, at the top',
+        // Taken at the shared address, which shows the transcript and the
+        // source but not each answer's list of articles; see shots.mjs.
+      ],
+      src: '/shots/ask.png',
+    },
+  },
 ];
 
 export const SECTION_BY_SLUG: Record<string, Section> =
@@ -724,12 +947,12 @@ export const SECTION_BY_SLUG: Record<string, Section> =
 /** The whole app in one shot, for the top of the landing page. */
 export const HERO_SHOT: ShotSpec = {
   id: 'hero',
-  title: 'The whole new tab',
+  title: 'The whole reader',
   size: '1600 × 1000',
   capture: [
-    'Dark theme, a full folder of bookmarks, sidebar open',
-    'The reading list launcher, with a count on it and its meter part-filled',
-    'An RSS folder with a couple of unread dots',
+    'Dark theme, sidebar open: the favorites grid and a folder or two',
+    'The feed in magazine layout, with artwork and a couple of unread dots',
+    'The reading list launcher, with a count on it',
     'Search bar empty - it is the first thing the eye lands on',
   ],
   src: '/shots/hero.png',

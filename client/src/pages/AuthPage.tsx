@@ -3,6 +3,7 @@ import styles from './AuthPage.module.css';
 import SiteFooter from '../components/SiteFooter';
 import NewtMark from '../components/NewtMark';
 import CloseButton from '../components/CloseButton';
+import { markJustSignedUp, clearJustSignedUp } from '../utils/welcome';
 
 interface Props {
   onLogin: (username: string, password: string) => Promise<{ requiresTotp: true; totpToken: string; username: string } | void>;
@@ -57,7 +58,16 @@ export default function AuthPage({
           setTotpPending({ token: result.totpToken, username: result.username });
         }
       } else {
-        await onRegister(username, password);
+        // Set before the account exists, because the app swaps to the signed-in
+        // shell the moment it does, and the feed picker there reads this on its
+        // first render to present itself as step two (see utils/welcome).
+        markJustSignedUp();
+        try {
+          await onRegister(username, password);
+        } catch (err) {
+          clearJustSignedUp();
+          throw err;
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong');
@@ -145,15 +155,25 @@ export default function AuthPage({
   return (
     <div className={styles.page}>
       {navigate && (
-        <a className={styles.home} href="/" onClick={e => { e.preventDefault(); navigate('/'); }}>
+        <a className={styles.home} href="/about" onClick={e => { e.preventDefault(); navigate('/about'); }}>
           <NewtMark className={styles.homeMark} />
-          What is newt?
+          What is Newt?
         </a>
       )}
       <div className={styles.card}>
         {navigate && <CloseButton onClick={close} label="Close and go back" className={styles.close} />}
         <div className={styles.logo}>Newt</div>
-        <div className={styles.subtitle}>Your bookmarks and reading list, anywhere.</div>
+        {/* Two lines on what an account gets you, on the tab that makes one.
+            Signing in needs no pitch. */}
+        {tab === 'register' ? (
+          <div className={styles.subtitle}>
+            <span className={styles.step}>Step 1 of 2</span>
+            A visual RSS reader for the sites you choose.<br />
+            Next, pick a few sites to start your feed.
+          </div>
+        ) : (
+          <div className={styles.subtitle}>Your sites, your feed, your reading list.</div>
+        )}
 
         <div className={styles.tabs}>
           <button
