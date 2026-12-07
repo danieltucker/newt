@@ -1,8 +1,8 @@
 /**
  * Fill in ReadingListItem.articleKey for rows written before the column existed.
  *
- *   npx ts-node scripts/backfillArticleKeys.ts          # do it
- *   npx ts-node scripts/backfillArticleKeys.ts --dry    # say what it would do
+ *   npx tsx scripts/backfillArticleKeys.ts          # do it
+ *   npx tsx scripts/backfillArticleKeys.ts --dry    # say what it would do
  *
  * THIS NORMALLY RUNS ITSELF. The server calls the same function at boot
  * (src/index.ts -> lib/archiveBackfill), so a deploy needs nothing done by
