@@ -175,7 +175,9 @@ export function MarketingNav({ navigate, active, signedIn }: NavProps) {
           ) : (
             <>
               <a className={styles.ghostBtn} href="/signin" onClick={go('/signin')}>Sign in</a>
-              <a className={styles.solidBtn} href="/signup" onClick={go('/signup')}>Get started</a>
+              {/* Says what it does. "Get started" read as a tour, and the
+                  thing behind it was always the signup form. */}
+              <a className={styles.solidBtn} href="/signup" onClick={go('/signup')}>Create account</a>
             </>
           )}
         </div>
@@ -450,7 +452,7 @@ export function Points({ items }: { items: string[] }) {
   );
 }
 
-/** The six sections as a strip of cards. `exclude` drops the one you're on. */
+/** The sections as a strip of cards. `exclude` drops the one you're on. */
 export function SectionLinks({
   navigate, exclude, sections = SECTIONS,
 }: { navigate: (to: string) => void; exclude?: string; sections?: Section[] }) {
@@ -486,7 +488,7 @@ export function Closer({
       <p className={styles.closerBody}>{body}</p>
       <div className={styles.ctaRow}>
         {signedIn ? (
-          <a className={`${styles.solidBtn} ${styles.bigBtn}`} href="/" onClick={go('/')}>Open your new tab</a>
+          <a className={`${styles.solidBtn} ${styles.bigBtn}`} href="/" onClick={go('/')}>Open Newt</a>
         ) : (
           <>
             <a className={`${styles.solidBtn} ${styles.bigBtn}`} href="/signup" onClick={go('/signup')}>

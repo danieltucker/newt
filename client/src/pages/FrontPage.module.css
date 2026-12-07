@@ -1,0 +1,207 @@
+/* The signed-out front page. The cards and their grids come from
+   FeedPanel.module.css, unchanged, so the feed here is drawn exactly as the
+   signed-in one is; this file is only the frame around it. */
+
+.page {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-gradient, var(--bg));
+  color: var(--text);
+}
+
+/* ── Header ── */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: max(10px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 10px max(20px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--bg) 82%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  text-decoration: none;
+  cursor: default;
+}
+
+.brandMark { width: 28px; height: 28px; }
+
+.brandName {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.about {
+  height: var(--ctl-h-sm);
+  margin-left: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.about:hover { color: var(--text); background: var(--surface); }
+
+.spacer { flex: 1; }
+
+.signIn,
+.signUp {
+  display: inline-flex;
+  align-items: center;
+  height: var(--ctl-h);
+  padding: 0 14px;
+  border-radius: var(--ctl-r);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.signIn { color: var(--text); }
+.signIn:hover { background: var(--surface); }
+
+.signUp {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.signUp:hover { filter: brightness(1.08); }
+
+.about:focus-visible,
+.signIn:focus-visible,
+.signUp:focus-visible,
+.siteFollow:focus-visible,
+.retry:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Body ── */
+.main {
+  flex: 1;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 28px max(20px, env(safe-area-inset-right)) 48px max(20px, env(safe-area-inset-left));
+  box-sizing: border-box;
+}
+
+.intro {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.title {
+  margin: 0 0 6px;
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: clamp(28px, 4vw, 38px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.lede {
+  margin: 0;
+  max-width: 560px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* The sites the cards below came from, each with a Follow that needs an
+   account. A strip rather than a sidebar: a visitor has no sidebar yet, and a
+   sidebar of somebody else's sites would read as an account they had walked
+   into. */
+.sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 18px;
+}
+
+.site {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--ctl-h);
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.siteIcon {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+.siteName {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.siteFollow {
+  height: calc(var(--ctl-h) - 8px);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.siteFollow:hover { background: var(--accent); color: var(--on-accent); }
+
+.retry {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.end {
+  margin: 36px auto 0;
+  max-width: 520px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.end p { margin: 0 0 14px; }
+
+/* A phone keeps all four controls. "What is Newt?" is the one a first-time
+   visitor most needs, so the wordmark goes first and the buttons tighten. */
+@media (max-width: 560px) {
+  .brandName { display: none; }
+  .about { margin-left: 0; padding: 0 10px; }
+  .signIn, .signUp { padding: 0 10px; font-size: 13px; }
+  .bar { gap: 4px; }
+}

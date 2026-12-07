@@ -10,36 +10,6 @@
 .heroBand { text-align: center; }
 .heroBand .hero { padding-top: 64px; padding-bottom: 0; }
 
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--surface) 70%, transparent);
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--muted);
-  animation: rise 0.5s ease both;
-}
-
-/* A slow pulse, so the badge reads as "running" rather than as a static chip */
-.eyebrowDot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #36D6A6;
-  box-shadow: 0 0 0 0 color-mix(in oklab, #36D6A6 70%, transparent);
-  animation: pulse 2.4s ease-out infinite;
-}
-
-@keyframes pulse {
-  0%   { box-shadow: 0 0 0 0 color-mix(in oklab, #36D6A6 60%, transparent); }
-  70%  { box-shadow: 0 0 0 7px transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; }
-}
-
 .h1 {
   font-family: 'Bricolage Grotesque', sans-serif;
   font-size: clamp(48px, 9vw, 104px);
@@ -376,7 +346,7 @@
 
 /* Motion is decoration here; none of it carries meaning that would be lost. */
 @media (prefers-reduced-motion: reduce) {
-  .grad, .pull em, .eyebrowDot, .caret { animation: none; }
+  .grad, .pull em, .caret { animation: none; }
   .heroShot > * { transform: none; transition: none; }
   .hero *, .card { animation: none !important; }
   .card:hover { transform: none; }

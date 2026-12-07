@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, lazy, Suspense } from 'react';
 import { useAuth } from './hooks/useAuth';
 import { useKeyboardInset } from './hooks/useKeyboardInset';
 import AuthPage from './pages/AuthPage';
-import LandingPage from './pages/LandingPage';
+import FrontPage from './pages/FrontPage';
 import NewTabPage, { ShellView } from './pages/NewTabPage';
 import ProfilePage from './pages/ProfilePage';
 import PublicArticlePage from './pages/PublicArticlePage';
@@ -14,10 +14,13 @@ import BlogPostPage from './pages/BlogPostPage';
 // so shipping all four to every visitor who opens a new tab was paying for
 // pages that particular visitor will almost certainly never see.
 //
-// LandingPage, AuthPage and NewTabPage stay eager on purpose: between them they
+// FrontPage, AuthPage and NewTabPage stay eager on purpose: between them they
 // are the first thing every visitor sees, signed in or out, and putting a
 // network round trip in front of a first paint is the opposite of the point.
+// LandingPage used to be on that list, and left it in v2.0 when the public feed
+// took over `/` and the tour moved to /about.
 const FeaturePage = lazy(() => import('./pages/FeaturePage'));
+const LandingPage = lazy(() => import('./pages/LandingPage'));
 const HubPage = lazy(() => import('./pages/HubPage'));
 const SelfHostPage = lazy(() => import('./pages/SelfHostPage'));
 
@@ -34,7 +37,7 @@ import { parseProfilePath, profilePathFor } from './utils/profileUrl';
 import { parseArticlePath } from './utils/articleUrl';
 import { parseSitePath } from './utils/siteUrl';
 import { parseBlogPath, parseBlogEditPath } from './utils/blogUrl';
-import { isSelfHostPath, parseFeaturePath } from './utils/marketingUrl';
+import { isAboutPath, isSelfHostPath, parseFeaturePath } from './utils/marketingUrl';
 import { parseTagPath, isRecentPath } from './utils/hubUrl';
 import { isAskPath, parseAskPath, legacyAskPath, parseAskRefs } from './utils/askUrl';
 import { isExplorePath, parseExploreQuery, parseExploreCategory } from './utils/exploreUrl';
@@ -44,7 +47,7 @@ import { isSearchPath, parseSearchQuery, parseSearchFilter } from './utils/searc
 import { isAdminPath, parseAdminTab, parseAdminReportId } from './utils/adminUrl';
 
 // The two routes that render the sign-in form. Everything else a signed-out
-// visitor asks for is either a public page or the landing page.
+// visitor asks for is either a public page or the front page.
 const AUTH_PATHS = ['/signin', '/signup'];
 
 export type ThemeSetting = 'dark' | 'light' | 'auto';
@@ -229,6 +232,13 @@ export default function App() {
       </Suspense>
     );
   }
+  if (isAboutPath(path)) {
+    return (
+      <Suspense fallback={PAGE_FALLBACK}>
+        <LandingPage navigate={navigate} signedIn={signedIn} />
+      </Suspense>
+    );
+  }
 
   // The cross-author hubs, matched here for the same reason the marketing pages
   // are: they read identically signed in or out. A visitor arriving from a
@@ -306,8 +316,8 @@ export default function App() {
       );
     }
 
-    // The sign-in form is now a destination rather than the default: a visitor
-    // who has never been here gets told what this is first.
+    // The sign-in form is a destination rather than the default: a visitor who
+    // has never been here is shown what this is first.
     if (AUTH_PATHS.includes(path)) {
       return (
         <AuthPage
@@ -320,7 +330,10 @@ export default function App() {
       );
     }
 
-    return <LandingPage navigate={navigate} />;
+    // The public feed (v2.0). Every other address a signed-out visitor can't
+    // have (/s/, /ask, /settings, /search, /admin) lands here too, as it landed
+    // on the landing page before: the honest answer, rather than a sign-in wall.
+    return <FrontPage navigate={navigate} />;
   }
 
   // Signed in from here down.
@@ -339,13 +352,13 @@ export default function App() {
   // A site page (/s/<domain>) is signed-in only and has no public counterpart:
   // everything on it - which feed deals this publisher, what you saved from it -
   // is one account's own record. For a signed-out visitor the path falls through
-  // to the landing page above, which is the honest answer rather than an empty
+  // to the front page above, which is the honest answer rather than an empty
   // page behind a sign-in wall.
   const editId = parseBlogEditPath(path);
   const siteDomain = parseSitePath(path);
   // Ask is signed-in only and has no public counterpart — a thread is one
   // person's working notes. For a signed-out visitor /ask falls through to
-  // the landing page above rather than a sign-in wall, the same way /s/ does.
+  // the front page above rather than a sign-in wall, the same way /s/ does.
   //
   // ?url= and ?title= are how an article's Ask button hands the article
   // over: the page starts a thread about it once, on mount.
@@ -374,7 +387,7 @@ export default function App() {
       }
     // Settings is signed-in only and has no public counterpart - it is one
     // account's own preferences. A signed-out visitor asking for /settings
-    // falls through to the landing page above rather than a sign-in wall, the
+    // falls through to the front page above rather than a sign-in wall, the
     // same way /s/ and /ask do.
     //
     // The #hash names one setting inside the section. It is passed on rather
@@ -384,7 +397,7 @@ export default function App() {
     // /ask and /s/ above it: two of the three corpora it searches are
     // scoped to the reader (their subscriptions, their visibility tiers), so
     // there is no coherent signed-out version of it. A signed-out visitor asking
-    // for /search falls through to the landing page rather than a sign-in wall.
+    // for /search falls through to the front page rather than a sign-in wall.
     //
     // Both the query and the tab live in the query string, so this is one of
     // the few views that reads `search` rather than `path`.
@@ -401,7 +414,7 @@ export default function App() {
     // The moderation console. Signed-in only like settings, and gated again on
     // the server for every request it makes - the route is a convenience for
     // people who already have the flag, not the thing that grants it. A
-    // signed-out visitor falls through to the landing page above.
+    // signed-out visitor falls through to the front page above.
     //
     // /admin/reports/<id> is one report rather than the queue: what a report
     // alert in the bell links to. It used to be a prop handed to a modal, which

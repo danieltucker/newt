@@ -95,6 +95,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useLlm } from '../hooks/useLlm';
 import { apiGet } from '../services/api';
 import { siteAddress, siteName } from '../utils/site';
+import { isJustSignedUp, clearJustSignedUp, followIntents, clearFollowIntents } from '../utils/welcome';
 import { FeedFolder, FeedSubscription, CommentPrefs } from '../types';
 import { ThemeSetting, ResolvedTheme } from '../App';
 
@@ -226,6 +227,11 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // when it's actually going to appear; the manager asks whenever it's open.
   const needsOnboarding = rssOn && settingsLoaded && feedsLoaded
     && settings.feedOnboarded !== true && subscriptions.length === 0;
+  // Read once, on mount: whether this tab has just created the account, and
+  // which sites the visitor tried to follow on the front page beforehand.
+  // Both are a hand-off from the signed-out side (utils/welcome), and held in
+  // state so the picker sees one stable answer for its whole life.
+  const [signupHandoff] = useState(() => ({ afterSignup: isJustSignedUp(), preselect: followIntents() }));
   const { suggested } = useSuggestedFeeds(accessToken, showFeedManager || needsOnboarding);
 
   // Held whole as well as destructured: the embedded ProfilePage takes the
@@ -1342,8 +1348,12 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
       {needsOnboarding && (
         <FeedOnboarding
           suggested={suggested}
+          afterSignup={signupHandoff.afterSignup}
+          preselect={signupHandoff.preselect}
           onFollow={feeds => addFeeds(feeds)}
           onDone={() => {
+            clearJustSignedUp();
+            clearFollowIntents();
             updateSetting({ feedOnboarded: true });
             setFeedRefreshKey(k => k + 1);
           }}

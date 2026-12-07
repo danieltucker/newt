@@ -889,6 +889,27 @@ model BlockedDomain {
   @@index([kind])
 }
 
+// The suggested-directory feeds an admin has put on the signed-out front page.
+//
+// The directory itself is code (lib/suggestedFeeds.ts): every entry there was
+// fetched and checked by hand before it was added, and that review is the
+// point of it. So this table holds only the flag, keyed by the feed's
+// canonicalFeedKey, rather than moving the directory into the database to hang
+// a column on it. A row whose key no longer matches a directory entry (the
+// entry was removed in a later release) is ignored, never shown: the front page
+// can only ever carry feeds the directory still vouches for.
+//
+// No rows at all means "no choice made yet", and the front page falls back to
+// the whole directory, so a fresh self-hosted instance has something on it.
+model FrontPageFeed {
+  feedKey           String   @id
+  // Denormalised like BlockedDomain's, so the record stays readable after the
+  // account that made it is deleted.
+  createdById       String?
+  createdByUsername String   @default("")
+  createdAt         DateTime @default(now())
+}
+
 // Every attempt to refresh a feed, whatever came of it. ErrorLog only holds the
 // failures, which answers "what is broken" but not the question an admin
 // actually asks first: "is the refresher running at all, and when did this feed

@@ -32,7 +32,7 @@ always the one you meant. On a narrow window the rail folds into the hamburger
 and the folder tree scrolls inside it, so a long list of folders stays reachable
 at every width.
 
-![Bookmark folders in the light theme, a tile mid-drag with the drop gap open between two others](client/public/shots/bookmarks-light.png)
+![The sidebar in the light theme: the favorites tile grid at the top and a folder of sites open beneath it](client/public/shots/sites-light.png)
 
 ### Feeds
 
@@ -104,6 +104,22 @@ Posts keep their visibility in every tier, drafts never appear, and blocks
 work in both directions. An article result has **Follow site**, which opens the
 usual Follow a site dialog already filled in. A post has its author's follow
 button. With nothing typed, the page shows the suggested directory by category.
+
+### The front page
+
+Signed out, **`/`** is a public feed: the newest from the suggested directory,
+drawn with the same cards and layouts as the signed-in feed, at most four
+stories per site so no single publisher fills it. Save, Follow and Repost ask
+the visitor to create an account; Discuss opens the article and its public
+discussion. **What is Newt?** in the header (it opens by itself on a first
+visit) explains the rest, and the full tour is at **`/about`**.
+
+An admin picks which directory sites lead it under **Admin → System → Front
+page**. With none picked it uses the whole directory, so a new instance has a
+front page from its first visit.
+
+After signing up, picking sites is step two of the same flow, and any site the
+visitor tried to follow on the front page is already ticked.
 
 ### Search
 
@@ -491,6 +507,9 @@ newt/
   `OPERATOR_LLM_PRIVATE_HOSTS` on the host machine and nowhere else, and
   connected to over an agent pinned to the address just validated. An admin web
   session cannot grant this.
+- **The signed-out front page reads only the reviewed suggested directory.**
+  `GET /api/v1/public/feed` has no auth by design, touches no per-account table,
+  is cached for a minute and limited to 60 requests a minute per IP.
 - **A shared Ask thread cannot spend your money.** The public `/e/<id>` route has no
   path to a model at all, rather than a check that it is not being asked for one.
 - Auth endpoints are rate-limited to 20 requests per 15 minutes per IP. Writes

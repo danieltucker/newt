@@ -4,16 +4,17 @@ import {
 import { HERO_SHOT, SECTIONS } from '../marketing/sections';
 import styles from './LandingPage.module.css';
 
-// The front door, for anyone who isn't signed in. Public pages (a shared post,
-// a profile, an article thread) still open directly - this is what's behind the
-// bare "/" for a visitor who has never been here.
+// The full tour, at /about. Until v2.0 this was the whole of "/" for a visitor
+// who wasn't signed in; now "/" is the public feed (pages/FrontPage), which
+// shows what Newt is before saying it, and this page is one click away behind
+// "What is Newt?" for anyone who wants the argument as well as the evidence.
 //
-// Positioning: Newt is a curated homepage for the things a person already likes,
+// Positioning: Newt is a visual RSS reader for the sites a person already likes,
 // and a way of sending traffic back to them. That's the argument the whole page
 // makes, and it's what the dark band a third of the way down says outright.
 // Self-hosting is real, and lives at /self-hosting - it is a footnote here
 // because leading with "clone this repo" sends everyone else away to install
-// Docker. Each of the six sections gets a stripe here and a page of its own.
+// Docker. Each of the eight sections gets a stripe here and a page of its own.
 //
 // Every screenshot is a ShotFrame carrying its own spec, so the page ships
 // legible and self-documenting: a frame becomes a real image by dropping a file
@@ -29,8 +30,8 @@ interface Props {
 const CREED: [string, string][] = [
   [
     'You put it there.',
-    'Every tile, every feed, every card on the page arrived because you added it. ' +
-    'Nothing turns up on its own, and nothing you added quietly stops appearing.',
+    'Every site in your feed is one you followed, and every card on the page came from ' +
+    'one of them. Nothing turns up on its own, and nothing you followed quietly stops appearing.',
   ],
   [
     'It points outward.',
@@ -55,7 +56,7 @@ const SMALL: Small[] = [
   {
     icon: ico(<><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></>),
     title: 'Search that starts at home',
-    body: 'Google, DuckDuckGo, Bing or Brave - but it looks through your own bookmarks, notes and saved articles first.',
+    body: 'Google, DuckDuckGo, Bing or Brave - but it looks through your own sites, notes and saved articles first.',
   },
   {
     icon: ico(<><circle cx="12" cy="12" r="4.2" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" /></>),
@@ -75,12 +76,12 @@ const SMALL: Small[] = [
   {
     icon: ico(<><path d="M12 3v12" /><path d="m7.5 10.5 4.5 4.5 4.5-4.5" /><path d="M4 20h16" /></>),
     title: 'Bring everything with you',
-    body: 'Import the bookmarks HTML your browser exports. Folders and all, in one drop.',
+    body: 'Import the OPML file any feed reader exports. Folders and all, in one drop.',
   },
   {
     icon: ico(<><rect x="3" y="3" width="8" height="8" rx="2" /><rect x="14" y="3" width="7" height="5" rx="1.6" /><rect x="3" y="14" width="18" height="7" rx="2" /></>),
-    title: 'The same tab everywhere',
-    body: 'It’s a website, not an extension. Laptop, desktop, phone - same bookmarks, same notes, same place in the article.',
+    title: 'The same Newt everywhere',
+    body: 'It’s a website, not an app or an extension. Laptop, desktop, phone - same sites, same notes, same place in the article.',
   },
 ];
 
@@ -98,25 +99,22 @@ export default function LandingPage({ navigate, signedIn }: Props) {
   const go = useGo(navigate);
 
   return (
-    <MarketingPage title="Newt - a new tab worth opening" navigate={navigate} signedIn={signedIn}>
-      {/* ══ Hero ══ */}
+    <MarketingPage title="About Newt - a visual RSS reader" navigate={navigate} signedIn={signedIn}>
+      {/* ══ Hero ══
+          No eyebrow. It said "Live at newt.page · free to start", which was
+          wrong on every self-hosted copy of this page and a sales line on the
+          one where it was true. */}
       <Band tone="air" className={styles.heroBand} innerClassName={styles.hero}>
-        <span className={styles.eyebrow}>
-          <span className={styles.eyebrowDot} />
-          Live at newt.page · free to start
-        </span>
-
         <h1 className={styles.h1}>
-          Turn over a<br />
-          <span className={styles.grad}>new tab.</span>
+          Read the sites<br />
+          <span className={styles.grad}>you chose.</span>
         </h1>
 
         <p className={styles.lede}>
-          Your browser opens a blank page a hundred times a day. Newt puts something
-          worth looking at there: the bookmarks you actually use, the feeds you follow,
-          the articles you swore you’d read, and the notes you keep meaning to write.
-          Sign up at <strong className={chrome.domain}>newt.page</strong> and set your
-          new tab to it - there’s nothing to install.
+          Newt is a visual RSS reader. Follow the sites you like, file them in folders,
+          star the few that matter, and read everything they publish in one feed that
+          looks like a magazine: newest first, nothing ranked, nothing you didn’t ask
+          for. It’s a website, so there’s nothing to install.
         </p>
 
         <div className={`${chrome.ctaRow} ${chrome.ctaCentre} ${styles.heroCta}`}>
@@ -146,14 +144,14 @@ export default function LandingPage({ navigate, signedIn }: Props) {
         <div className={styles.creedHead} data-reveal>
           <span className={`${chrome.kicker}`}>Why bother</span>
           <h2 className={styles.creedTitle}>
-            A homepage for the things
+            A front page for the things
             <br />
             <span className={styles.grad}>you already like.</span>
           </h2>
           <p className={styles.creedLede}>
             Somewhere along the way the front page of the internet stopped being a list
-            you wrote. Newt is the older idea, rebuilt: a page of your sites, your feeds,
-            your saved things - and a shove out of the door toward whichever of them you
+            you wrote. Newt is the older idea, rebuilt: the sites you follow, in the order
+            they published, and a shove out of the door toward whichever of them you
             came for.
           </p>
         </div>
@@ -173,7 +171,7 @@ export default function LandingPage({ navigate, signedIn }: Props) {
         </p>
       </Band>
 
-      {/* ══ The six sections ══
+      {/* ══ The eight sections ══
           Alternating tones so the run of stripes has a pulse to it, and each one
           washed with its own section colour. */}
       <div id="features">
@@ -206,7 +204,7 @@ export default function LandingPage({ navigate, signedIn }: Props) {
         <SectionHead
           centre
           kicker="Have a proper look"
-          title="Six places to go from here"
+          title="Eight places to go from here"
           body="A page each, with what it does and the sort of person it’s for."
         />
         <SectionLinks navigate={navigate} />
@@ -302,8 +300,8 @@ export default function LandingPage({ navigate, signedIn }: Props) {
           title="Go on, then."
           body={
             <>
-              A username and a password, and <strong className={chrome.domain}>newt.page</strong>{' '}
-              is your new tab. Everything else you can decide later.
+              A username and a password, then pick a few sites to start with. Everything
+              else you can decide later.
             </>
           }
         />

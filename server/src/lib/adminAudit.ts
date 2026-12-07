@@ -18,6 +18,10 @@ export const ADMIN_ACTIONS = {
   feedDelete: 'feed.delete',
   domainBlock: 'domain.block',
   domainUnblock: 'domain.unblock',
+  // The signed-out front page. Recorded because it changes what every visitor
+  // without an account sees first, which is the instance speaking for itself.
+  frontPageAdd: 'frontpage.add',
+  frontPageRemove: 'frontpage.remove',
   // AI tasks. Editing one changes a system prompt the instance will run
   // unattended, which is the whole of what an admin controls here, so the
   // config actions are recorded as carefully as the generations were.
@@ -55,7 +59,8 @@ export const ADMIN_ACTIONS = {
 export type AdminActionName = (typeof ADMIN_ACTIONS)[keyof typeof ADMIN_ACTIONS];
 
 export type AdminTargetType =
-  'comment' | 'blogPost' | 'user' | 'report' | 'feed' | 'domain' | 'persona' | 'siteModel' | 'aiTask';
+  'comment' | 'blogPost' | 'user' | 'report' | 'feed' | 'domain' | 'persona' | 'siteModel' | 'aiTask'
+  | 'frontPageFeed';
 
 export interface AdminActionInput {
   actorId: string;
@@ -106,6 +111,8 @@ const ACTION_LABELS: Record<string, string> = {
   'feed.delete': 'Deleted feed',
   'domain.block': 'Blocked domain',
   'domain.unblock': 'Unblocked domain',
+  'frontpage.add': 'Put a feed on the front page',
+  'frontpage.remove': 'Took a feed off the front page',
   // Personas were removed in v1.28.0 and these four verbs are no longer
   // written. They stay because the rows do: an audit trail that renders its own
   // history as blank cells is worse than one carrying four dead keys, which is

@@ -18,7 +18,7 @@ const MODELS = [
   'feedItem', 'feedSubscription', 'feedFolder', 'readFeedItem', 'dismissedFeedItem', 'refreshToken',
   'adminAction', 'commentRevision', 'errorLog', 'feedFetchLog', 'blockedDomain',
   'researchThread', 'researchMessage',
-  'articleArchive', 'articleArchiveFeed',
+  'articleArchive', 'articleArchiveFeed', 'frontPageFeed',
 ] as const;
 
 const METHODS = [

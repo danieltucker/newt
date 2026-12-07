@@ -24,7 +24,7 @@ import { chromium } from 'playwright';
 const BASE = process.env.SHOTS_BASE || 'http://localhost:5173';
 
 // The nav menu labels that lead to each feature page.
-const FEATURES = ['Bookmarks', 'Feeds', 'Reading list', 'Notes', 'Posts', 'Together'];
+const FEATURES = ['Sites', 'Feeds', 'Explore', 'Reading list', 'Notes', 'Posts', 'Together', 'Ask'];
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: 'dark' });
@@ -78,8 +78,9 @@ function report(r) {
   }
 }
 
-// Landing page, loaded directly.
-await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+// The landing page, loaded directly. It lives at /about since v2.0, when `/`
+// became the public feed.
+await page.goto(`${BASE}/about`, { waitUntil: 'domcontentloaded' });
 await settle();
 report(await audit());
 

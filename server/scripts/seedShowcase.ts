@@ -822,6 +822,58 @@ async function main() {
   }
   console.log('Wrote notes and settings.');
 
+  // ── An Ask thread ───────────────────────────────────────────────────
+  // For the Ask section's shot, taken at its shared address (/e/<id>), because
+  // nobody in this cast has a model connected and /ask/<id> says so instead of
+  // showing the thread.
+  //
+  // About one of Maren's own posts, never a real publication's article. The
+  // answer is written here rather than by a model, and a made-up summary of a
+  // real piece, under that publisher's name, is not something a marketing shot
+  // gets to show.
+  const readingPost = postRows.find(p => p.title === 'On reading the whole thing') ?? postRows[0];
+  const notesPost = postRows.find(p => p.title === 'Notes are not documents') ?? postRows[0];
+  const askedAt = Date.now() - 3 * 3_600_000;
+  const thread = await prisma.researchThread.create({
+    data: {
+      userId: marenId,
+      title: 'Is eight a real limit for a reading list?',
+      sourceUrl: readingPost.url,
+      sourceTitle: readingPost.title,
+      sourceKey: canonicalArticleKey(readingPost.url),
+      visibility: 'public',
+      sharedAt: new Date(askedAt + 10 * 60_000),
+      createdAt: new Date(askedAt),
+      updatedAt: new Date(askedAt + 10 * 60_000),
+    },
+  });
+  const postSource = (p: typeof readingPost, daysAgo: number) => ({
+    title: p.title, url: p.url, source: 'maren', pubDate: new Date(Date.now() - daysAgo * 86_400_000).toISOString(),
+  });
+  await prisma.researchMessage.createMany({
+    data: [
+      {
+        threadId: thread.id, role: 'user', createdAt: new Date(askedAt),
+        body: 'Is eight a real limit, or just a number that felt right when I wrote this?',
+      },
+      {
+        threadId: thread.id, role: 'assistant', createdAt: new Date(askedAt + 40_000),
+        body:
+          'Mostly the second, and the post is honest about that. It never claims eight is ' +
+          'special; it claims a list needs *some* ceiling, because without one, saving costs ' +
+          'nothing and the list stops meaning anything.\n\n' +
+          'What makes eight work is the rule attached to it: **a ninth item has to push one out**. ' +
+          'That turns saving into a choice. Any number small enough to see on one screen would ' +
+          'do the same job.\n\n' +
+          'The same instinct runs through *Notes are not documents*: a tool should make the ' +
+          'small, frequent thing cheap and the hoarding expensive.',
+        suggestions: ['What would a weekly limit look like instead?', 'Find writing that argues the opposite'],
+        sources: [postSource(readingPost, 21), postSource(notesPost, 9)],
+      },
+    ],
+  });
+  console.log(`Created a shared Ask thread: /e/${thread.id}`);
+
   // ── Summary ─────────────────────────────────────────────────────────
   console.log('\n─────────────────────────────────────────────');
   console.log('Showcase accounts ready. Password for all:');
