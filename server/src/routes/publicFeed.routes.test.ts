@@ -9,7 +9,7 @@ vi.mock('../lib/prisma', async () => {
 import app from '../app';
 import { prismaMock, resetPrismaMock } from '../test/prismaMock';
 import { invalidateBlockCache } from '../lib/feedBlocklist';
-import { clearFrontPageCache, PER_FEED_CAP } from '../lib/frontPage';
+import { clearFrontPageCache, PER_FEED_CAP, publicFeedPage, frontPageCacheSize } from '../lib/frontPage';
 import { SUGGESTED_FEEDS } from '../lib/suggestedFeeds';
 import { canonicalFeedKey } from '../lib/feedUtils';
 
@@ -59,6 +59,12 @@ beforeEach(() => {
 });
 
 describe('GET /api/v1/public/feed', () => {
+  it('keeps a bounded number of pages in its cache, whatever pages are asked for', async () => {
+    // The caller picks offset and limit, so each pair is its own cache entry.
+    for (let offset = 0; offset < 150; offset++) await publicFeedPage(offset, 1);
+    expect(frontPageCacheSize()).toBeLessThanOrEqual(100);
+  });
+
   it('needs no account', async () => {
     const res = await request(app).get('/api/v1/public/feed');
     expect(res.status).toBe(200);

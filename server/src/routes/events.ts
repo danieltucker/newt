@@ -1,8 +1,8 @@
 import { Router, Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { optionalAuth, AuthRequest } from '../middleware/auth';
 import {
-  analyticsEnabled, isBot, optedOut, validateEvent, recordEvents, MAX_BATCH, CleanEvent,
+  analyticsEnabled, isBot, optedOut, validateEvent, recordEvents, spendEventBudget, MAX_BATCH, CleanEvent,
 } from '../lib/analytics';
 import logger from '../lib/logger';
 
@@ -20,7 +20,8 @@ import logger from '../lib/logger';
 const router = Router();
 
 // Per IP, the only key an anonymous caller has. A page sends a batch about once
-// a second at its busiest, so 120 a minute is a person with room to spare.
+// a second at its busiest, so 120 a minute is a person with room to spare. This
+// limits bursts; the daily allowance in lib/analytics is what bounds the table.
 const eventLimiter = rateLimit({
   windowMs: 60_000,
   limit: 120,
@@ -40,7 +41,11 @@ router.post('/', eventLimiter, optionalAuth, async (req: AuthRequest, res: Respo
   const body = (req.body ?? {}) as Record<string, unknown>;
   const raw = Array.isArray(body.events) ? body.events.slice(0, MAX_BATCH) : [];
   const ownHost = req.hostname || null;
-  const events = raw.map(e => validateEvent(e, ownHost)).filter((e): e is CleanEvent => e !== null);
+  const valid = raw.map(e => validateEvent(e, ownHost)).filter((e): e is CleanEvent => e !== null);
+  // Counted after validation, so junk a caller sends doesn't use up a real
+  // visitor's allowance on a shared address. See spendEventBudget.
+  const allowed = spendEventBudget(ipKeyGenerator(req.ip ?? ''), valid.length);
+  const events = valid.slice(0, allowed);
 
   try {
     await recordEvents(events, { ip: req.ip ?? '', ua, userId: req.userId ?? null });

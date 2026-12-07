@@ -10,7 +10,7 @@ import app from '../app';
 import { prismaMock, resetPrismaMock } from '../test/prismaMock';
 import { signAccess } from '../lib/jwt';
 import { clearTrustCache } from '../lib/trust';
-import { runNightly } from '../lib/analytics';
+import { runNightly, resetEventBudgets, DAILY_EVENTS_PER_NETWORK } from '../lib/analytics';
 
 const BROWSER = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 
@@ -27,6 +27,7 @@ function stored(): Record<string, unknown>[] {
 beforeEach(() => {
   resetPrismaMock();
   clearTrustCache();
+  resetEventBudgets();
   delete process.env.ANALYTICS;
   prismaMock.analyticsSalt.findUnique.mockResolvedValue({ day: 'x', salt: 'test-salt' });
 });
@@ -66,6 +67,16 @@ describe('POST /api/v1/events', () => {
     const events = Array.from({ length: 50 }, () => ({ type: 'page_view', path: '/' }));
     await post({ events });
     expect(stored()).toHaveLength(20);
+  });
+
+  it('stops recording a network once its daily allowance is spent', async () => {
+    const batch = { events: Array.from({ length: 20 }, () => ({ type: 'page_view', path: '/' })) };
+    const full = DAILY_EVENTS_PER_NETWORK / 20;
+    for (let i = 0; i < full; i++) await post(batch);
+    expect(prismaMock.analyticsEvent.createMany).toHaveBeenCalledTimes(full);
+    // Still 204: the answer says nothing about what was kept.
+    expect((await post(batch)).status).toBe(204);
+    expect(prismaMock.analyticsEvent.createMany).toHaveBeenCalledTimes(full);
   });
 
   it('stores nothing for a browser sending Do Not Track or Global Privacy Control', async () => {
