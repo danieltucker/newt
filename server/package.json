@@ -4,18 +4,18 @@
   "private": true,
   "scripts": {
     "postinstall": "prisma generate",
-    "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
+    "dev": "tsx watch src/index.ts",
     "build": "prisma generate && tsc",
     "start": "node dist/index.js",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
-    "make-admin": "ts-node --transpile-only scripts/makeAdmin.ts",
-    "seed-comments": "ts-node --transpile-only scripts/seedComments.ts",
-    "seed-deep-threads": "ts-node --transpile-only scripts/seedDeepThreads.ts",
-    "seed-recent-chatter": "ts-node --transpile-only scripts/seedRecentChatter.ts",
-    "seed-showcase": "ts-node --transpile-only scripts/seedShowcase.ts",
+    "make-admin": "tsx scripts/makeAdmin.ts",
+    "seed-comments": "tsx scripts/seedComments.ts",
+    "seed-deep-threads": "tsx scripts/seedDeepThreads.ts",
+    "seed-recent-chatter": "tsx scripts/seedRecentChatter.ts",
+    "seed-showcase": "tsx scripts/seedShowcase.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -56,7 +56,7 @@
     "@types/supertest": "^7.2.1",
     "prisma": "^7.10.1",
     "supertest": "^7.2.2",
-    "ts-node-dev": "^2.0.0",
+    "tsx": "^4.23.15",
     "typescript": "^5.4.5",
     "vitest": "^4.1.12"
   }
