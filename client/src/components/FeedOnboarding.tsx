@@ -2,11 +2,12 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { SuggestedFeed } from '../types';
 import { accessBadge } from '../utils/feedAccess';
 import { preselectedFeeds } from '../utils/welcome';
+import { track } from '../utils/analytics';
 import styles from './FeedOnboarding.module.css';
 
 interface Props {
   suggested: SuggestedFeed[];
-  onFollow: (feeds: Array<{ url: string; name?: string; category?: string }>) => Promise<unknown>;
+  onFollow: (feeds: Array<{ url: string; name?: string; category?: string; siteUrl?: string }>) => Promise<unknown>;
   /** Records that this has been seen, whether or not anything was picked. */
   onDone: () => void;
   /**
@@ -94,16 +95,26 @@ export default function FeedOnboarding({ suggested, onFollow, onDone, afterSignu
     });
   }
 
+  // The last step of the signup funnel. Skipping counts too, with nothing
+  // picked: it is still the funnel finished, and the count says how.
+  const finish = (count: number) => {
+    track('onboarding_complete', { surface: 'onboarding', count });
+    onDone();
+  };
+
   async function handleFollow() {
-    if (picked.size === 0) { onDone(); return; }
+    if (picked.size === 0) { finish(0); return; }
     setBusy(true);
     setError('');
     try {
       await onFollow(
         suggested.filter(s => picked.has(s.url))
-          .map(s => ({ url: s.url, name: s.name, category: s.category }))
+          // The directory knows each entry's site, which a feed address often
+          // doesn't say (feeds.arstechnica.com is Ars Technica). Passing it
+          // gives the tile the right icon and tint, and analytics the right host.
+          .map(s => ({ url: s.url, name: s.name, category: s.category, siteUrl: `https://${s.site}` }))
       );
-      onDone();
+      finish(picked.size);
     } catch {
       // Nothing here is worth trapping someone on a first-run screen for.
       setError("Couldn't add those just now. You can follow sites any time from Explore.");
@@ -176,7 +187,7 @@ export default function FeedOnboarding({ suggested, onFollow, onDone, afterSignu
         {error && <div className={styles.error}>{error}</div>}
 
         <div className={styles.foot}>
-          <button className={styles.skipBtn} onClick={onDone} disabled={busy}>
+          <button className={styles.skipBtn} onClick={() => finish(0)} disabled={busy}>
             Skip for now
           </button>
           <button className={styles.followBtn} onClick={handleFollow} disabled={busy}>

@@ -21,6 +21,7 @@ import LayoutSwitch, { ListIcon, CardsIcon, MagazineIcon } from '../components/L
 import FeedFilterBar, { FilterGroup } from '../components/FeedFilterBar';
 import { CommentBar } from '../components/CommentsPanel';
 import SaveButton from '../components/SaveButton';
+import { track } from '../utils/analytics';
 
 // ── The search page ───────────────────────────────────────────────────────
 //
@@ -252,6 +253,19 @@ export default function SearchPage({
   const [topicFilter, setTopicFilter] = useState<string | null>(null);
 
   const { results, more, loading, loadingMore, error, loadMore } = useSiteSearch(q, filter, tagged);
+
+  // One `search` event per query and tab, once its first page has landed: the
+  // tab and how many results came back, and never the words. Keyed so a
+  // re-render or a "load more" doesn't count the same search again.
+  const searchCounted = useRef('');
+  useEffect(() => {
+    if (loading || !q) return;
+    const key = `${filter}|${q}`;
+    if (searchCounted.current === key) return;
+    searchCounted.current = key;
+    const count = Object.values(results).reduce((n, list) => n + (Array.isArray(list) ? list.length : 0), 0);
+    track('search', { surface: 'search', tab: filter, count });
+  }, [loading, q, filter, results]);
 
   // Infinite scroll, the same shape the feed uses: when the sentinel below the
   // results comes into view, fetch the next page. The button under it stays as

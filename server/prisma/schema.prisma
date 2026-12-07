@@ -65,6 +65,7 @@ model User {
   researchThreads      ResearchThread[]
   aiTasksCreated       AiTask[]            @relation("AiTaskCreator")
   siteModelsCreated    SiteModel[]         @relation("SiteModelCreator")
+  analyticsEvents      AnalyticsEvent[]
 }
 
 // A model the *instance* provides, configured by an admin.
@@ -1484,4 +1485,87 @@ model AdminAction {
   @@index([createdAt])
   @@index([actorId, createdAt])
   @@index([targetType, targetId])
+}
+
+// ── Analytics (v2 phase 5) ──────────────────────────────────────────────────
+//
+// First-party, admin-only, and built so that no row can identify a visitor
+// once its day is over. See lib/analytics.ts for the rules and why each exists.
+//
+// One raw row per event, kept 90 days (pruneAnalytics), then only the daily
+// rollup below survives. Nothing here holds a raw URL, a query string, a
+// search term, an IP address or a user agent:
+//   - `path` is a route *template* ("/u/:user"), checked against a fixed list
+//     on the way in, so an address carrying an id or a name can't be stored.
+//   - `visitor` is sha256(daily salt + IP + user agent). The salt is random,
+//     lives one UTC day in AnalyticsSalt, and is then deleted, after which a
+//     hash can't be recomputed from anyone's IP. It also changes every day, so
+//     nobody can be followed from one day to the next.
+model AnalyticsEvent {
+  id           String   @id @default(cuid())
+  // page_view, article_click, cards_shown, site_follow, site_unfollow,
+  // site_favorite, search, about_open, signup_start, signup_complete,
+  // onboarding_complete. The full list, and what each carries, is
+  // EVENT_TYPES in lib/analytics.ts.
+  type         String
+  path         String
+  // The host of an outside referrer, on page views. Never the full URL: a
+  // referring address can carry somebody's search or a private link.
+  referrerHost String?
+  // Where on the page it happened: feed, front, explore, favorites, sidebar,
+  // onboarding... Fixed vocabulary, SURFACES in lib/analytics.ts.
+  surface      String?
+  // The card layout, for article_click and cards_shown: list, cards, magazine.
+  layout       String?
+  // The site an article_click sent somebody to, or the site followed.
+  domain       String?
+  feedItemId   String?
+  // search: which result tab. Never the query.
+  tab          String?
+  // search: how many results. cards_shown: how many cards. onboarding_complete:
+  // how many sites were picked.
+  count        Int?
+  // Set when the visitor was signed in. Cascade, so deleting an account takes
+  // its raw events with it; the rollups never held an account.
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  visitor      String
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([userId])
+}
+
+// One random salt per UTC day for the visitor hash. Stored rather than held in
+// memory so a restart in the middle of a day doesn't count everybody twice,
+// and deleted the day after, which is what makes the hash one-way for good.
+model AnalyticsSalt {
+  day  String   @id // YYYY-MM-DD, UTC
+  salt String
+}
+
+// The rollup the admin charts read, written for each finished UTC day by the
+// nightly job and kept for good. One row per (day, metric, key):
+//
+//   metric  key                    events            visitors
+//   type    an event type          how many          distinct visitors
+//   view    "in" / "out"           page views        distinct visitors
+//   path    a path template        page views        distinct visitors
+//   ref     a referrer host        page views        distinct visitors
+//   click   "surface|layout"       article clicks    distinct visitors
+//   shown   "surface|layout"       cards shown (sum) distinct visitors
+//   out     a site host            article clicks    distinct visitors
+//   follow  a surface              site follows      distinct visitors
+//
+// `visitors` is distinct *within the day*. Across days it can only be summed,
+// and the admin panel says so, because the daily salt is exactly what stops
+// one visitor being recognised on two days.
+model AnalyticsDaily {
+  day      String // YYYY-MM-DD, UTC
+  metric   String
+  key      String
+  events   Int
+  visitors Int
+
+  @@id([day, metric, key])
 }

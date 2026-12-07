@@ -96,6 +96,7 @@ import { useLlm } from '../hooks/useLlm';
 import { apiGet } from '../services/api';
 import { siteAddress, siteName } from '../utils/site';
 import { isJustSignedUp, clearJustSignedUp, followIntents, clearFollowIntents } from '../utils/welcome';
+import { track, Surface } from '../utils/analytics';
 import { FeedFolder, FeedSubscription, CommentPrefs } from '../types';
 import { ThemeSetting, ResolvedTheme } from '../App';
 
@@ -299,6 +300,8 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // or the console's `add <domain>`.
   const [showAddSite, setShowAddSite] = useState(false);
   const [addSiteUrl, setAddSiteUrl] = useState('');
+  // Where the open Follow a site dialog was opened from, for analytics.
+  const [addSiteSurface, setAddSiteSurface] = useState<Surface>('sidebar');
   const [showNewFolder, setShowNewFolder] = useState(false);
   const [showImportOpml, setShowImportOpml] = useState(false);
   // A folder the console asked the sidebar to open. `at` makes asking twice
@@ -429,7 +432,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // does its own feed discovery, and rejects with a message if there's nothing
   // to find. Uncategorised on purpose: filing it is a separate decision.
   const handleFollowSite = useCallback(async (siteUrl: string) => {
-    await addFeed(siteUrl);
+    await addFeed(siteUrl, { surface: 'site' });
   }, [addFeed]);
 
   // Profile (avatar) for the top bar; kept in sync by the settings Account tab
@@ -703,8 +706,9 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   useEffect(() => { if (showConsole) dismissOtherOverlays('console'); }, [showConsole, dismissOtherOverlays]);
   useEffect(() => { if (showAddSite) dismissOtherOverlays('addSite'); }, [showAddSite, dismissOtherOverlays]);
 
-  const openAddSite = useCallback((url = '') => {
+  const openAddSite = useCallback((url = '', surface: Surface = 'sidebar') => {
     setAddSiteUrl(url);
+    setAddSiteSurface(surface);
     setShowAddSite(true);
   }, []);
 
@@ -795,9 +799,9 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   const handleAddSite = useCallback(async (
     url: string, opts: { name?: string; feedFolderId: string | null; favorite: boolean },
   ) => {
-    await addFeed(url, opts);
+    await addFeed(url, { ...opts, surface: addSiteSurface });
     setFeedRefreshKey(k => k + 1);
-  }, [addFeed]);
+  }, [addFeed, addSiteSurface]);
 
   // The console's `add site` still speaks the bookmark-shaped payload it was
   // written for; only the address, name and folder mean anything to a site.
@@ -1130,7 +1134,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                   // The same dialog as everywhere else, filled in, so filing
                   // and favoriting a site found here work the way they do
                   // for one typed in.
-                  onFollowSite={openAddSite}
+                  onFollowSite={url => openAddSite(url, 'explore')}
                   onOpenArticle={openSearchResult}
                 />
               </Suspense>
@@ -1315,7 +1319,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           sites={subscriptions}
           folders={feedFolders}
           onImport={async feeds => {
-            const res = await addFeeds(feeds);
+            const res = await addFeeds(feeds, 'opml');
             setFeedRefreshKey(k => k + 1);
             return res;
           }}
@@ -1350,7 +1354,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           suggested={suggested}
           afterSignup={signupHandoff.afterSignup}
           preselect={signupHandoff.preselect}
-          onFollow={feeds => addFeeds(feeds)}
+          onFollow={feeds => addFeeds(feeds, 'onboarding')}
           onDone={() => {
             clearJustSignedUp();
             clearFollowIntents();
