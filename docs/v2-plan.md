@@ -45,7 +45,7 @@ the rest of the app reads, so it goes first.
   - `npm audit --audit-level=high`
 - [x] Dependabot version updates (`.github/dependabot.yml`): npm with minor/patch
       grouped weekly, GitHub Actions, and the Docker base images
-- [ ] Replace `ts-node-dev` with `tsx` (server `dev` script and the scripts that
+- [x] Replace `ts-node-dev` with `tsx` (server `dev` script and the scripts that
       use `ts-node`). `ts-node-dev → rimraf → glob ≤14.0.5` carries a moderate
       advisory (GHSA-c6wh-w8c3-cv3g, 2026-12-04) with no fix upstream. It's
       dev-only and CI audits at high, so it doesn't block anything.
@@ -477,3 +477,4 @@ All open questions are settled. See the decision log.
 | 2026-12-07 | The landing page moved to `/about`. `/features/bookmarks` opens the new Sites page | Links and search results pointing at the tour and at the old section keep working |
 | 2026-12-07 | Marketing sections, in order: Sites & favorites, Feeds, Explore, Reading list, Notes, Posts, Together, **Ask** (new, last) | The reader first, then what makes it more useful. Ask is last because it is the one section that needs something the reader brings |
 | 2026-12-07 | The Ask screenshot is a seeded, shared thread about one of the showcase account's own posts, taken at `/e/<id>` | The answer is written by the seed, not a model, and a made-up summary of a real publication's article is not something a marketing shot gets to show. `/ask/<id>` says "needs a model" for an account without one |
+| 2026-12-07 | `ts-node-dev` replaced by `tsx` on **both** `master` and `v2`, as two PRs | Dependabot flagged the glob advisory on the default branch, and an alert only closes when that branch's lockfile changes. `master` would otherwise carry it until v2.0 ships. The two `server/package.json` files differ (`v2` added `migrate-bookmarks`), so one branch would have merged into the other with a conflict |
