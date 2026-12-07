@@ -114,6 +114,27 @@ export function clearFrontPageCache(): void {
   cache.clear();
 }
 
+// The key is (offset, limit), and a caller picks both, so up to ~9,000 pages
+// could be cached at once, and an expired one was only ever replaced, never
+// dropped. Before each insert, expired pages go, and past CACHE_PAGES the
+// oldest go too (a Map iterates in insertion order). The page's own "load
+// more" only ever asks for a few keys, so this never touches real traffic.
+const CACHE_PAGES = 100;
+
+function sweep(): void {
+  const now = Date.now();
+  for (const [k, v] of cache) if (now - v.at >= CACHE_MS) cache.delete(k);
+  for (const k of cache.keys()) {
+    if (cache.size < CACHE_PAGES) break;
+    cache.delete(k);
+  }
+}
+
+/** How many pages are cached. For tests. */
+export function frontPageCacheSize(): number {
+  return cache.size;
+}
+
 export function publicFeedPage(offset: number, limit: number): Promise<FrontPage> {
   const key = `${offset}:${limit}`;
   const hit = cache.get(key);
@@ -122,6 +143,7 @@ export function publicFeedPage(offset: number, limit: number): Promise<FrontPage
   // together while the first is still being answered share that one query
   // rather than each starting their own.
   const page = buildPage(offset, limit);
+  sweep();
   cache.set(key, { at: Date.now(), page });
   // A failure must not be reused for a minute.
   page.catch(() => { if (cache.get(key)?.page === page) cache.delete(key); });

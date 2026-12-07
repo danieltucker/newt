@@ -199,6 +199,45 @@ export function visitorHash(salt: string, ip: string, ua: string): string {
   return crypto.createHash('sha256').update(`${salt}\n${ip}\n${ua}`).digest('hex').slice(0, 32);
 }
 
+// ── How much one network may add ──
+//
+// The per-minute limit on the route stops a burst, not a slow fill: at twenty
+// events a request and 120 requests a minute, one address could add over three
+// million rows a day, each kept for 90 days. So each network also gets a daily
+// allowance, sized well past any real reader (a busy day of reading is a few
+// hundred events) and well short of a table that matters.
+//
+// Keyed the way the rate limiter keys anonymous callers (ipKeyGenerator): an
+// IPv4 address, or an IPv6 /56, because one IPv6 customer holds billions of
+// addresses and an allowance per address would be no allowance at all. Kept in
+// memory and forgotten at the end of the UTC day. A restart hands every
+// network a fresh allowance, which is fine: the point is to bound the table,
+// not to be exact.
+export const DAILY_EVENTS_PER_NETWORK = 2000;
+// One entry per network seen today. Past this many, a network not already
+// counted gets nothing recorded today: the alternative is memory that grows
+// with however many addresses a caller can bring.
+const MAX_NETWORKS = 200_000;
+let budgetDay = '';
+const spentToday = new Map<string, number>();
+
+/** How many of `wanted` events this network may still add today, and spends them. */
+export function spendEventBudget(network: string, wanted: number, now = new Date()): number {
+  const day = dayOf(now);
+  if (day !== budgetDay) { spentToday.clear(); budgetDay = day; }
+  const used = spentToday.get(network);
+  if (used === undefined && spentToday.size >= MAX_NETWORKS) return 0;
+  const granted = Math.max(0, Math.min(wanted, DAILY_EVENTS_PER_NETWORK - (used ?? 0)));
+  if (granted > 0) spentToday.set(network, (used ?? 0) + granted);
+  return granted;
+}
+
+/** Forgets every allowance. For tests. */
+export function resetEventBudgets(): void {
+  spentToday.clear();
+  budgetDay = '';
+}
+
 export async function recordEvents(
   events: CleanEvent[],
   ctx: { ip: string; ua: string; userId: string | null; now?: Date },

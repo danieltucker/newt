@@ -3,7 +3,27 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import {
   validateEvent, referrerHostOf, isBot, optedOut, visitorHash, dayOf, PATH_TEMPLATES,
+  spendEventBudget, resetEventBudgets, DAILY_EVENTS_PER_NETWORK,
 } from './analytics';
+
+describe('spendEventBudget', () => {
+  const DAY = new Date('2026-12-08T10:00:00Z');
+
+  it('grants up to the daily allowance per network, then nothing', () => {
+    resetEventBudgets();
+    expect(spendEventBudget('203.0.113.7', DAILY_EVENTS_PER_NETWORK - 5, DAY)).toBe(DAILY_EVENTS_PER_NETWORK - 5);
+    expect(spendEventBudget('203.0.113.7', 20, DAY)).toBe(5);
+    expect(spendEventBudget('203.0.113.7', 20, DAY)).toBe(0);
+    // Another network is counted separately.
+    expect(spendEventBudget('198.51.100.1', 20, DAY)).toBe(20);
+  });
+
+  it('starts again on the next UTC day', () => {
+    resetEventBudgets();
+    spendEventBudget('203.0.113.7', DAILY_EVENTS_PER_NETWORK, DAY);
+    expect(spendEventBudget('203.0.113.7', 20, new Date('2026-12-09T00:00:01Z'))).toBe(20);
+  });
+});
 
 describe('validateEvent', () => {
   const base = { type: 'page_view', path: '/' };

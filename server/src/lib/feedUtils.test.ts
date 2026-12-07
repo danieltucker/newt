@@ -226,6 +226,48 @@ describe('parseFeed (Atom)', () => {
   });
 });
 
+describe('parseFeed CDATA titles', () => {
+  it('unwraps a CDATA title with whitespace around it', () => {
+    const rss = `<rss><channel><title>
+      <![CDATA[Latest Updates]]>
+    </title><item><title>
+        <![CDATA[Letterboxd has transformed how people watch movies]]>
+      </title><link>https://example.com/a</link></item></channel></rss>`;
+    expect(parseFeed(rss)[0].title).toBe('Letterboxd has transformed how people watch movies');
+    expect(parseFeedTitle(rss)).toBe('Latest Updates');
+  });
+});
+
+describe('parseFeed link schemes', () => {
+  const rss = (link: string) => `<rss><channel><title>F</title>
+    <item><title>Bad</title><link>${link}</link></item>
+    <item><title>Good</title><link>https://example.com/ok</link></item>
+  </channel></rss>`;
+
+  it.each([
+    'javascript:alert(1)',
+    'JavaScript:alert(1)',
+    'javascript&#58;alert(1)',      // entity-decoded before the check
+    'java&#x0A;script:alert(1)',    // a browser ignores the newline
+    ' data:text/html,<b>x</b>',
+    'vbscript:msgbox(1)',
+  ])('drops an item whose link is %s', link => {
+    expect(parseFeed(rss(link)).map(i => i.title)).toEqual(['Good']);
+  });
+
+  it('drops an Atom entry with a javascript: href', () => {
+    const atom = `<feed><title>A</title>
+      <entry><title>Bad</title><link href="javascript:alert(1)"/></entry>
+      <entry><title>Good</title><link href="https://example.com/ok"/></entry></feed>`;
+    expect(parseFeed(atom).map(i => i.title)).toEqual(['Good']);
+  });
+
+  it('keeps http, https and relative links', () => {
+    expect(parseFeed(rss('http://example.com/a')).map(i => i.title)).toEqual(['Bad', 'Good']);
+    expect(parseFeed(rss('/posts/a')).map(i => i.title)).toEqual(['Bad', 'Good']);
+  });
+});
+
 describe('parseFeed image extraction', () => {
   const withImage = (media: string) => `<rss><channel><item>
     <title>Img</title><link>https://example.com/img</link>${media}

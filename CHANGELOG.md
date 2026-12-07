@@ -2,6 +2,129 @@
 
 Notable changes to Newt, newest first.
 
+## v2.0.0 - Newt is a visual RSS reader: you follow sites, not keep bookmarks
+
+**2026-12-07**
+
+**The unit of Newt is now a site you follow.** Until now Newt was a bookmark
+dashboard with a feed attached: a tile in the sidebar might have had a feed
+behind it or might not, and the feed lived in its own list, under its own
+"categories", reached through a second set of folders. Two ways of keeping one
+site was the confusion at the center of the app. In v2 the sidebar *is* your
+subscriptions. Clicking a site opens the website, clicking a folder opens it in
+place, and editing (favorite, rename, tint, move, unfollow) is behind each
+row's **···**, so a folder's name no longer gets cut off by three buttons. The
+UI says "folder" everywhere it used to say "category".
+
+**A site has to have an RSS or Atom feed.** Follow a site, OPML import, the
+first-run picker and re-pointing a site's feed all resolve the address to a
+real feed first, and refuse with a reason ("No RSS or Atom feed found at
+example.com") when there isn't one. Before, the batch routes only checked that
+the string parsed, so an OPML file could fill a sidebar with rows that would
+never produce an article. Re-pointing a site now also goes past the admin
+blocklist, which it used to skip. A GitHub profile resolves to that person's
+public activity feed, which the profile page doesn't advertise.
+
+**Bookmarks with no feed are removed.** A reader has nothing to show for a link
+with no feed, and keeping a second system alive for them was the thing v2 sets
+out to stop. Your own instance converts them with a one-off script (see
+Upgrading below). Every bookmark with a feed becomes a site in a folder of the
+same name, a pinned one becomes a favorite, and a color you picked is kept.
+Everyone whose bookmarks changed gets one notification in the bell listing what
+became a site and what was removed, since this server has no email to send it
+by. Bookmarks that only work on your own network (a NAS, a router, `localhost`)
+count as having no feed: the server can never fetch them, so they could never
+be sites. Importing a browser's bookmark file is gone too. **OPML import and
+export** replaces it, which is how you bring a reading list from another reader
+and take it with you again.
+
+**Favorites get more of the page.** Star a site and it moves into the tile grid
+at the top of the sidebar. Today opens with **New from your favorites**, their
+latest as large cards, and in the river their articles take more room and carry
+a gold byline. Favorite sites and favorite tags now share one **★ Favorites**
+group in the filter bar: sites first, which narrow the feed to that site, then
+tags, which narrow it to matching articles.
+
+**The AI feature is called Ask now, and Explore is for finding things.** Ask
+lives at `/ask`, the name people already typed into the search bar, and old
+`/explore/<id>` links redirect to the thread. `/explore` searches the whole
+instance in three tiers: articles from sites, posts by people you follow, then
+everyone else's posts. Not every feed anyone added is searched, only your own,
+the suggested directory, and feeds at least two accounts follow. Feed rows are
+shared, and a private feed with a subscriber's token in its address, or a feed
+added to push junk at everybody, is nearly always one account. Posts keep their
+visibility and blocks in every tier, and drafts never appear, not even your own.
+
+**Signed out, the front page is a feed.** A visitor sees what Newt is before
+being asked to sign up: the newest from the suggested directory, at most four
+stories per site so one prolific publisher can't fill it, with every card
+control working (Save and Follow ask for an account). An admin picks which
+directory sites lead it under Admin → System → Front page, and with none picked
+it uses the whole directory, so a new instance isn't empty. Choosing sites
+after signing up is step two of the same flow, with any site the visitor tried
+to follow already ticked. The landing page moved to `/about`, and **What is
+Newt?** opens it as a dialog, by itself once per browser.
+
+**An admin can see whether any of this works.** Admin → Overview → Analytics
+shows page views and visitors, top pages and referrers, the sites readers were
+sent to, click-through by surface and layout, follows and favorites, and the
+signup funnel. It is first-party and stores nothing that identifies anyone. A
+page is recorded as its route (`/u/:user`, never the name), a search as its tab
+and result count, never the words. A visitor is a hash under a salt that is
+deleted after one day, and no cookie is set. Do Not Track and Global Privacy
+Control are honored, raw events go after 90 days, and `ANALYTICS=false` turns it
+off.
+
+**Feed article links can no longer carry a script.** An item whose link is a
+`javascript:` or `data:` address is dropped when its feed is read. The CSP
+already stopped one from running, but v2 shows articles to people who never
+chose the feed (Explore, the front page), so the check now lives where the
+data comes in rather than only at the last line of defense. The release
+security review also put a daily cap on how many analytics events one network
+can add, and bounded the front page's server-side cache.
+
+**Headlines from feeds that pad their CDATA read cleanly.** The Economist writes
+every title as a CDATA section with line breaks around it, and the parser only
+unwrapped one that filled the tag exactly, so its headlines arrived starting
+with a literal `<![CDATA[`. Titles are rewritten the next time a feed is read,
+so the ones already stored fix themselves.
+
+**The server runs on Node 26**, the current LTS. Node 20 reached end of life in
+April. CI now builds both images, applies every migration to an empty database
+and audits dependencies on every pull request.
+
+### Upgrading a self-hosted instance
+
+1. **Pull the new images and restart.** The server applies its migrations by
+   itself at start (`prisma migrate deploy`). v2.0 adds columns and tables and
+   drops nothing, so your bookmarks are still there afterwards, just no longer
+   shown.
+2. **Convert the bookmarks, dry run first.** It prints, per account, what will
+   become a site, what will be removed and why, and what couldn't be reached.
+   It writes nothing.
+
+   ```bash
+   docker compose exec server node dist/scripts/migrateBookmarksToSites.js --dry-run
+   ```
+
+   Then run it for real without `--dry-run`. Anything whose site didn't answer
+   is left alone, so run it again later to retry those. `--user <name>` limits
+   it to one account. Outside Docker it's
+   `npm run migrate-bookmarks --workspace=server -- --dry-run`.
+3. **Before upgrading to v2.0.1, run it once more with `--final`.** That run
+   also removes the bookmarks that never answered. v2.0.1 drops the bookmark
+   tables, and they can't be dropped in v2.0, because migrations run at start,
+   before you could run the script. Sites behind bot protection (Stack Overflow,
+   npm, Etsy and eBay among them) refuse the fetcher and end up in this group.
+4. **New variable:** `ANALYTICS` (default on). Set it to `false` to record
+   nothing. Both compose files pass it through. The nightly rollup runs with the
+   feed scheduler, so `FEED_SCHEDULER=false` stops that too.
+5. **Moved:** the AI feature is at `/ask`, and `/explore/<id>` redirects there.
+   The landing page is at `/about`, and `/features/bookmarks` redirects to the
+   Sites page.
+6. **Admin:** with no sites picked under Admin → System → Front page, the
+   signed-out front page shows the whole suggested directory.
+
 ## v1.28.1 - Eighteen security advisories closed, nothing you will see
 
 **2026-12-04**
