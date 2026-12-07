@@ -101,6 +101,7 @@ interface AdminBlogPost {
 
 import { summarizeMetadata } from '../utils/auditMetadata';
 import AdminFrontPagePanel from '../components/AdminFrontPagePanel';
+import AdminAnalyticsPanel from '../components/AdminAnalyticsPanel';
 import { ModerationReport, ReportStatus, AdminThread, AdminThreadComment } from '../types';
 
 // Re-exported shape only: which tabs exist is the URL helper's business, since
@@ -583,6 +584,7 @@ const SECTION_ICONS: Record<AdminSection, string> = {
 // title that restated it was a label for a label.
 const TAB_LABELS: Record<Tab, string> = {
   overview: 'Overview',
+  analytics: 'Analytics',
   users: 'Users',
   reports: 'Reports',
   comments: 'Comments',
@@ -3347,6 +3349,8 @@ export default function AdminPage({
           )}
 
           {tab === 'frontpage' && <AdminFrontPagePanel />}
+
+          {tab === 'analytics' && <AdminAnalyticsPanel />}
 
           {tab === 'errors' && (
             <div className={styles.body}>

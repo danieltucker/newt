@@ -4,6 +4,7 @@ import SiteFooter from '../components/SiteFooter';
 import NewtMark from '../components/NewtMark';
 import CloseButton from '../components/CloseButton';
 import { markJustSignedUp, clearJustSignedUp } from '../utils/welcome';
+import { track } from '../utils/analytics';
 
 interface Props {
   onLogin: (username: string, password: string) => Promise<{ requiresTotp: true; totpToken: string; username: string } | void>;
@@ -19,6 +20,9 @@ export default function AuthPage({
   onLogin, onRegister, onTotpVerify, initialTab = 'login', navigate,
 }: Props) {
   const [tab, setTab] = useState<'login' | 'register'>(initialTab);
+  // The second step of the signup funnel: the form was put in front of
+  // somebody, whether they arrived on /signup or switched tabs to it.
+  useEffect(() => { if (tab === 'register') track('signup_start'); }, [tab]);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -64,6 +68,7 @@ export default function AuthPage({
         markJustSignedUp();
         try {
           await onRegister(username, password);
+          track('signup_complete');
         } catch (err) {
           clearJustSignedUp();
           throw err;

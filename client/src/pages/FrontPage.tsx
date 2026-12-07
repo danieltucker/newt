@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiGet } from '../services/api';
 import { CommentPrefs, FeedArticle, SuggestedFeed } from '../types';
 import { ArticleCard, LAYOUT_OPTIONS, magazineVariants, RssLayout } from '../components/FeedPanel';
@@ -12,6 +12,7 @@ import { useCommentCounts } from '../hooks/useCommentCounts';
 import { profilePathFor } from '../utils/profileUrl';
 import { faviconUrl } from '../utils/color';
 import { hasSeenAbout, markAboutSeen, rememberFollowIntent } from '../utils/welcome';
+import { track, hostOf } from '../utils/analytics';
 import feedStyles from '../components/FeedPanel.module.css';
 import styles from './FrontPage.module.css';
 
@@ -68,13 +69,18 @@ export default function FrontPage({ navigate }: Props) {
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadingMore, setLoadingMore] = useState(false);
   const [layout, setLayout] = useState<RssLayout>(storedLayout);
+  // Read by `load`, which is created once and would otherwise see only the
+  // layout the page opened with.
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
   const [reading, setReading] = useState<FeedArticle | null>(null);
   const [prompt, setPrompt] = useState<AccountAction | null>(null);
   // Opens by itself once per browser. Marked seen as soon as it is shown rather
   // than when it is closed, so a visitor who navigates away from it with the
   // box still open isn't shown it a second time.
-  const [aboutOpen, setAboutOpen] = useState(() => !hasSeenAbout());
-  useEffect(() => { if (aboutOpen) markAboutSeen(); }, [aboutOpen]);
+  // Which way it opened, too, for the funnel: by itself or from the header.
+  const [about, setAbout] = useState<'auto' | 'header' | null>(() => (hasSeenAbout() ? null : 'auto'));
+  useEffect(() => { if (about) markAboutSeen(); }, [about]);
 
   useEffect(() => {
     document.title = 'Newt - a visual RSS reader';
@@ -96,6 +102,9 @@ export default function FrontPage({ navigate }: Props) {
       return [...base, ...data.sites.filter(s => !seen.has(s.url))];
     });
     setHasMore(data.hasMore);
+    // The click-through denominator: how many cards were put in front of the
+    // visitor, one event per page loaded rather than one per card.
+    if (page.length > 0) track('cards_shown', { surface: 'front', layout: layoutRef.current, count: page.length });
   }, []);
 
   useEffect(() => {
@@ -124,7 +133,7 @@ export default function FrontPage({ navigate }: Props) {
     : layout === 'magazine' ? feedStyles.gridMagazine
     : feedStyles.grid;
   const closePrompt = useCallback(() => setPrompt(null), []);
-  const closeAbout = useCallback(() => setAboutOpen(false), []);
+  const closeAbout = useCallback(() => setAbout(null), []);
 
   const go = (to: string) => (e: React.MouseEvent) => { e.preventDefault(); navigate(to); };
 
@@ -135,7 +144,7 @@ export default function FrontPage({ navigate }: Props) {
           <NewtMark className={styles.brandMark} />
           <span className={styles.brandName}>newt</span>
         </a>
-        <button type="button" className={styles.about} onClick={() => setAboutOpen(true)}>
+        <button type="button" className={styles.about} onClick={() => setAbout('header')}>
           What is Newt?
         </button>
         <span className={styles.spacer} />
@@ -201,6 +210,9 @@ export default function FrontPage({ navigate }: Props) {
                   onSave={() => setPrompt({ kind: 'save' })}
                   onRepost={() => setPrompt({ kind: 'repost' })}
                   onOpenReader={() => setReading(a)}
+                  onOpenLink={() => track('article_click', {
+                    surface: 'front', layout, domain: hostOf(a.link), feedItemId: a.id,
+                  })}
                   onViewProfile={name => navigate(profilePathFor(name))}
                 />
               ))}
@@ -244,7 +256,7 @@ export default function FrontPage({ navigate }: Props) {
         />
       )}
       {prompt && <AccountPrompt action={prompt} navigate={navigate} onClose={closePrompt} />}
-      {aboutOpen && !prompt && <AboutModal navigate={navigate} onClose={closeAbout} />}
+      {about && !prompt && <AboutModal navigate={navigate} onClose={closeAbout} how={about} />}
     </div>
   );
 }

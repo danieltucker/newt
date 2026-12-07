@@ -4,6 +4,7 @@ import { FeedArticle, FeedSubscription } from '../types';
 import { apiGet, apiPost } from '../services/api';
 import { favoriteSites, siteColor, siteFavicon, siteName } from '../utils/site';
 import { relTime } from '../utils/notifications';
+import { track, hostOf } from '../utils/analytics';
 
 // The top of Today: what's new from the sites you favorited, as big cover
 // cards, above the river. Favorites get more of the page (v2 plan, Phase 2);
@@ -40,7 +41,14 @@ export default function FavoritesBand({ sites, refreshKey, onUnreadCountsChange 
     if (!favoriteKey) { setArticles([]); return; }
     let cancelled = false;
     apiGet<{ articles: FeedArticle[] }>(`/api/v1/feeds/articles?favorites=1&limit=${FETCHED}`)
-      .then(d => { if (!cancelled) setArticles(d.articles.filter(a => !a.read).slice(0, SHOWN)); })
+      .then(d => {
+        if (cancelled) return;
+        const shown = d.articles.filter(a => !a.read).slice(0, SHOWN);
+        setArticles(shown);
+        // The band's click-through denominator. It has one layout of its own,
+        // so none is named.
+        if (shown.length > 0) track('cards_shown', { surface: 'favorites', count: shown.length });
+      })
       .catch(() => { if (!cancelled) setArticles([]); });
     return () => { cancelled = true; };
   }, [favoriteKey, refreshKey]);
@@ -50,6 +58,7 @@ export default function FavoritesBand({ sites, refreshKey, onUnreadCountsChange 
   const siteFor = (a: FeedArticle) => favorites.find(s => s.id === a.subscriptionId);
 
   function opened(a: FeedArticle) {
+    track('article_click', { surface: 'favorites', domain: hostOf(a.link), feedItemId: a.id });
     setArticles(prev => prev.filter(x => x.id !== a.id));
     apiPost<{ sites?: { id: string; unreadCount: number }[] }>('/api/v1/feeds/articles/read', { itemIds: [a.id] })
       .then(r => onUnreadCountsChange(r.sites ?? []))

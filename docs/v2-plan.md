@@ -370,24 +370,24 @@ leaks. Those come from first-party events stored in Postgres. No new
 third-party scripts are added. Decide whether Cloudflare Insights stays once
 first-party page views exist.
 
-- [ ] Schema: `AnalyticsEvent` (raw, 90-day retention) and `AnalyticsDaily` (rollup,
+- [x] Schema: `AnalyticsEvent` (raw, 90-day retention) and `AnalyticsDaily` (rollup,
       kept). Each event stores a type, a path *template* (e.g. `/s/:domain`, never
       the raw path or query string), referrer host, surface, optional
       `feedItemId`/`domain`, `userId` when signed in, and a daily-rotating
       visitor hash (salted hash of IP + UA). There's no cookie, so no consent banner.
-- [ ] Events:
+- [x] Events:
   - `page_view`
   - `article_click` (outbound click-through from a card, with surface and layout)
   - `site_follow` / `site_unfollow` / `site_favorite`
   - `search`: count and result-tab only, never the query text
   - `explore_follow`
   - Signed-out funnel: `about_open` → `signup_start` → `signup_complete` → `onboarding_complete`
-- [ ] Ingestion: `POST /api/v1/events` via `navigator.sendBeacon`, with schema
+- [x] Ingestion: `POST /api/v1/events` via `navigator.sendBeacon`, with schema
       validation, per-IP rate limit, a bot user-agent filter, and Do-Not-Track
       and Global Privacy Control honored. `ANALYTICS=false` switches it off for
       self-hosters (add it to both compose files and `.env.example`).
-- [ ] Nightly rollup job, run by the existing scheduler
-- [ ] **Admin → Analytics** section:
+- [x] Nightly rollup job, run by the existing scheduler
+- [x] **Admin → Analytics** section:
   - Views and unique visitors over time
   - Top pages
   - Click-through rate by surface and layout
@@ -395,7 +395,7 @@ first-party page views exist.
   - The signup funnel
   - Follows and favorites over time
   - Load the `dataviz` skill before building the charts
-- [ ] Privacy note in README "Security Notes" and on `/self-hosting`
+- [x] Privacy note in README "Security Notes" and on `/self-hosting`
 
 ## Phase 6 · Release
 
@@ -478,3 +478,12 @@ All open questions are settled. See the decision log.
 | 2026-12-07 | Marketing sections, in order: Sites & favorites, Feeds, Explore, Reading list, Notes, Posts, Together, **Ask** (new, last) | The reader first, then what makes it more useful. Ask is last because it is the one section that needs something the reader brings |
 | 2026-12-07 | The Ask screenshot is a seeded, shared thread about one of the showcase account's own posts, taken at `/e/<id>` | The answer is written by the seed, not a model, and a made-up summary of a real publication's article is not something a marketing shot gets to show. `/ask/<id>` says "needs a model" for an account without one |
 | 2026-12-07 | `ts-node-dev` replaced by `tsx` on **both** `master` and `v2`, as two PRs | Dependabot flagged the glob advisory on the default branch, and an alert only closes when that branch's lockfile changes. `master` would otherwise carry it until v2.0 ships. The two `server/package.json` files differ (`v2` added `migrate-bookmarks`), so one branch would have merged into the other with a conflict |
+| 2026-12-08 | Events are sent with `fetch(..., { keepalive: true })`, not `navigator.sendBeacon` | A beacon can't carry the Authorization header, so a signed-in reader's events would have arrived as a stranger's. `keepalive` survives the page closing the same way. The queue is flushed just before the signed-in identity changes, so the signup form's own events aren't credited to the account it creates |
+| 2026-12-08 | The visitor hash's salt is random, one per UTC day, stored in `AnalyticsSalt` and deleted the next day | Stored so a restart mid-day doesn't count everybody twice; deleted so an old hash can never be recomputed from an IP. It also means visitors can't be counted across days, and the panel says "visitor-days" rather than pretend otherwise |
+| 2026-12-08 | Pages are route templates from a fixed list held on both sides; the server refuses any other path, and a test fails if the client's list drifts | The privacy promise is enforced where data is stored, not trusted to the page that sent it |
+| 2026-12-08 | Added a `cards_shown` event (one per page of cards, with a count) | Click-through rate needs a denominator, and nothing in the planned list recorded how many cards were drawn |
+| 2026-12-08 | `explore_follow` is `site_follow` with `surface: explore`; every follow carries where it started (sidebar, explore, onboarding, OPML, site page, manager) | One event, split by source in the chart, rather than an Explore follow counted twice |
+| 2026-12-08 | Rollup: `AnalyticsDaily(day, metric, key, events, visitors)`, written by the feed scheduler on the first tick of each UTC day, catching up any finished day still missing one. The report reads it for past days and aggregates today live through the same query | One aggregation for both means today's numbers and tomorrow's rollup can't disagree. `FEED_SCHEDULER=false` stops the rollup too (documented) |
+| 2026-12-08 | Analytics is a second tab under Admin → Overview, not a fifth section | The section row is kept four wide so it survives a narrow window |
+| 2026-12-08 | Cloudflare Web Analytics stays for now | The plan said to decide once first-party page views exist. They exist from this release; compare the two for a few weeks before removing the CSP allowance |
+| 2026-12-08 | The signup site picker now sends each directory entry's site address with the follow | A feed is often served from another host (feeds.arstechnica.com); without it, the follow was recorded against the wrong host and the tile used the feed host's favicon |

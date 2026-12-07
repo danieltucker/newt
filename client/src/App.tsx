@@ -45,6 +45,12 @@ import { parseSharedExplorePath } from './utils/exploreShareUrl';
 import { isSettingsPath, parseSettingsSection } from './utils/settingsUrl';
 import { isSearchPath, parseSearchQuery, parseSearchFilter } from './utils/searchUrl';
 import { isAdminPath, parseAdminTab, parseAdminReportId } from './utils/adminUrl';
+import { track } from './utils/analytics';
+
+// The outside page that sent this visitor, sent with the first page view only.
+// Every later view in the tab came from this app, and document.referrer would
+// keep naming the original site for all of them.
+let referrerSent = false;
 
 // The two routes that render the sign-in form. Everything else a signed-out
 // visitor asks for is either a public page or the front page.
@@ -192,6 +198,16 @@ export default function App() {
   useEffect(() => {
     if (accessToken && username && AUTH_PATHS.includes(path)) navigate('/');
   }, [accessToken, username, path, navigate]);
+
+  // One page view per address, as a route template (see utils/analytics). After
+  // the auth check, so a reload counts the page it lands on rather than the
+  // blank frame before it, and never for an old address that is about to be
+  // rewritten (legacyTarget), which would count one visit as two pages.
+  useEffect(() => {
+    if (loading || legacyTarget) return;
+    track('page_view', referrerSent ? {} : { referrer: document.referrer });
+    referrerSent = true;
+  }, [path, loading, legacyTarget]);
 
   if (loading) return null;
   // One frame of nothing while the effect above rewrites the address, rather

@@ -19,6 +19,7 @@ const MODELS = [
   'adminAction', 'commentRevision', 'errorLog', 'feedFetchLog', 'blockedDomain',
   'researchThread', 'researchMessage',
   'articleArchive', 'articleArchiveFeed', 'frontPageFeed',
+  'analyticsEvent', 'analyticsSalt', 'analyticsDaily',
 ] as const;
 
 const METHODS = [

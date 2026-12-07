@@ -121,6 +121,16 @@ front page from its first visit.
 After signing up, picking sites is step two of the same flow, and any site the
 visitor tried to follow on the front page is already ticked.
 
+### Analytics (admin only)
+
+**Admin → Overview → Analytics** shows page views and visitors over time, the
+pages people land on and where they came from, which sites readers are sent
+to, click-through by surface and card layout, follows and favorites, and the
+signup funnel from "What is Newt?" to a finished site picker. It is first-party
+(no third-party script) and records nothing that identifies a visitor; Security
+Notes has the details. A nightly job, run by the feed scheduler, rolls each day
+up into totals that are kept; the raw events go after 90 days.
+
 ### Search
 
 The box in the header searches here first. A plain query opens **`/search`**: six
@@ -360,7 +370,8 @@ The optional ones, all passed through by both compose files, and all in
 | `SHELL_ORIGIN` | Where the server fetches the built `index.html` to wrap its server-rendered pages in. The client service by name; change it only if that service is renamed. |
 | `OPERATOR_LLM_PRIVATE_HOSTS` | Comma-separated hosts the instance's own model may reach inside your network. Empty means public endpoints only. |
 | `OPERATOR_LLM_BASE_URL` / `_MODEL` / `_KEY` | How the site model was configured before the admin panel existed. Still honoured as a fallback when no endpoint has been added in Admin → AI → Models. |
-| `FEED_SCHEDULER` / `AI_QUEUE` | `false` on either switches off the background feed poller or the AI job worker. |
+| `FEED_SCHEDULER` / `AI_QUEUE` | `false` on either switches off the background feed poller or the AI job worker. The nightly analytics rollup runs with the feed poller. |
+| `ANALYTICS` | `false` stops first-party analytics recording anything new. See Security Notes for what it records. |
 
 A variable only reaches the server if it is listed under `server.environment` in
 the compose file you are running. Both files carry the full set above, so setting
@@ -507,6 +518,16 @@ newt/
   `OPERATOR_LLM_PRIVATE_HOSTS` on the host machine and nowhere else, and
   connected to over an agent pinned to the address just validated. An admin web
   session cannot grant this.
+- **Analytics are first-party, admin-only and hold nothing that identifies a
+  visitor.** No cookies and nothing stored in the browser. A page is recorded as
+  its route (`/u/:user`, never the name), a referrer as its host, a search as its
+  tab and result count, never the words. A visitor is `sha256(daily salt + IP +
+  user agent)`: the salt is random, lives one UTC day and is then deleted, so a
+  hash can't be traced back to an address and no one is recognisable from one
+  day to the next. Raw events are deleted after 90 days; the daily totals that
+  remain have no visitors or accounts in them, and deleting an account deletes
+  its events. Browsers sending Do Not Track or Global Privacy Control, and known
+  bots, are never recorded. `ANALYTICS=false` turns it off.
 - **The signed-out front page reads only the reviewed suggested directory.**
   `GET /api/v1/public/feed` has no auth by design, touches no per-account table,
   is cached for a minute and limited to 60 requests a minute per IP.

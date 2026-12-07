@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import CloseButton from './CloseButton';
 import NewtMark from './NewtMark';
 import { SECTIONS } from '../marketing/sections';
+import { track } from '../utils/analytics';
 import styles from './AboutModal.module.css';
 
 // "What is Newt?", over the public feed.
@@ -16,6 +17,8 @@ import styles from './AboutModal.module.css';
 interface Props {
   navigate: (to: string) => void;
   onClose: () => void;
+  /** Opened by itself on a first visit, or from the header button. */
+  how: 'auto' | 'header';
 }
 
 // The landing page's three-part argument, shortened. Keep the two in step:
@@ -26,8 +29,11 @@ const POINTS: [string, string][] = [
   ['It points outward.', 'Headlines open the site that wrote them, so the traffic goes where the work was done.'],
 ];
 
-export default function AboutModal({ navigate, onClose }: Props) {
+export default function AboutModal({ navigate, onClose, how }: Props) {
   const card = useRef<HTMLDivElement>(null);
+
+  // The top of the signup funnel. Once per opening.
+  useEffect(() => { track('about_open', { surface: how }); }, [how]);
 
   useEffect(() => {
     card.current?.focus();

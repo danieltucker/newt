@@ -1,6 +1,18 @@
 let accessToken: string | null = null;
 
+// Told just before the signed-in identity changes (sign in, sign up, sign
+// out), while the old token is still the one requests carry. Analytics uses it
+// to send what it queued under the old identity: without it, the signup form's
+// own page view went out after signup, carrying the new account.
+const identityListeners = new Set<() => void>();
+
+export function beforeIdentityChange(fn: () => void): () => void {
+  identityListeners.add(fn);
+  return () => { identityListeners.delete(fn); };
+}
+
 export function setAccessToken(token: string | null) {
+  if ((token === null) !== (accessToken === null)) identityListeners.forEach(fn => fn());
   accessToken = token;
 }
 

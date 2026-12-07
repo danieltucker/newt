@@ -12,7 +12,7 @@
  */
 
 export type AdminTab =
-  | 'overview' | 'users' | 'reports' | 'comments' | 'blog' | 'ai' | 'feeds' | 'frontpage' | 'errors' | 'audit';
+  | 'overview' | 'analytics' | 'users' | 'reports' | 'comments' | 'blog' | 'ai' | 'feeds' | 'frontpage' | 'errors' | 'audit';
 
 /**
  * The four groups the nav offers, each holding one or more views.
@@ -49,7 +49,9 @@ export interface AdminSectionDef {
 }
 
 export const ADMIN_SECTIONS: readonly AdminSectionDef[] = [
-  { id: 'overview',   label: 'Overview',   tabs: ['overview'] },
+  // Analytics sits under Overview rather than as a fifth section: both answer
+  // "how is the instance doing", and the top row stays four wide (see above).
+  { id: 'overview',   label: 'Overview',   tabs: ['overview', 'analytics'] },
   { id: 'moderation', label: 'Moderation', tabs: ['reports', 'users', 'comments', 'blog'] },
   // Front page sits beside Feeds: it is a choice about which feeds the
   // instance shows to strangers, and the feed health it depends on is one tab

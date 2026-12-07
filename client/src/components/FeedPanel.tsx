@@ -24,6 +24,7 @@ import { favoriteSites, siteName } from '../utils/site';
 import { encodeFavorites, decodeFavorites, currentFavorites, favoritesOptions } from '../utils/favoritesFilter';
 import { hideWithoutMovingThePage } from '../utils/scrollAnchor';
 import { saveCountLabel } from '../utils/saveCount';
+import { track, hostOf } from '../utils/analytics';
 import styles from './FeedPanel.module.css';
 
 export type RssLayout = 'list' | 'cards' | 'magazine';
@@ -436,6 +437,10 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
    * Only the list is dense enough to need it; cards and magazine are unchanged.
    */
   const effectivePageSize = layout === 'list' ? pageSize * 3 : pageSize;
+  // For the analytics in `load`, without making the layout one of its deps:
+  // a new `load` reloads the river, and switching cards to magazine shouldn't.
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
 
   const load = useCallback(async (offset = 0, existing: FeedArticle[] = []) => {
     offset === 0 ? setLoading(true) : setLoadingMore(true);
@@ -446,6 +451,10 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
       const data: { articles: FeedArticle[]; total: number; unread?: number; loadedAt?: string } = await r.json();
       const merged = offset === 0 ? data.articles : [...existing, ...data.articles];
       setArticles(merged);
+      // The click-through denominator, one event per page of cards.
+      if (data.articles.length > 0) {
+        track('cards_shown', { surface: 'feed', layout: layoutRef.current, count: data.articles.length });
+      }
       setTotal(data.total);
       if (typeof data.unread === 'number') setUnreadTotal(data.unread);
       // Only a fresh first page is a new watermark. A "load more" is this same
@@ -1251,7 +1260,10 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
             commentCount={commentCounts[a.link] ?? 0}
             saveCount={saveCounts[a.link] ?? 0}
             onOpenReader={() => { markRead([a.id]); setReading(a); }}
-            onOpenLink={() => markRead([a.id])}
+            onOpenLink={() => {
+              markRead([a.id]);
+              track('article_click', { surface: 'feed', layout, domain: hostOf(a.link), feedItemId: a.id });
+            }}
             onViewProfile={onViewProfile}
             onOpenSite={onOpenSite}
             onAsk={onAsk}

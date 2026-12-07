@@ -15,6 +15,8 @@ import adminAiRoutes from './routes/adminAi';
 import adminSiteModelRoutes from './routes/adminSiteModels';
 import adminFrontPageRoutes from './routes/adminFrontPage';
 import publicFeedRoutes from './routes/publicFeed';
+import eventRoutes from './routes/events';
+import adminAnalyticsRoutes from './routes/adminAnalytics';
 import accountRoutes from './routes/account';
 import commentRoutes from './routes/comments';
 import articleRoutes from './routes/articles';
@@ -152,6 +154,8 @@ const apiLimiter = rateLimit({
 app.use('/api/v1/auth', authLimiter, authRoutes);
 // The signed-out front page. No auth on purpose; see routes/publicFeed.ts.
 app.use('/api/v1/public', apiLimiter, publicFeedRoutes);
+// First-party analytics. Signed-out visitors too, on purpose; see routes/events.ts.
+app.use('/api/v1/events', apiLimiter, eventRoutes);
 app.use('/api/v1/feeds', apiLimiter, feedRoutes);
 app.use('/api/v1/reading-list', apiLimiter, readingListRoutes);
 app.use('/api/v1/reading-folders', apiLimiter, readingFolderRoutes);
@@ -169,6 +173,7 @@ app.use('/api/v1/totp', apiLimiter, totpRoutes);
 app.use('/api/v1/admin/ai', apiLimiter, adminAiRoutes);
 app.use('/api/v1/admin/site-models', apiLimiter, adminSiteModelRoutes);
 app.use('/api/v1/admin/front-page', apiLimiter, adminFrontPageRoutes);
+app.use('/api/v1/admin/analytics', apiLimiter, adminAnalyticsRoutes);
 app.use('/api/v1/admin', apiLimiter, adminRoutes);
 app.use('/api/v1/account', apiLimiter, accountRoutes);
 app.use('/api/v1/comments', apiLimiter, commentRoutes);

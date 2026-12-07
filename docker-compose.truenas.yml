@@ -55,6 +55,9 @@ services:
       REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-true}
       # Console ping/tracert endpoints — keep false on an internet-facing deployment.
       CONSOLE_ENABLED: ${CONSOLE_ENABLED:-false}
+      # First-party analytics (Admin → Overview → Analytics). No cookies, no IP
+      # addresses kept. false stops anything new being recorded.
+      ANALYTICS: ${ANALYTICS:-true}
       # Model-training and AI-answer crawlers (GPTBot, ClaudeBot, CCBot, …).
       # 'deny' is the default and what robots.txt will say; set to 'allow' to let
       # them in. Denying is reversible and allowing is not, which is the only

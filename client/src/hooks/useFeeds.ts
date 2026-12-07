@@ -1,6 +1,17 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiGet, apiPost, apiPatch, apiPut, apiDelete } from '../services/api';
 import { FeedSubscription, FeedFolder, SuggestedFeed } from '../types';
+import { track, hostOf, Surface } from '../utils/analytics';
+
+/**
+ * The site a subscription is, for analytics: its siteDomain's host when it has
+ * one, since a feed is often served from elsewhere (feeds.arstechnica.com is
+ * Ars Technica), and the feed's own host when it doesn't.
+ */
+function siteHost(sub: Pick<FeedSubscription, 'url' | 'siteDomain'>): string | null {
+  if (sub.siteDomain) return hostOf(sub.siteDomain.includes('://') ? sub.siteDomain : `https://${sub.siteDomain}`);
+  return hostOf(sub.url);
+}
 
 interface FeedsResponse {
   folders: FeedFolder[];
@@ -22,6 +33,11 @@ function byPosition<T extends { position: number }>(rows: T[]): T[] {
  */
 export function useFeeds(accessToken: string | null) {
   const [subscriptions, setSubscriptions] = useState<FeedSubscription[]>([]);
+  // The current list, for the analytics calls below, which need a site's
+  // address after an await. A state updater can't be read from: React runs it
+  // when it renders, which may be after the line that wanted the answer.
+  const subsRef = useRef(subscriptions);
+  subsRef.current = subscriptions;
   const [folders, setFolders] = useState<FeedFolder[]>([]);
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -50,7 +66,11 @@ export function useFeeds(accessToken: string | null) {
    */
   const addFeed = useCallback(async (
     url: string,
-    opts: { name?: string; feedFolderId?: string | null; skipValidation?: boolean; siteUrl?: string; favorite?: boolean } = {},
+    opts: {
+      name?: string; feedFolderId?: string | null; skipValidation?: boolean; siteUrl?: string; favorite?: boolean;
+      /** Where the follow started, for the admin's follows-by-source chart. */
+      surface?: Surface;
+    } = {},
   ) => {
     let sub = await apiPost<FeedSubscription>('/api/v1/feeds', {
       url,
@@ -62,6 +82,11 @@ export function useFeeds(accessToken: string | null) {
       sub = { ...sub, ...(await apiPatch<FeedSubscription>(`/api/v1/feeds/${sub.id}`, { favorite: true })) };
     }
     setSubscriptions(prev => byPosition([...prev, sub]));
+    // Counted here, after the server said yes, rather than where the button
+    // is: a follow the server refused (no feed found) is not a follow.
+    const domain = siteHost(sub);
+    track('site_follow', { surface: opts.surface ?? 'sidebar', domain });
+    if (opts.favorite) track('site_favorite', { surface: opts.surface ?? 'sidebar', domain });
     return sub;
   }, []);
 
@@ -72,9 +97,11 @@ export function useFeeds(accessToken: string | null) {
    */
   const addFeeds = useCallback(async (
     feeds: Array<{ url: string; name?: string; category?: string; feedFolderId?: string | null; siteUrl?: string }>,
+    surface: Surface = 'manager',
   ) => {
     const result = await apiPost<{ added: FeedSubscription[]; skipped: { url: string; reason: string }[] }>(
       '/api/v1/feeds/batch', { feeds });
+    for (const sub of result.added ?? []) track('site_follow', { surface, domain: siteHost(sub) });
     await load();
     return result;
   }, [load]);
@@ -84,6 +111,7 @@ export function useFeeds(accessToken: string | null) {
     updates: { name?: string; url?: string; feedFolderId?: string | null; favorite?: boolean; color?: string | null; siteDomain?: string | null },
   ) => {
     const sub = await apiPatch<FeedSubscription | { ok: true }>(`/api/v1/feeds/${id}`, updates);
+    if (updates.favorite === true && 'id' in sub) track('site_favorite', { surface: 'sidebar', domain: siteHost(sub) });
     // `{ ok: true }` means nothing changed (favoriting a favorite).
     if ('id' in sub) setSubscriptions(prev => byPosition(prev.map(s => s.id === id ? { ...s, ...sub } : s)));
     return sub;
@@ -103,6 +131,8 @@ export function useFeeds(accessToken: string | null) {
     }));
     try {
       await apiPatch(`/api/v1/feeds/${id}`, { favorite });
+      const site = subsRef.current.find(s => s.id === id);
+      if (favorite) track('site_favorite', { surface: 'sidebar', domain: site ? siteHost(site) : null });
     } catch (err) {
       if (previous) { const p = previous; setSubscriptions(prev => prev.map(s => s.id === id ? p : s)); }
       throw err;
@@ -142,8 +172,10 @@ export function useFeeds(accessToken: string | null) {
   }, [applyUnreadCounts]);
 
   const removeFeed = useCallback(async (id: string) => {
+    const site = subsRef.current.find(s => s.id === id);
     await apiDelete(`/api/v1/feeds/${id}`);
     setSubscriptions(prev => prev.filter(s => s.id !== id));
+    track('site_unfollow', { domain: site ? siteHost(site) : null });
   }, []);
 
   const createFolder = useCallback(async (name: string, color?: string) => {
