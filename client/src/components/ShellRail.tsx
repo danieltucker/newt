@@ -16,12 +16,12 @@ import { useRailMarker } from '../hooks/useRailMarker';
  * Zones, top to bottom:
  *
  *   Places      where you can go. Short, fixed, every row a real route.
- *   Bookmarks   what you have kept: the pinned tiles, then the folder tree.
+ *   Sites       what you follow: the favorite tiles, then the folders.
  *
  * Pinned sits directly above the folders rather than above everything, because
- * pinned links and folders are the same subject and reading them as one block is
+ * favorites and folders are the same subject and reading them as one block is
  * what makes the rail scannable. It still outlives the tree changing with the
- * place - once Feed and Reading have their own trees, the bookmarks group stays
+ * place - once Feed and Reading have their own trees, the sites group stays
  * where it is and the tree above it is what swaps.
  *
  * There is one presentation and no collapsed variant. A folded icons-only rail
@@ -37,17 +37,17 @@ import { useRailMarker } from '../hooks/useRailMarker';
  */
 
 interface Props {
-  /** Adds the Explore row. Gated as the old avatar menu gated it. */
+  /** Adds the Ask row. Gated as the old avatar menu gated it. */
   hasModel?: boolean;
   /** Pathname, so the current place highlights. Not the full URL. */
   path: string;
   navigate: (to: string) => void;
 
-  /** The pinned-bookmark tiles, at the head of the bookmarks group. */
+  /** The favorite tiles, at the head of the sites group. */
   pinned?: ReactNode;
   /** The folder tree. */
   tree?: ReactNode;
-  /** What the bookmarks group is called this time. */
+  /** What the sites group is called. */
   treeLabel?: string;
 
   /**
@@ -68,6 +68,10 @@ const PlaceIcon = ({ id }: { id: string }) => {
     case 'posts':
       return <svg {...p}><path d="M4 20h4l10-10a2.5 2.5 0 0 0-3.5-3.5L4.5 16.5z" /><path d="M14 6.5 17.5 10" /></svg>;
     case 'explore':
+      // A compass: going out to look. The sparkle below was Explore's until
+      // v2 and stayed with the AI feature when it became Ask.
+      return <svg {...p}><circle cx="12" cy="12" r="8" /><path d="m15.2 8.8-1.9 4.5-4.5 1.9 1.9-4.5z" /></svg>;
+    case 'ask':
       // Centred at 12,12 like the others. Drawn from 3.5 to 17.5 it sat a
       // unit and a half high in a 24-unit box, which on a row of three icons
       // is the one that looks like it slipped.
@@ -79,7 +83,7 @@ const PlaceIcon = ({ id }: { id: string }) => {
 
 export default function ShellRail({
   hasModel, path, navigate,
-  pinned, tree, treeLabel = 'Bookmarks', onNavigated,
+  pinned, tree, treeLabel = 'Sites', onNavigated,
 }: Props) {
   const places = railPlaces({ hasModel });
   const active = activeRailPlace(path);
@@ -131,9 +135,9 @@ export default function ShellRail({
         })}
       </div>
 
-      {/* ── Bookmarks: the pinned tiles and the folder tree, as one subject ── */}
+      {/* ── Sites: the favorite tiles and the folders, as one subject ── */}
       {(pinned || tree) && (
-        <div className={styles.bookmarks}>
+        <div className={styles.sites}>
           <div className={styles.zoneLabel}>{treeLabel}</div>
           {pinned && <div className={styles.pinned}>{pinned}</div>}
           {tree && <div className={styles.treeBody}>{tree}</div>}

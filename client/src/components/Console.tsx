@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import styles from './Console.module.css';
-import { Folder } from '../types';
-import { apiFetch } from '../services/api';
+import { FeedFolder as Folder } from '../types';
+import { apiFetch, apiErrorText } from '../services/api';
 import { parseDomain, deriveName, deriveColor, faviconUrl } from '../utils/color';
 
 // A pending `add` flow: whatever the user left out is collected one line at a
@@ -85,7 +85,7 @@ const COMMANDS: Record<string, Command> = {
         col('add',       'add site <domain> …  ·  add folder <name> …'),
         '',
         'Navigation',
-        col('folder',    'folder <name>  - Switch to a folder'),
+        col('folder',    'folder <name>  - Open a folder in the sidebar'),
         '',
         'System',
         col('theme',     'theme <dark|light|auto>  - Switch UI theme'),
@@ -104,13 +104,14 @@ const COMMANDS: Record<string, Command> = {
     usage: 'add site <domain> [name] [folder]  ·  add folder <name> [#color]',
     help: [
       'add site <domain> [name] [folder]',
-      '   Add a bookmark. Anything left out is asked for one line at a time.',
+      '   Follow a site. It needs an RSS feed; Newt looks for one and says if',
+      '   there is none. Anything left out is asked for one line at a time.',
       '     domain   The site address, e.g. example.com (must contain a dot)',
       '     name     Optional label; defaults to a name from the domain',
       '     folder   An existing folder (by name, or number when prompted)',
       '',
       'add folder <name> [#color]',
-      '   Create a folder and switch to it.',
+      '   Create a folder for sites.',
       '     name     The folder name, e.g. Work or Reading List',
       '     #color   Optional hex color; defaults to one picked from the name',
       '',
@@ -141,9 +142,9 @@ const COMMANDS: Record<string, Command> = {
     desc: 'Clear local cache & reload',
     usage: 'cache clear',
     help: [
-      'Clears this browser\'s cached bookmarks, pinned sites and sidebar state,',
+      'Clears this browser\'s cached sidebar state (which folders are open),',
       'then reloads so everything is refetched fresh from the server. Use it if',
-      'bookmarks, folders or pins look stale or out of sync.',
+      'the sidebar looks stale or out of sync.',
       '',
       '  cache clear   Clear the local cache and reload',
     ],
@@ -153,7 +154,7 @@ const COMMANDS: Record<string, Command> = {
       try {
         for (let i = localStorage.length - 1; i >= 0; i--) {
           const k = localStorage.key(i);
-          if (k && (k.startsWith('bfc_') || k.startsWith('bpc_') || k.startsWith('sidebarExpanded_'))) {
+          if (k && (k.startsWith('bfc_') || k.startsWith('bpc_') || k.startsWith('sidebarExpanded_') || k.startsWith('siteFoldersExpanded_'))) {
             localStorage.removeItem(k);
           }
         }
@@ -474,8 +475,10 @@ export default function Console({ folders, theme, isAdmin, onSelectFolder, onCre
         color: deriveColor(d.domain),
       });
       push(`Added ${d.domain} as "${name}" to ${folder.name}.`);
-    } catch {
-      push('Could not add the site - try again.', 'error');
+    } catch (e) {
+      // The server says why ("No RSS or Atom feed found at …"), which is the
+      // answer the person needs; a generic retry would send them round again.
+      push(apiErrorText(e, 'Could not add the site - try again.'), 'error');
     } finally {
       setRunning(false);
     }

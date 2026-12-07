@@ -13,7 +13,7 @@ import { webSearchUrl, webEngine } from '../utils/webSearch';
 // Telling someone to "search the web" in the box that no longer does that by
 // default is the kind of small lie that costs a reader one confused search.
 const HINTS = [
-  'Search Newt - articles, posts, explores, your saves and notes',
+  'Search Newt - articles, posts, Ask threads, your saves and notes',
   'Ask Claude anything with /c your question',
   'Press Enter to search everything here - try #tag',
   'The web is a keystroke away: /g Google · /d DuckDuckGo · /b Bing · /br Brave',
@@ -49,7 +49,8 @@ function isUrl(s: string): boolean {
   return /^[a-z0-9-]+\.[a-z]{2,}(\/|$)/i.test(noProto);
 }
 
-interface BookmarkHint {
+/** A site you follow: `domain` is its address (host plus any path), as utils/site gives it. */
+interface FollowedSiteHint {
   id: string;
   domain: string;
   name: string;
@@ -82,7 +83,7 @@ type Suggestion =
   | { kind: 'ask';      text: string }
   | { kind: 'reference'; id: string; title: string; source: string; url: string }
   | { kind: 'note';     id: string; title: string; snippet: string }
-  | { kind: 'bookmark'; id: string; name: string; domain: string }
+  | { kind: 'followed'; id: string; name: string; domain: string }
   | { kind: 'article';  id: string; title: string; source: string; url: string; matchedTag?: string }
   | { kind: 'site';     text: string }
   | { kind: 'search';   text: string; url: string }
@@ -92,7 +93,8 @@ type Suggestion =
 interface Props {
   searchEngine?: string;
   searchNewTab?: boolean;
-  bookmarks?: BookmarkHint[];
+  /** The sites you follow, offered by name or address and opened directly. */
+  sites?: FollowedSiteHint[];
   readingItems?: ArticleHint[];
   notes?: NoteHint[];
   onOpenNote?: (id: string, query: string) => void;
@@ -138,7 +140,7 @@ interface Props {
 export default function SearchBar({
   searchEngine = 'google',
   searchNewTab = true,
-  bookmarks = [],
+  sites = [],
   readingItems = [],
   notes = [],
   onOpenNote,
@@ -265,10 +267,10 @@ export default function SearchBar({
     }
 
     if (!tagOnly) {
-      bookmarks
+      sites
         .filter(b => b.name.toLowerCase().includes(q) || b.domain.toLowerCase().includes(q))
         .slice(0, 5)
-        .forEach(b => results.push({ kind: 'bookmark', id: b.id, name: b.name, domain: b.domain }));
+        .forEach(b => results.push({ kind: 'followed', id: b.id, name: b.name, domain: b.domain }));
     }
 
     readingItems
@@ -307,7 +309,7 @@ export default function SearchBar({
     }
 
     return results;
-  }, [value, bookmarks, readingItems, feedHits, notes, onOpenNote, onAsk, onSearch, referenceTerm, searchEngine]);
+  }, [value, sites, readingItems, feedHits, notes, onOpenNote, onAsk, onSearch, referenceTerm, searchEngine]);
 
   function navigate(url: string) {
     if (searchNewTab) {
@@ -340,7 +342,7 @@ export default function SearchBar({
       setValue('');
       setOpen(false);
       setSelectedIndex(-1);
-    } else if (item.kind === 'bookmark') {
+    } else if (item.kind === 'followed') {
       navigate(bookmarkHref(item.domain));
     } else if (item.kind === 'site') {
       onSearch?.(item.text);
@@ -539,7 +541,7 @@ export default function SearchBar({
                   </span>
                   <span className={styles.resultSub}>
                     {item.text
-                      ? 'Opens in Explore, with whatever you have open as context'
+                      ? 'Opens in Ask, with whatever you have open as context'
                       : 'Type your question…'}
                   </span>
                 </div>
@@ -572,7 +574,7 @@ export default function SearchBar({
                 <span className={styles.badge}>Note</span>
               </div>
             );
-            if (item.kind === 'bookmark') return (
+            if (item.kind === 'followed') return (
               <div key={item.id} className={`${styles.result} ${sel ? styles.resultSel : ''}`}
                 onMouseDown={() => handleMouseDown(item)} onMouseEnter={() => setSelectedIndex(i)}>
                 <img src={faviconUrl(item.domain)} alt="" className={styles.favicon} />
@@ -580,7 +582,7 @@ export default function SearchBar({
                   <span className={styles.resultLabel}>{item.name}</span>
                   <span className={styles.resultSub}>{item.domain}</span>
                 </div>
-                <span className={styles.badge}>Bookmark</span>
+                <span className={styles.badge}>Site</span>
               </div>
             );
             if (item.kind === 'article') return (
@@ -640,7 +642,7 @@ export default function SearchBar({
                 <div className={styles.resultText}>
                   <span className={styles.resultLabel}>Search for <strong>{item.text}</strong></span>
                   <span className={styles.resultSub}>
-                    Articles, posts, explores, your saves and notes
+                    Articles, posts, Ask threads, your saves and notes
                   </span>
                 </div>
                 <span className={styles.badge}>Newt</span>

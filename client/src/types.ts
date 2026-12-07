@@ -16,26 +16,33 @@ export interface FeedSubscription {
   /** The publisher's own title, from the shared Feed row. May be "". */
   title?: string;
   lastCheckedAt?: string | null;
+  /** Favorites fill the tile grid at the top of the sidebar. */
+  favorite?: boolean;
+  /** When it became a favorite; orders the favorites, oldest first. */
+  favoritedAt?: string | null;
+  /** A tint somebody chose (#RRGGBB). Null means derive it from the site. */
+  color?: string | null;
+  /**
+   * Where the site lives, as bookmarks stored it: host plus any path, no
+   * scheme unless http (`github.com/someone`). Null means the feed's own host.
+   * See utils/site for everything derived from it.
+   */
+  siteDomain?: string | null;
+  /** Articles neither read nor dismissed, capped at 100. From GET /feeds and every read-state change. */
+  unreadCount?: number;
+  /** An icon to use instead of the favicon: a followed person's avatar. */
+  iconUrl?: string | null;
 }
 
 /**
- * A category in the feed reader - "Tech news", "Local", "Auto". Deliberately
- * separate from bookmark `Folder`: the feed is one river you read on its own
- * terms, and where a *link* is filed says nothing about its publisher.
+ * A folder of sites - "Tech news", "Local", "Auto". Called a "category" before
+ * v2 and still `feedFolderId` in the API; the interface says Folder.
  */
 export interface FeedFolder {
   id: string;
   name: string;
   color: string;
   position: number;
-}
-
-/** A bookmark whose site has a feed the user isn't following yet. */
-export interface ImportableFeed {
-  id: string;
-  name: string;
-  domain: string;
-  feedUrl: string;
 }
 
 /** One of the curated feeds offered on first run and in Discover. */
@@ -50,13 +57,6 @@ export interface SuggestedFeed {
   access?: 'metered' | 'subscriber';
 }
 
-export interface Folder {
-  id: string;
-  name: string;
-  color: string;
-  position: number;
-}
-
 export interface FeedArticle {
   id: string;
   feedUrl: string;
@@ -65,6 +65,10 @@ export interface FeedArticle {
   source: string;
   /** The category of the subscription it arrived through, for filtering. */
   feedFolderId?: string | null;
+  /** The site (subscription) it arrived through. */
+  subscriptionId?: string | null;
+  /** Whether that site is a favorite: more room in magazine, a gold byline. */
+  favorite?: boolean;
   pubDate: string | null;
   fetchedAt: string;
   readTime: number | null;
@@ -72,23 +76,6 @@ export interface FeedArticle {
   imageUrl: string | null;
   categories: string[];
   read?: boolean;
-}
-
-export interface Bookmark {
-  id: string;
-  folderId: string | null;
-  // Pinned bookmarks surface in the sidebar's top pin grid but keep their folder.
-  pinned?: boolean;
-  domain: string;
-  name: string;
-  faviconUrl: string;
-  color: string;
-  position: number;
-  feedUrl?: string | null;
-  feedCheckedAt?: string | null;
-  feedLatestAt?: string | null;
-  unreadCount?: number;
-  lastVisitedAt?: string | null;
 }
 
 export interface ReadingListItem {
@@ -278,7 +265,10 @@ export type NotificationType =
   // types are actorless (a feed is not a person) and put the feed URL in
   // articleUrl. 'feed_failing' repeats while a feed stays broken; 'feed_disabled'
   // fires once, when the refresher gives up and stops polling it.
-  | 'user_new' | 'feed_failing' | 'feed_disabled';
+  | 'user_new' | 'feed_failing' | 'feed_disabled'
+  // From the instance itself, with its message in `body`. First used for the
+  // v2 notice listing which bookmarks became sites and which were removed.
+  | 'system_notice';
 
 export interface AppNotification {
   id: string;
@@ -290,6 +280,8 @@ export interface AppNotification {
   // Set on 'report_new' only: which report the alert opens in the moderation
   // queue. Null on every other type.
   reportId: string | null;
+  /** Plain text with line breaks; set on 'system_notice' only. */
+  body?: string | null;
   read: boolean;
   createdAt: string;
 }
@@ -379,27 +371,20 @@ export type ProfileActivityItem =
 
 // ── Site pages (/s/<domain>) ────────────────────────────────────────────────
 // One publisher's corner of this account: what it has dealt into the feed, and
-// what the user saved from it. Assembled by the server from three records that
-// share no id - a subscription, a bookmark and saved articles - only a hostname.
+// what the user saved from it. Assembled by the server from records that share
+// no id - the sites followed and the articles saved - only a hostname.
 
 export interface SiteSubscription {
   id: string;
   url: string;
   name: string;
-  /** The feed category it's filed under. Null is Uncategorised, a real state. */
+  /** The folder it's filed in. Null is Unfiled, a real state. */
   folder: { id: string; name: string; color: string } | null;
+  favorite: boolean;
   lastCheckedAt: string | null;
   lastSuccessAt: string | null;
   /** Broken *now* - three consecutive failures or more. See the Feed model. */
   failing: boolean;
-}
-
-export interface SiteBookmark {
-  id: string;
-  name: string;
-  pinned: boolean;
-  unreadCount: number;
-  folder: { id: string; name: string; color: string } | null;
 }
 
 /** A feed item on a site page. Carries `dismissed` because this page shows
@@ -412,7 +397,6 @@ export interface SiteOverview {
   domain: string;
   name: string;
   homeUrl: string;
-  bookmark: SiteBookmark | null;
   subscriptions: SiteSubscription[];
   counts: { articles: number; unread: number; saved: number; library: number };
   articles: SiteArticle[];

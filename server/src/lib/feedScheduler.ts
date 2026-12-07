@@ -1,6 +1,7 @@
 import prisma from './prisma';
 import { refreshStaleFeeds, pruneArticleArchive, FEED_STALE_MS } from './feedRefresh';
 import logger from './logger';
+import { runNightly as runAnalyticsNightly, dayOf } from './analytics';
 
 // The scheduler decouples feed refreshing from request handlers: it walks feeds
 // that are both (a) demanded recently and (b) stale, and refreshes them through
@@ -19,6 +20,11 @@ const BATCH            = 50;                          // feeds refreshed per tic
 const PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 let lastPruneAt = 0;
+// The UTC day the analytics rollup last ran for. It runs on the first tick of
+// each new day (and on the first tick after boot, which is how a server that
+// was down overnight catches up). It rides on this scheduler because it is the
+// one timer the server already has; FEED_SCHEDULER=false stops both.
+let lastAnalyticsDay = '';
 
 let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -46,6 +52,11 @@ async function tick(): Promise<void> {
     if (Date.now() - lastPruneAt > PRUNE_INTERVAL_MS) {
       lastPruneAt = Date.now();
       await pruneArticleArchive().catch(err => logger.warn({ err }, 'Archive prune failed'));
+    }
+    const today = dayOf(new Date());
+    if (today !== lastAnalyticsDay) {
+      lastAnalyticsDay = today;
+      await runAnalyticsNightly().catch(err => logger.warn({ err }, 'Analytics nightly pass failed'));
     }
 
     if (feeds.length === 0) return;

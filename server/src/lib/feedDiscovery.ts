@@ -1,6 +1,6 @@
 import nodeFetch from 'node-fetch';
 import type { Readable } from 'stream';
-import { isSafeUrl } from './isSafeUrl';
+import { isSafeUrl, resolveSafeAgent } from './isSafeUrl';
 import { safeFetch } from './safeFetch';
 import { parseFeed, parseFeedTitle } from './feedUtils';
 import { platformFeed } from './feedSources';
@@ -91,9 +91,29 @@ export async function discoverFeed(domain: string): Promise<string | null> {
   return null;
 }
 
+/**
+ * Why an address didn't produce a feed, for code to branch on. `error` beside
+ * it is the sentence for a person.
+ *
+ * The split is permanent vs. possibly-temporary, because the bookmark-to-site
+ * migration deletes on the first kind and retries on the second:
+ *   invalid          not a web address at all
+ *   private-address  resolves inside a private network (a NAS, a router,
+ *                    localhost). The server will never fetch it, so it can
+ *                    never be a site here.
+ *   no-host          the name doesn't exist (NXDOMAIN). Also how a LAN-only
+ *                    name like `nas.local` looks from the server.
+ *   unreachable      the page didn't load: down, timed out, refused us, or the
+ *                    resolver failed. Maybe next time.
+ *   no-feed          the page loaded and there's no feed on it or at any of
+ *                    the usual paths
+ *   empty            a feed, with nothing in it
+ */
+export type FeedFailure = 'invalid' | 'private-address' | 'no-host' | 'unreachable' | 'no-feed' | 'empty';
+
 export type ResolvedFeed =
   | { ok: true; url: string; title: string; itemCount: number }
-  | { ok: false; error: string };
+  | { ok: false; error: string; reason: FeedFailure };
 
 /**
  * Turns whatever the user typed into a feed, or explains why it isn't one.
@@ -114,21 +134,32 @@ export type ResolvedFeed =
  */
 export async function resolveFeedUrl(raw: string): Promise<ResolvedFeed> {
   const trimmed = raw.trim();
-  if (!trimmed) return { ok: false, error: 'Enter a site or feed address' };
+  if (!trimmed) return { ok: false, reason: 'invalid', error: 'Enter a site or feed address' };
 
   let target: URL;
   try {
     target = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
   } catch {
-    return { ok: false, error: "That doesn't look like a web address" };
+    return { ok: false, reason: 'invalid', error: "That doesn't look like a web address" };
   }
   if (target.protocol !== 'http:' && target.protocol !== 'https:') {
-    return { ok: false, error: 'Only http and https addresses work here' };
+    return { ok: false, reason: 'invalid', error: 'Only http and https addresses work here' };
   }
   // The server is about to fetch this on the user's say-so, so it gets the same
-  // SSRF gate every other user-supplied URL does.
-  if (!(await isSafeUrl(target.toString()))) {
-    return { ok: false, error: "That address can't be reached" };
+  // SSRF gate every other user-supplied URL does. resolveSafeAgent rather than
+  // isSafeUrl so the refusal says which of its very different reasons applied.
+  const gate = await resolveSafeAgent(target.toString());
+  if (!gate.agent) {
+    switch (gate.kind) {
+      case 'private':
+        return { ok: false, reason: 'private-address', error: "That address can't be reached" };
+      case 'dns-missing':
+        return { ok: false, reason: 'no-host', error: `There's no site at ${target.hostname}` };
+      case 'dns-error':
+        return { ok: false, reason: 'unreachable', error: "Couldn't look up that address - try again in a moment" };
+      default:
+        return { ok: false, reason: 'invalid', error: "That doesn't look like a web address" };
+    }
   }
 
   // Known platforms first. This is a shortcut, never a gate: anything it can't
@@ -149,7 +180,7 @@ export async function resolveFeedUrl(raw: string): Promise<ResolvedFeed> {
 
   const body = await fetchXml(target.toString(), 500_000);
   if (body === null) {
-    return { ok: false, error: platform
+    return { ok: false, reason: 'unreachable', error: platform
       ? `Couldn't find anything to follow on that ${platform.source} address`
       : "Couldn't load that address — is it up?" };
   }
@@ -157,7 +188,7 @@ export async function resolveFeedUrl(raw: string): Promise<ResolvedFeed> {
   // Already a feed: take it as given.
   if (isFeedXml(body)) {
     const parsed = describeFeed(body);
-    if (parsed.itemCount === 0) return { ok: false, error: 'That feed is empty' };
+    if (parsed.itemCount === 0) return { ok: false, reason: 'empty', error: 'That feed is empty' };
     return { ok: true, url: target.toString(), title: parsed.title, itemCount: parsed.itemCount };
   }
 
@@ -178,9 +209,9 @@ export async function resolveFeedUrl(raw: string): Promise<ResolvedFeed> {
     }
   }
 
-  return { ok: false, error: platform
+  return { ok: false, reason: 'no-feed', error: platform
     ? `Couldn't find anything to follow on that ${platform.source} address`
-    : `No feed found at ${target.hostname}` };
+    : `No RSS or Atom feed found at ${target.hostname}` };
 }
 
 function describeFeed(xml: string): { title: string; itemCount: number } {

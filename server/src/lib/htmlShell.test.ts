@@ -41,7 +41,7 @@ describe('renderShell against the real index.html', () => {
   it('leaves exactly one title, so the browser cannot pick the wrong one', async () => {
     const out = await renderShell('<title>Mine</title>');
     expect(out.match(/<title>/g)).toHaveLength(1);
-    expect(out).not.toContain('a new tab worth opening');
+    expect(out).not.toContain('a visual RSS reader');
   });
 
   it('keeps the static title when nothing is injected over it', async () => {
@@ -129,6 +129,6 @@ describe('the fallback card the template ships with', () => {
     );
     expect(out.match(/property="og:title"/g)).toHaveLength(1);
     expect(out).not.toContain('<!--SSR-FALLBACK-META-->');
-    expect(out).not.toContain('a new tab worth opening');
+    expect(out).not.toContain('a visual RSS reader');
   });
 });

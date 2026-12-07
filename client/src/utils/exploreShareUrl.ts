@@ -1,13 +1,13 @@
 // The public address of a shared explore thread.
 //
-// Deliberately not /explore/<id>, which is the *owner's* view: that route loads
+// Deliberately not /ask/<id>, which is the *owner's* view: that route loads
 // the whole Explore surface - the thread list, the composer, the model picker -
 // and is signed-in only. /e/<id> is the read-only one, it opens for a visitor
 // with no account, and it is what the share dialog puts on the clipboard.
 //
 // Short because it is meant to be pasted somewhere, and distinct because the
 // two views of one thread must never be confused for each other: sending
-// somebody /explore/<id> would send them to a sign-in wall.
+// somebody /ask/<id> would send them to a sign-in wall.
 
 const PREFIX = '/e/';
 

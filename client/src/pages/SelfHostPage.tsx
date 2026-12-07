@@ -32,7 +32,7 @@ const YOURS: { title: string; body: string }[] = [
   {
     title: 'Backups',
     body:
-      'One Postgres volume holds every bookmark, note and post. Nobody is taking a copy of it ' +
+      'One Postgres volume holds every site, note and post. Nobody is taking a copy of it ' +
       'for you, and the day you find that out should not be the day you needed one.',
   },
   {
@@ -52,6 +52,16 @@ const YOURS: { title: string; body: string }[] = [
     body:
       'Reports from your users arrive in a queue that only you can see. If other people use ' +
       'your instance, moderation is a chair you have agreed to sit in.',
+  },
+  {
+    // The plan's privacy note for self-hosters: what the analytics keep, in the
+    // place someone deciding whether to run an instance reads.
+    title: 'Knowing what it records',
+    body:
+      'The admin console’s Analytics tab counts page views, clicks out to sites, follows and signups, for you ' +
+      'alone. No cookies, no IP addresses, no search terms; a visitor is a hash that changes ' +
+      'every day, raw events go after 90 days, and Do Not Track is honored. ANALYTICS=false ' +
+      'switches it off.',
   },
 ];
 

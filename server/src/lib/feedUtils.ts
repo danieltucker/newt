@@ -69,8 +69,12 @@ export function decodeXmlEntities(s: string): string {
     .replace(/&amp;/g, '&');
 }
 
+// Every CDATA section is unwrapped, wherever it sits. Anchoring on the ends of
+// the string missed a section with whitespace around it, which is how The
+// Economist writes every title (`<title>\n  <![CDATA[…]]>\n</title>`), so its
+// headlines reached the front page starting with a literal `<![CDATA[`.
 export function cleanContent(s: string): string {
-  return decodeXmlEntities(s.replace(/^<!\[CDATA\[/, '').replace(/\]\]>$/, '').trim());
+  return decodeXmlEntities(s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim());
 }
 
 export interface FeedItem {
@@ -224,6 +228,18 @@ export function parseFeed(xml: string, limit = 100): FeedItem[] {
     // neither a title nor anything to make one out of is still dropped, which
     // is what the original title check was really guarding against.
     const headline = title || titleFromContent(contentRaw);
+
+    // An item's link becomes an <a href> on every card, so a feed is not
+    // allowed to choose the scheme. `javascript:` or `data:` there would run in
+    // this app's origin when clicked; the CSP in security-headers.conf blocks
+    // that today, and this keeps it from depending on the CSP. v2's Explore and
+    // front page show articles to people who never chose the feed, which is
+    // what made it worth closing here. A relative link (no scheme) is kept as
+    // before: it's broken, not dangerous. Control characters and spaces are
+    // dropped before looking, because a browser drops them too: `java\nscript:`
+    // is a javascript: URL to it.
+    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(link.replace(/[\u0000- ]/g, ''))?.[1].toLowerCase();
+    if (scheme && scheme !== 'http' && scheme !== 'https') continue;
 
     if (headline && link.trim()) {
       const date = rawDate ? new Date(rawDate.trim()) : null;

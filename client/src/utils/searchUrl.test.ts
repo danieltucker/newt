@@ -74,12 +74,19 @@ describe('parseSearchFilter', () => {
   });
 });
 
+describe('parseSearchFilter, after v2', () => {
+  it('sends an old Bookmarks link to the Sites tab', () => {
+    expect(parseSearchFilter('?q=x&kind=bookmarks')).toBe('sites');
+    expect(parseSearchFilter('?q=x&kind=sites')).toBe('sites');
+  });
+});
+
 describe('isServerKind', () => {
   it('separates what the server answers from what the shell already holds', () => {
     expect(isServerKind('articles')).toBe(true);
     expect(isServerKind('posts')).toBe(true);
     expect(isServerKind('explores')).toBe(true);
-    expect(isServerKind('bookmarks')).toBe(false);
+    expect(isServerKind('sites')).toBe(false);
     expect(isServerKind('notes')).toBe(false);
     expect(isServerKind('saved')).toBe(false);
     expect(isServerKind('all')).toBe(false);

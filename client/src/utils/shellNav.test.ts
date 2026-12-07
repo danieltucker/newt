@@ -4,7 +4,7 @@ import { railPlaces } from './railPlaces';
 
 // navMenuItems is gone with the hamburger's destination list, and the menu's own
 // destinations went the same way when the navigation rail arrived: Posts and
-// Explore are places, and places belong in the rail. What is left here is you
+// Ask are places, and places belong in the rail. What is left here is you
 // and your configuration.
 describe('accountMenuItems', () => {
   it('lists the account actions for an ordinary user', () => {
@@ -60,6 +60,7 @@ describe('the menu and the rail do not overlap', () => {
     expect(menu).not.toContain('today');
     expect(menu).not.toContain('posts');
     expect(menu).not.toContain('explore');
+    expect(menu).not.toContain('ask');
 
     const rail = railPlaces({ hasModel: true }).map(p => p.id);
     expect(rail).not.toContain('settings');

@@ -20,13 +20,16 @@ import SaveButton from './SaveButton';
 // same button - see the note there.
 import { destinationsFor, READING_LIST_DEST } from '../utils/saveDestinations';
 import { prepareFavorites, favoritesFor, coveringFavorites } from '../utils/favoriteTags';
+import { favoriteSites, siteName } from '../utils/site';
+import { encodeFavorites, decodeFavorites, currentFavorites, favoritesOptions } from '../utils/favoritesFilter';
 import { hideWithoutMovingThePage } from '../utils/scrollAnchor';
 import { saveCountLabel } from '../utils/saveCount';
+import { track, hostOf } from '../utils/analytics';
 import styles from './FeedPanel.module.css';
 
 export type RssLayout = 'list' | 'cards' | 'magazine';
 
-const LAYOUT_OPTIONS = [
+export const LAYOUT_OPTIONS = [
   { value: 'list' as const,     title: 'List',     icon: <ListIcon /> },
   { value: 'cards' as const,    title: 'Cards',    icon: <CardsIcon /> },
   { value: 'magazine' as const, title: 'Magazine', icon: <MagazineIcon /> },
@@ -100,12 +103,14 @@ interface Props {
   onAllMarkedRead?: () => void;
   onViewProfile?: (username: string) => void;
   /** Start an Explore thread about an article. Absent when no model is connected. */
-  onExplore?: (url: string, title: string) => void;
+  onAsk?: (url: string, title: string) => void;
   /** Open a publisher's page (/s/<domain>) from a card's byline. Absent means
    *  the byline stays a plain link out to the site, which is what it was. */
   onOpenSite?: (domain: string) => void;
   /** Tags worth flagging, as the user typed them. See utils/favoriteTags. */
   favoriteTags?: string[];
+  /** Favorite or unfavorite the site an article came from (the byline's star). */
+  onToggleFavoriteSite?: (subscriptionId: string, favorite: boolean) => Promise<void>;
   /** Star/unstar one tag - from a tag chip on a card, or from the star beside
       a topic in the filter bar. The feed has no whole-list editor of its own
       any more; the Topic list is where you curate favourites now. */
@@ -199,7 +204,7 @@ function siteHomeOf(url: string): string {
 }
 
 // ── Magazine layout variants ──────────────────────────────────────────
-type MagVariant = 'feature' | 'standard' | 'text' | 'brief';
+export type MagVariant = 'feature' | 'standard' | 'text' | 'brief';
 
 // Cheap stable hash so a card keeps its look across refreshes
 function hashId(id: string): number {
@@ -211,7 +216,7 @@ function hashId(id: string): number {
 // Editorial mix: long reads with artwork become wide features (spaced out so
 // they don't stack), short pieces run as full-text briefs, and the rest
 // alternate between image and text-only cards on a stable per-article hash.
-function magazineVariants(articles: FeedArticle[]): MagVariant[] {
+export function magazineVariants(articles: FeedArticle[]): MagVariant[] {
   let sinceFeature = 4; // lets the first feature lead the page
   return articles.map(a => {
     const readTime = a.readTime ?? 0;
@@ -226,9 +231,12 @@ function magazineVariants(articles: FeedArticle[]): MagVariant[] {
     }
     // Long reads and meaty summaries always qualify; the hash fallback keeps
     // features appearing (~every screenful) on feeds of uniformly short items
+    // A favorite site's article with artwork always qualifies, and needs only
+    // half the spacing: favorites get more of the page (v2), without every
+    // card in a favorites-only view turning into a feature.
     const featureWorthy = !!a.imageUrl &&
-      (readTime >= 4 || snippetLen >= 240 || hashId(a.id) % 3 === 0);
-    if (featureWorthy && sinceFeature >= 4) {
+      (a.favorite === true || readTime >= 4 || snippetLen >= 240 || hashId(a.id) % 3 === 0);
+    if (featureWorthy && sinceFeature >= (a.favorite ? 2 : 4)) {
       sinceFeature = 0;
       return 'feature';
     }
@@ -242,7 +250,7 @@ function magazineVariants(articles: FeedArticle[]): MagVariant[] {
 // on this set, and a fresh empty one every render would re-run it every render.
 const NO_SAVED_KEYS: Set<string> = new Set();
 
-export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, layout = 'magazine', onLayoutChange, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onExplore, onOpenSite, favoriteTags = [], onToggleFavoriteTag }: Props) {
+export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, layout = 'magazine', onLayoutChange, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, onOpenSite, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite }: Props) {
   const [readIds, setReadIds]           = useState<Set<string>>(new Set());
   const [articles, setArticles]         = useState<FeedArticle[]>([]);
   const [total, setTotal]               = useState(0);
@@ -261,6 +269,9 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
   // expresses it and nothing for the scope to be narrowed to.
   const [activeFeedFolder, setActiveFeedFolder] = useState<string | null>(null);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  // Favorite sites only. Goes to the server with folder and site, for the same
+  // reason they do: counts and paging have to be measured against it.
+  const [favoritesScope, setFavoritesScope] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(false);
   /**
    * What a card should show while the reading list catches up with it.
@@ -407,7 +418,8 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
    */
   const scope =
     (activeFeedFolder ? `&folder=${encodeURIComponent(activeFeedFolder)}` : '') +
-    (activeFeedId ? `&feed=${encodeURIComponent(activeFeedId)}` : '');
+    (activeFeedId ? `&feed=${encodeURIComponent(activeFeedId)}` : '') +
+    (favoritesScope ? '&favorites=1' : '');
 
   /**
    * How many articles to ask for per page.
@@ -425,6 +437,10 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
    * Only the list is dense enough to need it; cards and magazine are unchanged.
    */
   const effectivePageSize = layout === 'list' ? pageSize * 3 : pageSize;
+  // For the analytics in `load`, without making the layout one of its deps:
+  // a new `load` reloads the river, and switching cards to magazine shouldn't.
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
 
   const load = useCallback(async (offset = 0, existing: FeedArticle[] = []) => {
     offset === 0 ? setLoading(true) : setLoadingMore(true);
@@ -435,6 +451,10 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
       const data: { articles: FeedArticle[]; total: number; unread?: number; loadedAt?: string } = await r.json();
       const merged = offset === 0 ? data.articles : [...existing, ...data.articles];
       setArticles(merged);
+      // The click-through denominator, one event per page of cards.
+      if (data.articles.length > 0) {
+        track('cards_shown', { surface: 'feed', layout: layoutRef.current, count: data.articles.length });
+      }
       setTotal(data.total);
       if (typeof data.unread === 'number') setUnreadTotal(data.unread);
       // Only a fresh first page is a new watermark. A "load more" is this same
@@ -497,7 +517,10 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
     seenRef.current = new Set();
     setNewCount(0);
     load(0, []);
-  }, [activeFeedFolder, activeFeedId, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Every server-side filter is listed here. favoritesScope was missing when it
+    // arrived in v2, so picking "All favorite sites" changed the chip and left
+    // the list as it was.
+  }, [activeFeedFolder, activeFeedId, favoritesScope, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Arrivals: counted here, inserted only when asked for ────────────────
 
@@ -617,7 +640,7 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
     try {
       await apiFetch('/api/v1/feeds/refresh', {
         method: 'POST',
-        body: JSON.stringify({ folder: activeFeedFolder ?? 'all', feed: activeFeedId ?? 'all' }),
+        body: JSON.stringify({ folder: activeFeedFolder ?? 'all', feed: activeFeedId ?? 'all', favorites: favoritesScope }),
       });
     } catch {
       // Even a failed fetch is worth reloading after: the background refresher
@@ -672,8 +695,8 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
       // down by the batch size keeps it in step with the rail's badges, which
       // the same response updates.
       setUnreadTotal(n => Math.max(0, n - itemIds.length));
-      const data: { bookmarks: { id: string; unreadCount: number }[] } = await r.json();
-      if (data.bookmarks?.length) onUnreadCountsChange?.(data.bookmarks);
+      const data: { sites?: { id: string; unreadCount: number }[] } = await r.json();
+      if (data.sites?.length) onUnreadCountsChange?.(data.sites);
     } catch {
       // Read state is disposable - a failed flush just means it re-marks later
     }
@@ -819,13 +842,13 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
         body: JSON.stringify({ folder: activeFeedFolder ?? 'all', feed: activeFeedId ?? 'all' }),
       });
       if (r.ok) {
-        const data: { itemIds: string[]; bookmarks?: { id: string; unreadCount: number }[] } = await r.json();
+        const data: { itemIds: string[]; sites?: { id: string; unreadCount: number }[] } = await r.json();
         for (const id of data.itemIds ?? []) readIdsRef.current.add(id);
         // Whatever is on screen is read now, even if the feed shifted mid-call
         for (const a of articles) readIdsRef.current.add(a.id);
         setReadIds(new Set(readIdsRef.current));
         setUnreadTotal(0);
-        if (data.bookmarks?.length) onUnreadCountsChange?.(data.bookmarks);
+        if (data.sites?.length) onUnreadCountsChange?.(data.sites);
         onAllMarkedRead?.();
       }
     } catch {
@@ -924,10 +947,56 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
   // Built here, above the early returns, because the control bar below is drawn
   // in every state - including the ones with no articles, where these groups
   // come out empty and FeedFilterBar folds them away on its own.
+  // The byline star. The parent's site list is the one record of what's a
+  // favorite (it updates at once and puts itself back on failure), and every
+  // card reads from it, so favoriting here, in the sidebar or on a site page
+  // all show up on every card from that site straight away.
+  const toggleFavoriteSite = onToggleFavoriteSite && ((subscriptionId: string, favorite: boolean) => {
+    onToggleFavoriteSite(subscriptionId, favorite).catch(() => { /* rolled back by the parent */ });
+  });
+
+  // ── Favorites, sites and tags in one place (v2) ──
+  // Everything starred, in one group at the head of the bar: favorite sites,
+  // then favorite tags (decision log, 2026-12-04). It owns no state of its own.
+  // Each choice drives a filter that already exists, so the Site and Topic
+  // groups show the same selection and clearing either clears it here too:
+  //   sites      favorite sites only, scoped on the server (favoritesScope)
+  //   site:<id>  that one site, via the Site filter
+  //   tags       articles matching any favorite tag, via favoritesOnly
+  //   tag:<t>    that one tag, via the Topic filter
+  const favSites = favoriteSites(subscriptions);
+  const favSiteIds = new Set(favSites.map(s => s.id));
+  const topicIsFavorite = !!activeCategory && coveringFavorites(favoriteTags, activeCategory).length > 0;
+  const favoritesValue = encodeFavorites(currentFavorites({
+    favoritesScope, siteId: activeFeedId, favoriteSiteIds: favSiteIds,
+    favoriteTagsOnly: favoritesOnly, topic: activeCategory, topicIsFavorite,
+  }));
+  function changeFavorites(v: string | null) {
+    // Clear whatever the group currently has selected, then apply the pick.
+    if (favoritesScope) setFavoritesScope(false);
+    if (activeFeedId && favSiteIds.has(activeFeedId)) changeSite(null);
+    if (favoritesOnly) setFavoritesOnly(false);
+    if (topicIsFavorite) setActiveCategory(null);
+    const pick = decodeFavorites(v);
+    if (pick?.kind === 'sites') { setActiveFeedId(null); setFavoritesScope(true); }
+    else if (pick?.kind === 'site') changeSite(pick.id);
+    else if (pick?.kind === 'tags') setFavoritesOnly(true);
+    else if (pick?.kind === 'tag') setActiveCategory(pick.tag);
+  }
+  const favoritesGroup: FilterGroup | null = favSites.length === 0 && favoriteTags.length === 0 ? null : {
+    id: 'favorites',
+    label: '★ Favorites',
+    allLabel: 'Everything',
+    value: favoritesValue,
+    onChange: changeFavorites,
+    options: favoritesOptions(favSites.map(s => ({ id: s.id, name: siteName(s) })), favoriteTags, favHits.size),
+  };
+
   const filterGroups: FilterGroup[] = [
+    ...(favoritesGroup ? [favoritesGroup] : []),
     {
       id: 'category',
-      label: 'Category',
+      label: 'Folder',
       allLabel: 'All feeds',
       value: activeFeedFolder,
       onChange: changeCategory,
@@ -955,17 +1024,8 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
       searchable: allCategories.length > SEARCHABLE_AT || !!onToggleFavoriteTag,
       onToggleStar: onToggleFavoriteTag,
       orphanStars: onToggleFavoriteTag ? orphanFavorites : undefined,
-      // Offered whenever there is a list to manage, not only when something
-      // matches - otherwise a favourite that has stopped matching takes its own
-      // way out with it. The control disables its filter at zero hits.
-      toggle: onToggleFavoriteTag && (favoriteTags.length > 0 || favHits.size > 0)
-        ? {
-            label: 'Favorites',
-            count: favHits.size,
-            active: favoritesOnly,
-            onToggle: () => setFavoritesOnly(v => !v),
-          }
-        : undefined,
+      // The "all favorite tags" toggle that used to head this list moved to the
+      // Favorites group in v2. Starring stays here, beside the tags themselves.
       options: allCategories.map(c => {
         const covering = onToggleFavoriteTag ? coveringFavorites(favoriteTags, c) : [];
         const starred = covering.length > 0;
@@ -1015,7 +1075,7 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
       title={activeFeedId
         ? 'Mark every article from this site as read'
         : activeFeedFolder
-          ? 'Mark every article in this category as read'
+          ? 'Mark every article in this folder as read'
           : 'Mark every article in your feed as read'}
     >
       <CheckAllIcon />
@@ -1164,7 +1224,13 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
     : layout === 'magazine' ? styles.gridMagazine
     : styles.grid;
 
-  const variants = layout === 'magazine' ? magazineVariants(displayed) : null;
+  // Favorite-ness from the site list, not the flag the article arrived with,
+  // which goes stale the moment a site is favorited after the page loaded.
+  const withFavorites = displayed.map(a =>
+    a.subscriptionId && favSiteIds.has(a.subscriptionId) !== (a.favorite === true)
+      ? { ...a, favorite: favSiteIds.has(a.subscriptionId) }
+      : a);
+  const variants = layout === 'magazine' ? magazineVariants(withFavorites) : null;
 
   return (
     <div className={styles.wrap}>
@@ -1178,7 +1244,7 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
             {unreadOnly ? 'Nothing unread here - everything on this page has been read.'
               : 'No articles match these filters.'}
           </div>
-        ) : displayed.map((a, i) => (
+        ) : withFavorites.map((a, i) => (
           <ArticleCard
             key={a.id}
             article={a}
@@ -1194,13 +1260,17 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
             commentCount={commentCounts[a.link] ?? 0}
             saveCount={saveCounts[a.link] ?? 0}
             onOpenReader={() => { markRead([a.id]); setReading(a); }}
-            onOpenLink={() => markRead([a.id])}
+            onOpenLink={() => {
+              markRead([a.id]);
+              track('article_click', { surface: 'feed', layout, domain: hostOf(a.link), feedItemId: a.id });
+            }}
             onViewProfile={onViewProfile}
             onOpenSite={onOpenSite}
-            onExplore={onExplore}
+            onAsk={onAsk}
             favHits={favHits.get(a.id)}
             favoriteTags={favoriteTags}
             onToggleFavoriteTag={onToggleFavoriteTag}
+            onToggleFavoriteSite={toggleFavoriteSite}
           />
         ))}
       </div>
@@ -1231,7 +1301,7 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
           onCountChange={setCommentCount}
           onClose={() => setReading(null)}
           onViewProfile={onViewProfile}
-          onExplore={onExplore}
+          onAsk={onAsk}
           actions={
             // The card's own control, unchanged: the reading list on the label,
             // a shelf behind the caret. Deciding after reading is the common
@@ -1262,8 +1332,21 @@ export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, o
   );
 }
 
-function ArticleCard({ article, variant, isNew, read, saved, cardRef, onSave, onUnsave, readingFolders = [], onCreateFolder, commentCount, saveCount, onOpenReader, onOpenLink, onViewProfile, onOpenSite, onExplore, favHits, favoriteTags = [], onToggleFavoriteTag }: {
+/**
+ * One card of the river. Exported for the signed-out front page (pages/FrontPage),
+ * which shows the same cards in the same layouts so a visitor sees the reader
+ * they would be signing up for, not a mock-up of it. Everything that needs an
+ * account is a callback, so that page can answer each with a prompt to create
+ * one instead of a request that would fail.
+ */
+export function ArticleCard({ article, variant, isNew, read, saved, cardRef, onSave, onUnsave, readingFolders = [], onCreateFolder, commentCount, saveCount, onOpenReader, onOpenLink, onViewProfile, onOpenSite, onAsk, onRepost, favHits, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite }: {
   article: FeedArticle; variant?: MagVariant; isNew?: boolean;
+  /**
+   * Replaces the repost the card otherwise starts itself, which opens the
+   * composer. The front page passes one, because a visitor has no composer.
+   */
+  onRepost?: () => void;
+  onToggleFavoriteSite?: (subscriptionId: string, favorite: boolean) => void;
   /**
    * You have read this one - scrolled past it, opened the reader on it, or
    * followed it out to the site. Independent of `isNew`, which is only ever set
@@ -1289,7 +1372,7 @@ function ArticleCard({ article, variant, isNew, read, saved, cardRef, onSave, on
   onViewProfile?: (username: string) => void;
   onOpenSite?: (domain: string) => void;
   /** Opens an Explore thread. Undefined when the account has no model. */
-  onExplore?: (url: string, title: string) => void;
+  onAsk?: (url: string, title: string) => void;
   /** Favorites this article matched, if any - the parent did the matching. */
   favHits?: string[];
   favoriteTags?: string[];
@@ -1421,7 +1504,20 @@ function ArticleCard({ article, variant, isNew, read, saved, cardRef, onSave, on
             see saveCountLabel for why the small numbers stay unprinted. */}
         {readLine && <span className={styles.readTime}>{readLine}</span>}
         <div className={styles.cardBottom}>
-          <div className={styles.meta}>
+          <div className={`${styles.meta} ${article.favorite ? styles.metaFavorite : ''}`}>
+            {onToggleFavoriteSite && article.subscriptionId ? (
+              <button
+                type="button"
+                className={`${styles.favSite} ${styles.favSiteBtn} ${article.favorite ? styles.favSiteOn : ''}`}
+                aria-pressed={article.favorite === true}
+                title={article.favorite ? 'Remove this site from favorites' : 'Add this site to favorites'}
+                onClick={() => onToggleFavoriteSite(article.subscriptionId!, !article.favorite)}
+              >
+                {article.favorite ? '★' : '☆'}
+              </button>
+            ) : article.favorite && (
+              <span className={styles.favSite} title="From one of your favorite sites" aria-label="Favorite site">★</span>
+            )}
             {favicon && <img src={favicon} alt="" className={styles.favicon} onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />}
             {/* The byline is a link either way, and both now lead *into* the
                 app: an @handle opens that person's profile, a hostname opens
@@ -1494,8 +1590,8 @@ function ArticleCard({ article, variant, isNew, read, saved, cardRef, onSave, on
           <CommentBar
             count={commentCount}
             onClick={onOpenReader}
-            onExplore={onExplore && (() => onExplore(article.link, article.title))}
-            onRepost={() => startRepost({
+            onAsk={onAsk && (() => onAsk(article.link, article.title))}
+            onRepost={onRepost ?? (() => startRepost({
               title: article.title,
               embed: articleEmbed({
                 url: article.link,
@@ -1504,7 +1600,7 @@ function ArticleCard({ article, variant, isNew, read, saved, cardRef, onSave, on
                 imageUrl: article.imageUrl,
                 readTime: article.readTime != null ? `${article.readTime} min read` : null,
               }),
-            })}
+            }))}
             shareUrl={article.link}
           />
           {/* The one thing on the card that reports a state rather than doing

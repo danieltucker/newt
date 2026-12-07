@@ -62,10 +62,17 @@ const GLYPH_FILTERS_AT = 330;
 
 /**
  * Beyond this many groups the row is too busy to spread out whatever the width,
- * so it folds regardless. Nothing passes more than three today; this is here so
- * that a fourth doesn't quietly make the bar the loudest thing on the page.
+ * so it folds regardless. The feed passes four once someone has favorites
+ * (Favorites, Folder, Site, Topic, since v2); a fifth would fold.
  */
-const EXPAND_MAX_GROUPS = 3;
+const EXPAND_MAX_GROUPS = 4;
+
+/**
+ * Extra width each group past three needs before the row spreads out. EXPAND_AT
+ * was measured for three chips; a fourth labelled chip plus its selection is
+ * roughly this much more. Verify with scripts/measure-filter-bar.mjs.
+ */
+const EXTRA_GROUP_PX = 100;
 
 /** The group list itself, as an `openId`. Only the folded bar has one. */
 const ROOT = '__root';
@@ -81,6 +88,12 @@ export interface FilterOption {
   starred?: boolean;
   /** Why it counts as starred, when a broader favourite is what matched it. */
   starTitle?: string;
+  /**
+   * A heading this option sits under. A new heading is drawn wherever the
+   * section changes, so options must be passed grouped. The Favorites group
+   * uses it to keep its sites and its tags apart in one list.
+   */
+  section?: string;
 }
 
 export interface FilterGroup {
@@ -312,7 +325,9 @@ export default function FeedFilterBar({
   // frame at most. It reads as the narrowest shape on purpose: that one fits
   // everywhere, so the worst case is a frame of a bar that is too folded rather
   // than a frame of one that overflows the page.
-  const wide = barWidth >= EXPAND_AT;
+  // Measured before `usable` exists, so this counts groups that could show; the
+  // few that turn out empty only make the row roomier than it was sized for.
+  const wide = barWidth >= EXPAND_AT + Math.max(0, groups.length - 3) * EXTRA_GROUP_PX;
   const foldActions = barWidth < FOLD_ACTIONS_AT;
   const glyphFilters = barWidth < GLYPH_FILTERS_AT;
   // A starrable group carries a search box at any length (it doubles as the way
@@ -541,7 +556,10 @@ export default function FeedFilterBar({
             <span className={styles.optionLabel}>{group.allLabel}</span>
             {group.allHint && <span className={styles.optionHint}>{group.allHint}</span>}
           </button>
-          {filtered.map(o => {
+          {filtered.map((o, i) => {
+            const heading = o.section && o.section !== filtered[i - 1]?.section
+              ? <div key={`section-${o.section}`} className={styles.sectionHead}>{o.section}</div>
+              : null;
             // Two controls in one row when the group is starrable:
             // the star curates, the label filters. Same bargain the
             // reading list's tag chips struck before they folded in
@@ -558,17 +576,19 @@ export default function FeedFilterBar({
               close();
             };
             if (!star) {
-              return (
+              return [
+                heading,
                 <button
                   key={o.value}
                   className={`${styles.option} ${o.value === group.value ? styles.optionActive : ''}`}
                   onClick={pick}
                 >
                   {row}
-                </button>
-              );
+                </button>,
+              ];
             }
-            return (
+            return [
+              heading,
               <span
                 key={o.value}
                 className={`${styles.option} ${styles.optionStarrable} ${o.value === group.value ? styles.optionActive : ''}`}
@@ -584,8 +604,8 @@ export default function FeedFilterBar({
                   <StarIcon filled={o.starred === true} />
                 </button>
                 <button className={styles.optionPick} onClick={pick}>{row}</button>
-              </span>
-            );
+              </span>,
+            ];
           })}
           {filtered.length === 0 && orphans.length === 0 && !canAdd && (
             <div className={styles.noMatch}>No matches</div>

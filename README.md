@@ -1,60 +1,72 @@
 # newt
 
-A browser new tab replacement that turns your new tab page into a personal
-productivity dashboard. Bookmarks, one combined RSS river, a reading list,
-notes, a blog of your own, and an AI that reads what you read.
+A visual RSS reader. Follow the sites you like, star the ones that matter, and
+read everything they publish in one feed of cards, newest first, never ranked.
+Around the reader: a reading list, notes, a blog of your own, and an AI that
+reads what you read, if you bring a model.
 
 **Just want to use it? [newt.page](https://newt.page) is the hosted version.
-Sign up and point your new tab at it, nothing to install.** The rest of this
+Sign up and read, nothing to install.** It still makes a good new tab page. The rest of this
 README is for running your own instance.
 
-![Tech Stack](https://img.shields.io/badge/React-18-blue) ![Node](https://img.shields.io/badge/Node.js-20-green) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-blue) ![Prisma](https://img.shields.io/badge/Prisma-7-2D3748) ![Docker](https://img.shields.io/badge/Docker-ready-2496ED)
+![Tech Stack](https://img.shields.io/badge/React-18-blue) ![Node](https://img.shields.io/badge/Node.js-26-green) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-blue) ![Prisma](https://img.shields.io/badge/Prisma-7-2D3748) ![Docker](https://img.shields.io/badge/Docker-ready-2496ED)
 
-![The Newt new tab: pinned bookmarks and colour-coded folders in the sidebar, a reading list with cover artwork, and feed articles carrying unread markers](client/public/shots/hero.png)
+![Newt signed in: favorite sites as tiles with unread counts and folders in the sidebar, the reading list banner, "New from your favorites", and the feed as cards below its filter bar](client/public/shots/hero.png)
 
-Current release: **v1.28.1**. [CHANGELOG.md](CHANGELOG.md) has the release notes,
+Current release: **v2.0.0**. [CHANGELOG.md](CHANGELOG.md) has the release notes,
 newest first, and is where the reasoning behind each change lives.
 
 ## Features
 
-### Bookmarks
+### Sites and folders
 
-Colour-coded folders with drag-and-drop reordering, pinned tiles across the top
-of the sidebar, and two layouts (a right-side panel, or folders that expand in
-place). Import from an HTML bookmark file exported by any browser. Paste a plain
-address and Newt derives the name, the colour and the favicon; type `http://` in
-front and it keeps it, which is what makes a bookmark for a NAS or a router on
-your own network work.
+A site is anything with an RSS or Atom feed. Paste its address into **Add a
+site** and Newt finds the feed: a front page, a bare hostname or the feed
+itself all work, and so do YouTube channels, Reddit, GitHub (a repository's
+releases, or a person's public activity), Bluesky and Mastodon. An address with
+no feed is refused with a reason rather than added and left empty.
 
-Every folder row carries a **+** beside its ⋯, which opens the add-bookmark
-dialog already filed into that folder — the folder under the pointer is nearly
-always the one you meant. On a narrow window the rail folds into the hamburger
-and the folder tree scrolls inside it, so a long list of folders stays reachable
-at every width.
+Sites live in the sidebar, in colored folders you drag them between. Clicking a
+site opens the website; clicking a folder expands it in place. Editing lives
+behind each row's **···**: Favorite, Edit (name, folder, tint, and the address
+clicking it opens), the site's page in Newt, and Unfollow. Every site carries
+its unread count.
 
-![Bookmark folders in the light theme, a tile mid-drag with the drop gap open between two others](client/public/shots/bookmarks-light.png)
+Coming from another reader, **Import from another reader (OPML)** brings your
+subscriptions and their folders across, and Settings exports them as OPML
+again whenever you want to leave.
 
-### Feeds
+![The sidebar in the light theme: the favorites tile grid at the top and a folder of sites open beneath it](client/public/shots/sites-light.png)
 
-One combined river of everything you follow, newest first, never ranked. Paste a
-site address and Newt finds its feed; YouTube channels, Reddit, GitHub, Bluesky
-and Mastodon resolve too. Group feeds into your own categories and filter by
-category, site or topic. Bookmarked sites are checked for a feed and offered,
-never subscribed behind your back.
+### Favorites
+
+Star the sites that matter and they become tiles across the top of the
+sidebar. **Today** opens with **New from your favorites**, their latest in a
+band of large cards, and in the feed their articles get more room and a gold
+byline. The filter bar's **★ Favorites** group narrows the feed to one favorite
+site or to all of them, and holds your favorite tags beneath them: star a tag
+to have matching articles flagged in the feed and the reading list. Tags match
+by whole word, so "Apple" catches "Apple News" and "apple-tv" but not
+"Snapple".
+
+### The feed
+
+One combined river of everything you follow, newest first, never ranked.
+Filter it by favorites, folder, site or topic.
 
 Duplicates are folded, so one story that reaches you through two subscriptions
 is one card. Nothing is inserted into the page while you are reading it: new
 arrivals show up as a pill you can take or ignore.
 
 **Every control is one bar, and it sticks under the shell bar for as long as the
-feed is on screen** — Unread and Filters at one end, Mark all read, Manage feeds
-and the layout switch at the other. It never wraps to a second line: as it
+feed is on screen**: Unread and the filters at one end, Mark all read, Manage
+sites and the layout switch at the other. It never wraps to a second line: as it
 narrows, the filter chips fold into a Filters menu and the actions into a ⋯ menu,
-labels intact. Category and Site narrow the query itself, so the unread count and
+labels intact. Favorites, Folder and Site narrow the query itself, so the unread count and
 "Load more · N remaining" are counted against whatever you have narrowed to;
 Topic sifts the page you are holding.
 
-**Three layouts.** List is a 26px table — title, source, pills and date as real
+**Three layouts.** List is a 26px table : title, source, pills and date as real
 columns that line up down the page, about twenty-six articles to a screen. Cards
 is a dense grid, magazine a wider one with feature cards spanning two tracks.
 Both grids draw an article's cover art when it has one. Unread is a 3px accent
@@ -62,24 +74,61 @@ bar in the gutter rather than a tinted card, which is what stays legible at list
 heights.
 
 Each card carries a **Save** pill that says how many *people* have kept the
-article, a comment count, and a caret with Explore, Repost and Share behind it.
-Share copies this instance's page for the piece —
+article, a comment count, and a caret with Ask, Repost and Share behind it.
+Share copies this instance's page for the piece,
 `newt.page/s/www.example.com/2026/sep/05/the-headline` — which is a link somebody
 can read before opening, and which lands where the conversation is rather than at
 the bare source.
 
-![The feed article list with unread outlines and gold favourite chips](client/public/shots/feeds.png)
+![The feed article list with unread outlines and gold favorite bylines](client/public/shots/feeds.png)
+
+### Explore
+
+**`/explore`** is for finding things you don't follow yet, and every account
+has it. Search it and the whole instance answers, in three tiers with a heading
+where each starts:
+
+1. **Articles from sites.** Not every feed anyone has added: your own, the
+   suggested directory, and feeds at least two accounts follow. A private feed
+   with someone's token in its address is nearly always one subscriber, and so
+   is a feed added to push spam at everybody.
+2. **Posts by people you follow**, meaning authors whose blog feed you
+   subscribe to, plus your friends.
+3. **Posts by everyone else** you're allowed to see.
+
+Posts keep their visibility in every tier, drafts never appear, and blocks
+work in both directions. An article result has **Follow site**, which opens the
+usual Follow a site dialog already filled in. A post has its author's follow
+button. With nothing typed, the page shows the suggested directory by category.
+
+![Explore in the light theme: a search for "climate" answered by articles from sites, each with a Follow site button](client/public/shots/explore-light.png)
+
+### The front page
+
+Signed out, **`/`** is a public feed: the newest from the suggested directory,
+drawn with the same cards and layouts as the signed-in feed, at most four
+stories per site so no single publisher fills it. Save, Follow and Repost ask
+the visitor to create an account; Discuss opens the article and its public
+discussion. **What is Newt?** in the header (it opens by itself on a first
+visit) explains the rest, and the full tour is at **`/about`**.
+
+An admin picks which directory sites lead it under **Admin → System → Front
+page**. With none picked it uses the whole directory, so a new instance has a
+front page from its first visit.
+
+After signing up, picking sites is step two of the same flow, and any site the
+visitor tried to follow on the front page is already ticked.
 
 ### Reading list and Library
 
 Save articles with tags, notes and an estimated read time. Finished pieces go to
-the Library, which is organised with shelves of your own. Folders contain, tags
+the Library, which is organized with shelves of your own. Folders contain, tags
 describe, and the two are deliberately separate systems. Shelves are a group in
 the same filter bar the feed uses, so picking one swaps the pile rather than
 narrowing it.
 
 Clearing an article off the reading list **archives** it onto a shelf called
-Archived rather than deleting it — an ordinary shelf in every respect except that
+Archived rather than deleting it: an ordinary shelf in every respect except that
 it cannot be deleted, since deleting a shelf tips its contents into Unsorted and
 that would empty the archive in a single press. Un-saving outright lives in the
 Save menu.
@@ -89,8 +138,8 @@ Save menu.
 ### Search
 
 The box in the header searches here first. A plain query opens **`/search`**: six
-corpora at once — feed articles, posts, explores, your saved articles, your
-bookmarks and your notes — each in its own section with a count, and a tab per
+corpora at once — feed articles, posts, Ask threads, your saved articles, your
+sites and your notes — each in its own section with a count, and a tab per
 corpus for when you know which one you want. Both the query and the tab are in
 the address, so a result set is something you can send to somebody or come back
 to.
@@ -105,21 +154,22 @@ that order, and a typed hostname still goes to the hostname.
 
 Ranking is deliberately blind — it ranks every matching row on the instance — and
 the tiers-and-blocks visibility rule the rest of the app runs on is applied
-afterwards, in one place. Your own drafts and private explores appear in your own
-results, badged as what they are. A post's body and an explore's transcript are
+afterwards, in one place. Your own drafts and private Ask threads appear in your
+own results, badged as what they are. A post's body and a thread's transcript are
 deliberately **not** indexed: the first is sanitized HTML, and the second quotes
 your private notes back at you.
 
-### Explore, Proofread and /ask (bring your own model)
+### Ask and Proofread (bring your own model)
 
 Newt can use an AI model, and the model is yours. Paste your own API key into
 Settings → AI, and the provider bills you. There is no shared key and no
 operator account behind it. Until you connect one, none of these features appear
 in the interface at all.
 
-- **Explore** at `/explore` is a saved thread, not a chat window. Ask a
-  question, keep asking, come back to it next week. Any article or post has an
-  Explore button that opens a thread with that piece as context.
+- **Ask** at `/ask` is a saved thread, not a chat window. Ask a question, keep
+  asking, come back to it next week. Any article or post has an Ask button that
+  opens a thread with that piece as context. It was called Explore until v2.0,
+  and old `/explore/<id>` links redirect.
 - **The article is actually read.** Most feeds publish a two-sentence teaser, so
   Newt fetches the article's own page when the stored copy is too thin, caches
   the text and shares it between readers. When a paywall or a consent wall
@@ -132,13 +182,13 @@ in the interface at all.
   fetched for this.
 - **Proofread** in the composer reports and does not rewrite. Each finding is a
   quote from your draft, a reason and a suggestion; you make the change.
-- **`/ask your question`** from the search bar opens it in Explore instead of
+- **`/ask your question`** from the search bar opens it in Ask instead of
   sending you to a search engine.
-- **`/reference`** decides what the model reads. Type it in Explore's composer
+- **`/reference`** decides what the model reads. Type it in Ask's composer
   to attach up to four pieces to your next question — from what you have saved,
   what you have written, or the whole archive of your feeds — and they stay with
   the question in the transcript. The search bar takes it too, as the short way
-  round: pick an article there and Explore opens with it already attached.
+  round: pick an article there and Ask opens with it already attached.
   Nothing is fetched for this either; it points at what you already have.
 - **Condense into a post** turns a thread that got somewhere into a private
   draft.
@@ -147,11 +197,13 @@ in the interface at all.
   with no account. It is read-only in the strong sense: the route behind it
   cannot call a model at all, so nobody can continue your research on your
   credit. Sharing is a dialog that shows you every message about to become
-  visible, because an explore is answered partly with your own writing —
+  visible, because a thread is answered partly with your own writing —
   *including the private tier the interface calls a Personal Note*.
 - **Explored paths.** An article page lists what has been *shared* about the
-  piece: explores their authors published, and posts written about it. Your own
+  piece: Ask threads their authors published, and posts written about it. Your own
   private threads are never listed, not even to you.
+
+![A shared Ask thread at /e/<id>, read signed out: the question, the answer, and the post it started from](client/public/shots/ask.png)
 
 Three providers work: **Claude**, **ChatGPT**, and anything speaking the OpenAI
 format at a URL you supply, which covers Ollama, OpenWebUI, LM Studio, vLLM,
@@ -201,7 +253,7 @@ the list empty, the panel accepts only public endpoints.
 
 ### Notes
 
-A notes console with folders, rich text, slash commands, colours and highlights,
+A notes console with folders, rich text, slash commands, colors and highlights,
 find and replace, references to your own saved articles and posts, and a recently
 deleted shelf. The tree is versioned, so a tab you left open all morning cannot
 post its stale copy over a day of writing.
@@ -224,17 +276,23 @@ A profile is a public page. This one is live at
 
 ![A public profile: avatar, post and comment counts, and the Posts tab listing a post built around a saved article](client/public/shots/profile-light.png)
 
+### Analytics (admin only)
+
+**Admin → Overview → Analytics** shows page views and visitors over time, the
+pages people land on and where they came from, which sites readers are sent
+to, click-through by surface and card layout, follows and favorites, and the
+signup funnel from "What is Newt?" to a finished site picker. It is first-party
+(no third-party script) and records nothing that identifies a visitor; Security
+Notes has the details. A nightly job, run by the feed scheduler, rolls each day
+up into totals that are kept; the raw events go after 90 days.
+
 ### The rest
 
 - **Site pages.** Click a site name on any card for `/s/<domain>`: everything
   that publisher has put in your feed, everything you have saved from it, and
-  where it sits in your folders and categories.
+  and where it sits in your folders.
 - **Hubs.** `/t/<tag>` gathers everything written under a tag across authors, and
   `/recent` is the instance's latest. Both read identically signed in or out.
-- **Favourite tags.** Star a tag to have matching articles flagged in the feed
-  and reading list. Matching is by whole word, so "Apple" catches "Apple News"
-  and "apple-tv" but not "Snapple". Favourites sit at the head of the Topic
-  filter rather than being a filter of their own.
 - **Safety.** Blocking is a mutual wall rather than a mute, plus reporting,
   and an admin review queue behind both.
 - **Notifications.** An in-app bell for replies, follows and friend requests.
@@ -256,7 +314,7 @@ A profile is a public page. This one is live at
 | Layer | Technology |
 |---|---|
 | Frontend | React 18, TypeScript, Vite, CSS Modules |
-| Backend | Node.js 20, Express 4, TypeScript |
+| Backend | Node.js 26, Express 4, TypeScript |
 | Database | PostgreSQL 17 via Prisma 7 |
 | Search | Postgres full-text over stored generated `tsvector` columns |
 | Auth | JWT (access plus refresh token rotation), bcryptjs, TOTP |
@@ -268,7 +326,7 @@ A profile is a public page. This one is live at
 ### Prerequisites
 
 - [Docker](https://www.docker.com/) and Docker Compose (recommended)
-- Or: Node.js 20+ and PostgreSQL 17
+- Or: Node.js 26+ and PostgreSQL 17
 
 ### 1. Clone and configure
 
@@ -324,7 +382,8 @@ The optional ones, all passed through by both compose files, and all in
 | `SHELL_ORIGIN` | Where the server fetches the built `index.html` to wrap its server-rendered pages in. The client service by name; change it only if that service is renamed. |
 | `OPERATOR_LLM_PRIVATE_HOSTS` | Comma-separated hosts the instance's own model may reach inside your network. Empty means public endpoints only. |
 | `OPERATOR_LLM_BASE_URL` / `_MODEL` / `_KEY` | How the site model was configured before the admin panel existed. Still honoured as a fallback when no endpoint has been added in Admin → AI → Models. |
-| `FEED_SCHEDULER` / `AI_QUEUE` | `false` on either switches off the background feed poller or the AI job worker. |
+| `FEED_SCHEDULER` / `AI_QUEUE` | `false` on either switches off the background feed poller or the AI job worker. The nightly analytics rollup runs with the feed poller. |
+| `ANALYTICS` | `false` stops first-party analytics recording anything new. See Security Notes for what it records. |
 
 A variable only reaches the server if it is listed under `server.environment` in
 the compose file you are running. Both files carry the full set above, so setting
@@ -375,6 +434,7 @@ All of these are server-workspace scripts:
 npm run db:deploy   --workspace=server   # apply pending migrations (use this one)
 npm run db:generate --workspace=server   # regenerate the Prisma client
 npm run db:studio   --workspace=server   # Prisma Studio at localhost:5555
+npm run migrate-bookmarks --workspace=server -- --dry-run   # v1 → v2 upgrade; see CHANGELOG
 ```
 
 `db:migrate` (`prisma migrate dev`) exists but will offer to reset the database
@@ -424,9 +484,9 @@ newt/
 │   ├── public/shots/       # Generated screenshots
 │   └── src/
 │       ├── components/     # UI components
-│       ├── pages/          # NewTabPage, SearchPage, SitePage, HubPage,
-│       │                   # ResearchPage (Explore), SharedExplorePage, Admin...
-│       ├── hooks/          # useAuth, useFolders, useBookmarks, useSettings...
+│       ├── pages/          # NewTabPage, FrontPage, ExplorePage, SearchPage, SitePage,
+│       │                   # HubPage, ResearchPage (Ask), SharedExplorePage, Admin...
+│       ├── hooks/          # useAuth, useFeeds, useSettings...
 │       ├── marketing/      # Landing and feature page copy (sections.ts)
 │       ├── services/       # API service layer
 │       ├── styles/         # pageConsole.module.css - shared console chrome
@@ -434,21 +494,23 @@ newt/
 │
 ├── server/                 # Express backend
 │   ├── src/
-│   │   ├── routes/         # auth, folders, feeds, bookmarks, blogs, search,
-│   │   │                   # llm, research, adminAi, adminSiteModels...
+│   │   ├── routes/         # auth, feeds (sites and folders), blogs, search,
+│   │   │                   # discover, publicFeed, events, llm, research, admin*...
 │   │   ├── middleware/     # Auth guards, error handler
 │   │   └── lib/
 │   │       ├── ai/         # Tasks, triggers, job queue, explore/moderate/relate
 │   │       ├── llm/        # Provider adapters, site models, chat
-│   │       └── ...         # Feeds, SSRF gate, search, logger, DB client
+│   │       └── ...         # Feeds, SSRF gate, search, discovery, front page,
+│   │                       # analytics, logger, DB client
 │   ├── prisma/
 │   │   ├── schema.prisma
 │   │   └── migrations/
+│   │   └── scripts/        # migrateBookmarksToSites (the v2 upgrade)
 │   ├── scripts/            # make-admin, backfills and showcase seeds
 │   └── Dockerfile
 │
 ├── scripts/                # shots.mjs, marketing/HTML/CSS checks, filter-bar sweep
-├── docs/                   # Go-live notes and design write-ups
+├── docs/                   # The v2 plan and decision log, design write-ups
 ├── docker-compose.yml
 ├── docker-compose.truenas.yml
 ├── .env.example
@@ -471,7 +533,25 @@ newt/
   `OPERATOR_LLM_PRIVATE_HOSTS` on the host machine and nowhere else, and
   connected to over an agent pinned to the address just validated. An admin web
   session cannot grant this.
-- **A shared explore cannot spend your money.** The public `/e/<id>` route has no
+- **Analytics are first-party, admin-only and hold nothing that identifies a
+  visitor.** No cookies and nothing stored in the browser. A page is recorded as
+  its route (`/u/:user`, never the name), a referrer as its host, a search as its
+  tab and result count, never the words. A visitor is `sha256(daily salt + IP +
+  user agent)`: the salt is random, lives one UTC day and is then deleted, so a
+  hash can't be traced back to an address and no one is recognizable from one
+  day to the next. Raw events are deleted after 90 days; the daily totals that
+  remain have no visitors or accounts in them, and deleting an account deletes
+  its events. Browsers sending Do Not Track or Global Privacy Control, and known
+  bots, are never recorded. One network can add at most 2,000 events a day, so
+  the endpoint can't be used to fill the database. `ANALYTICS=false` turns it
+  off.
+- **A feed can't put a script behind a card.** An article whose link isn't
+  http(s) is dropped when the feed is read, and the CSP blocks `javascript:`
+  URLs behind that.
+- **The signed-out front page reads only the reviewed suggested directory.**
+  `GET /api/v1/public/feed` has no auth by design, touches no per-account table,
+  is cached for a minute and limited to 60 requests a minute per IP.
+- **A shared Ask thread cannot spend your money.** The public `/e/<id>` route has no
   path to a model at all, rather than a check that it is not being asked for one.
 - Auth endpoints are rate-limited to 20 requests per 15 minutes per IP. Writes
   are additionally metered per account, so rotating IPs does not buy more.

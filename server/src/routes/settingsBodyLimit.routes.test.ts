@@ -56,11 +56,11 @@ describe('PATCH /settings body limit', () => {
   // The bigger limit is mounted on the settings path only. Everything else
   // keeps the tighter one, which is the whole reason for mounting it separately.
   it('leaves the general limit alone on other routes', async () => {
-    prismaMock.bookmark.findMany.mockResolvedValue([]);
+    // Any JSON route but settings will do: the limit applies before routing.
     const res = await request(app)
-      .post('/api/v1/bookmarks')
+      .post('/api/v1/feeds')
       .set(auth)
-      .send({ name: 'x', domain: 'y'.repeat(400 * 1024) });
+      .send({ url: 'y'.repeat(400 * 1024) });
     expect(res.status).toBe(413);
   });
 });

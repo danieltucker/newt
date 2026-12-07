@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styles from './SearchPage.module.css';
-import { Bookmark, ReadingListItem, ReadingFolder, CommentVisibility } from '../types';
+import { ReadingListItem, ReadingFolder, CommentVisibility } from '../types';
 import { NoteDoc } from '../hooks/useSettings';
 import { useSiteSearch } from '../hooks/useSiteSearch';
 import { useCommentCounts } from '../hooks/useCommentCounts';
@@ -21,12 +21,13 @@ import LayoutSwitch, { ListIcon, CardsIcon, MagazineIcon } from '../components/L
 import FeedFilterBar, { FilterGroup } from '../components/FeedFilterBar';
 import { CommentBar } from '../components/CommentsPanel';
 import SaveButton from '../components/SaveButton';
+import { track } from '../utils/analytics';
 
 // ── The search page ───────────────────────────────────────────────────────
 //
 // What a plain query in the search box now opens, instead of a search engine.
 //
-// The box has always searched *some* of this — bookmarks, notes, the reading
+// The box has always searched *some* of this — your sites, notes, the reading
 // list, the feed archive — in a dropdown of eight rows, as a way of getting to
 // one thing you half-remembered. That is a different job from the one this page
 // does: everything on the instance about a subject, including the two corpora
@@ -72,8 +73,8 @@ interface Props {
   query: string;
   filter: SearchFilter;
   navigate: (to: string) => void;
-  /** The reader's own corpora, already loaded by the shell. */
-  bookmarks: Bookmark[];
+  /** The reader's own corpora, already loaded by the shell. `domain` is a site's address (utils/site). */
+  sites: { id: string; name: string; domain: string }[];
   readingItems: ReadingListItem[];
   notes: NoteDoc[];
   /** Opens an article's reader (and its comment thread) over the shell. */
@@ -105,16 +106,18 @@ interface Props {
   onUnsaveArticle?: (url: string) => void;
   onCreateFolder?: (name: string) => Promise<string>;
   /** Opens an Explore thread. Undefined when the account has no model. */
-  onExplore?: (url: string, title: string) => void;
+  onAsk?: (url: string, title: string) => void;
 }
 
 const KIND_LABELS: Record<SearchFilter, string> = {
   all: 'All',
   articles: 'Articles',
   posts: 'Posts',
-  explores: 'Explores',
+  // The AI threads, which were Explores until v2.0 renamed the feature Ask.
+  // The URL still says kind=explores, since links to it were already shared.
+  explores: 'Ask threads',
   saved: 'Saved',
-  bookmarks: 'Bookmarks',
+  sites: 'Sites',
   notes: 'Notes',
 };
 
@@ -134,7 +137,7 @@ const MIN_LEN = 2;
 const SEARCHABLE_AT = 8;
 
 /** The corpora the shell answers itself, whose counts are never pending. */
-const LOCAL_KINDS: SearchKind[] = ['saved', 'bookmarks', 'notes'];
+const LOCAL_KINDS: SearchKind[] = ['saved', 'sites', 'notes'];
 
 const BookmarkIcon = () => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -227,10 +230,10 @@ function magazineVariants(entries: Entry[]): MagVariant[] {
 }
 
 export default function SearchPage({
-  query, filter, navigate, bookmarks, readingItems, notes,
+  query, filter, navigate, sites, readingItems, notes,
   onOpenArticle, onOpenNote, onOpenSite, layout = 'list', onLayoutChange,
   favoriteTags = [], onToggleFavoriteTag,
-  savedKeys, readingFolders = [], onSaveArticle, onUnsaveArticle, onCreateFolder, onExplore,
+  savedKeys, readingFolders = [], onSaveArticle, onUnsaveArticle, onCreateFolder, onAsk,
 }: Props) {
   // A leading '#' searches labels rather than text, the same as it does in the
   // box's dropdown. The term below is the query with that marker taken off:
@@ -250,6 +253,19 @@ export default function SearchPage({
   const [topicFilter, setTopicFilter] = useState<string | null>(null);
 
   const { results, more, loading, loadingMore, error, loadMore } = useSiteSearch(q, filter, tagged);
+
+  // One `search` event per query and tab, once its first page has landed: the
+  // tab and how many results came back, and never the words. Keyed so a
+  // re-render or a "load more" doesn't count the same search again.
+  const searchCounted = useRef('');
+  useEffect(() => {
+    if (loading || !q) return;
+    const key = `${filter}|${q}`;
+    if (searchCounted.current === key) return;
+    searchCounted.current = key;
+    const count = Object.values(results).reduce((n, list) => n + (Array.isArray(list) ? list.length : 0), 0);
+    track('search', { surface: 'search', tab: filter, count });
+  }, [loading, q, filter, results]);
 
   // Infinite scroll, the same shape the feed uses: when the sentinel below the
   // results comes into view, fetch the next page. The button under it stays as
@@ -394,9 +410,9 @@ export default function SearchPage({
   // Neither of the next two carries a label, so a tag search matches none
   // rather than falling back to matching their text — which would put rows
   // under a heading that says something different from what produced them.
-  const bookmarkEntries = useMemo<Entry[]>(() => {
+  const siteEntries = useMemo<Entry[]>(() => {
     if (short || tagged) return [];
-    return bookmarks
+    return sites
       .filter(b => b.name.toLowerCase().includes(lower) || b.domain.toLowerCase().includes(lower))
       .map(b => ({
         key: b.id,
@@ -405,7 +421,7 @@ export default function SearchPage({
         open: null,
         snippet: null,
         imageUrl: null,
-        // A bookmark *is* a site, so its page here is the useful second
+        // A site's page here is the useful second
         // destination: what this publisher has been running and what you have
         // kept from them, without going to their homepage to find out.
         byline: { label: b.domain, domain: siteDomainOf(b.domain) },
@@ -414,10 +430,10 @@ export default function SearchPage({
         date: '',
         meta: [],
         tags: [],
-        badge: 'Bookmark',
+        badge: 'Site',
         article: null,
       }));
-  }, [bookmarks, lower, short, tagged]);
+  }, [sites, lower, short, tagged]);
 
   const noteEntries = useMemo<Entry[]>(() => {
     if (short || tagged) return [];
@@ -446,7 +462,7 @@ export default function SearchPage({
     posts: postEntries,
     explores: exploreEntries,
     saved: savedEntries,
-    bookmarks: bookmarkEntries,
+    sites: siteEntries,
     notes: noteEntries,
   };
   /** How many each corpus found, before the two sifting filters. */
@@ -484,7 +500,7 @@ export default function SearchPage({
   const scoped = useMemo(
     () => SEARCH_KINDS.filter(inScope).flatMap(k => found[k]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [articleEntries, postEntries, exploreEntries, savedEntries, bookmarkEntries, noteEntries, filter],
+    [articleEntries, postEntries, exploreEntries, savedEntries, siteEntries, noteEntries, filter],
   );
 
   const siteOptions = useMemo(() => {
@@ -600,7 +616,7 @@ export default function SearchPage({
     onUnsave: onUnsaveArticle ? handleUnsave : undefined,
     onCreateFolder,
     onOpenArticle,
-    onExplore,
+    onAsk,
   } : null;
 
   // ── The bar ────────────────────────────────────────────────────────────
@@ -672,8 +688,8 @@ export default function SearchPage({
       return (
         <p className={styles.note}>
           Type a search in the box above. Everything here — your feeds, the posts
-          and explores you can see, your saves, bookmarks and notes — is searched
-          at once.
+          and Ask threads you can see, your saves, your sites and notes — is
+          searched at once. To look beyond your own feeds, use Explore.
         </p>
       );
     }
@@ -793,7 +809,7 @@ interface Actions {
   onUnsave?: (url: string) => void;
   onCreateFolder?: (name: string) => Promise<string>;
   onOpenArticle: (url: string) => void;
-  onExplore?: (url: string, title: string) => void;
+  onAsk?: (url: string, title: string) => void;
 }
 
 interface ListProps {
@@ -965,7 +981,7 @@ function ResultActions({ article, actions }: { article: SaveFields; actions: Act
       <CommentBar
         count={actions.commentCounts[article.url] ?? 0}
         onClick={() => actions.onOpenArticle(article.url)}
-        onExplore={actions.onExplore && (() => actions.onExplore!(article.url, article.title))}
+        onAsk={actions.onAsk && (() => actions.onAsk!(article.url, article.title))}
         onRepost={() => startRepost({
           title: article.title,
           embed: articleEmbed({

@@ -82,10 +82,12 @@ describe('resolveSafeAgent reasons', () => {
     const bad = await resolveSafeAgent('not a url');
     expect(bad.agent).toBeNull();
     expect(bad.reason).toMatch(/could not be parsed/);
+    expect(bad.kind).toBe('invalid');
 
     const ftp = await resolveSafeAgent('ftp://8.8.8.8');
     expect(ftp.agent).toBeNull();
     expect(ftp.reason).toMatch(/scheme "ftp:" is not allowed/);
+    expect(ftp.kind).toBe('scheme');
   });
 
   // The address is named, because "which one" is the first question an admin
@@ -95,6 +97,7 @@ describe('resolveSafeAgent reasons', () => {
     expect(res.agent).toBeNull();
     expect(res.reason).toContain('169.254.169.254');
     expect(res.reason).toMatch(/not allowed/);
+    expect(res.kind).toBe('private');
   });
 
   it('reports a name that does not resolve as a DNS failure, not a blocked address', async () => {
@@ -105,6 +108,8 @@ describe('resolveSafeAgent reasons', () => {
     // address, and telling an admin it was would send them looking in the
     // wrong place entirely.
     expect(res.reason).not.toMatch(/reserved address/);
+    // .invalid is reserved never to resolve (RFC 2606): NXDOMAIN, not a flaky resolver.
+    expect(res.kind).toBe('dns-missing');
   });
 
   it('hands back the agent and the address it pinned when the URL is fine', async () => {
@@ -112,6 +117,7 @@ describe('resolveSafeAgent reasons', () => {
     expect(res.agent).not.toBeNull();
     expect(res.address).toBe('8.8.8.8');
     expect(res.reason).toBeUndefined();
+    expect(res.kind).toBeUndefined();
   });
 
   it('allows a public IP', async () => {
@@ -157,4 +163,38 @@ describe('makeSafeAgent pinned lookup', () => {
     const args = await new Promise<unknown[]>(res => lookup('x', { all: true }, (...a) => res(a)));
     expect(args).toEqual([null, [{ address: '2001:4860:4860::8888', family: 6 }]]);
   });
+});
+
+// Judged on the bits, not the spelling. The URL parser rewrites
+// `[::ffff:127.0.0.1]` as `::ffff:7f00:1`, and a check on the dotted form alone
+// let that through to loopback once the resolver stopped normalising it.
+describe('isPrivateIp, every way to write an embedded IPv4 address', async () => {
+  const { isPrivateIp } = await import('./isSafeUrl');
+
+  it.each([
+    ['::ffff:127.0.0.1', 'mapped, dotted'],
+    ['::ffff:7f00:1', 'mapped, hex (what the URL parser produces)'],
+    ['0:0:0:0:0:ffff:a9fe:a9fe', 'mapped, fully written out: 169.254.169.254'],
+    ['::ffff:0:7f00:1', 'translated'],
+    ['::7f00:1', 'compatible, hex'],
+    ['::127.0.0.1', 'compatible, dotted'],
+    ['64:ff9b::7f00:1', 'NAT64 to loopback'],
+    ['64:ff9b::a00:1', 'NAT64 to 10.0.0.1'],
+  ])('refuses %s (%s)', ip => {
+    expect(isPrivateIp(ip)).toBe(true);
+  });
+
+  it.each([
+    ['::ffff:808:808', 'mapped 8.8.8.8'],
+    ['::ffff:8.8.8.8', 'mapped 8.8.8.8, dotted'],
+    ['64:ff9b::808:808', 'NAT64 to 8.8.8.8'],
+    ['2606:4700:4700::1111', 'public IPv6'],
+  ])('allows %s (%s)', ip => {
+    expect(isPrivateIp(ip)).toBe(false);
+  });
+
+  it.each(['::', '::1', 'fe80::1', 'fe80::1%eth0', 'fc00::1', 'fd12:3456::1', 'fec0::1', 'ff02::1'])(
+    'refuses the IPv6 local and special range %s', ip => {
+      expect(isPrivateIp(ip)).toBe(true);
+    });
 });

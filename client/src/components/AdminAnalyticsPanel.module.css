@@ -1,0 +1,346 @@
+/* Admin → Overview → Analytics.
+   The three series colors are chart colors, not theme tokens: each theme's set
+   was checked with the dataviz palette validator against that theme's card
+   surface (--surface), for lightness band, chroma, colorblind separation and
+   contrast. Dark: #9085e9 #d95926 #199e70, all pass. Light: #5B5BE6 (the
+   accent) #eb6834 #1baf7a, all pass but the aqua is under 3:1 on white, which
+   is why every chart here has a legend with totals and a data table. The dark
+   accent (#8B8BFF) is too light for a series and is not used for one. */
+.panel {
+  --series-1: #9085e9;
+  --series-2: #d95926;
+  --series-3: #199e70;
+}
+
+:global([data-theme="light"]) .panel {
+  --series-1: #5B5BE6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+}
+
+/* ── Filter row ── */
+.filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-bottom: 16px;
+}
+
+.range {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.rangeBtn {
+  height: var(--ctl-h-sm);
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rangeBtn:hover { color: var(--text); }
+.rangeOn { background: var(--surface2); color: var(--text); }
+.rangeBtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.stale { opacity: 0.55; transition: opacity 0.15s; }
+
+.off {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ── Stat tiles ── */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+/* Proportional figures at display size: tabular digits look loose this big. */
+.tileValue {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.tileLabel { font-size: 12.5px; color: var(--muted); }
+
+/* ── Cards ── */
+.card {
+  margin-bottom: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.cardTitle {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.cardNote {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 0 14px;
+}
+
+.footnote {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.empty {
+  padding: 14px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ── Legend ── */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.legend li { display: inline-flex; align-items: center; gap: 6px; }
+
+.legendTotal { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+/* ── Time chart ── */
+.chartBlock { margin-top: 4px; }
+
+.plotRow {
+  display: flex;
+  gap: 8px;
+}
+
+.yAxis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 28px;
+  height: 160px;
+  font-size: 11px;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The axis labels sit on their gridlines rather than below them. */
+.yAxis span:first-child { transform: translateY(-40%); }
+.yAxis span:last-child { transform: translateY(40%); }
+
+.plot {
+  position: relative;
+  flex: 1;
+  height: 160px;
+  min-width: 0;
+  touch-action: pan-y;
+}
+
+.plot:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+
+.svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.gridline { stroke: var(--border); stroke-width: 1; }
+.guide { stroke: var(--muted); stroke-width: 1; }
+
+.marker {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--surface);
+  pointer-events: none;
+}
+
+/* Inside the plot, at its top edge: above it, the readout covered the stat
+   tiles over the first chart. */
+.tip {
+  position: absolute;
+  top: 4px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tipDate { font-weight: 700; color: var(--text); }
+.tipRow { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.tipRow strong { color: var(--text); font-variant-numeric: tabular-nums; }
+
+.xAxis {
+  display: flex;
+  justify-content: space-between;
+  margin: 6px 0 0 36px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.tableView { margin-top: 10px; font-size: 12.5px; }
+
+.tableView summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.tableView summary:hover { color: var(--text); }
+
+.tableView .table { margin-top: 8px; }
+
+/* ── Split bar ── */
+.split { margin-top: 14px; }
+
+.splitBar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+
+.splitBar span { border-radius: 4px; min-width: 4px; }
+
+/* ── Ranked bars ── */
+.bars {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.barRow {
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) 1fr auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.barName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.mono { font-family: 'IBM Plex Mono', monospace; font-size: 12px; }
+
+.barTrack {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface2);
+}
+
+.barFill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--series-1);
+}
+
+.barValue {
+  min-width: 3.5em;
+  text-align: right;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.step { color: var(--muted); font-size: 12px; }
+
+/* Narrow: the bar drops under its name, so the name keeps its width. */
+@media (max-width: 520px) {
+  .barRow { grid-template-columns: 1fr auto; }
+  .barTrack { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* ── Table ── */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.table th {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+
+.table tr:last-child td { border-bottom: 0; }
+
+.num, .table .num { text-align: right; font-variant-numeric: tabular-nums; }

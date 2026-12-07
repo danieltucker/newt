@@ -84,8 +84,21 @@
 
 .subtitle {
   font-size: 14px;
+  line-height: 1.5;
   color: var(--muted);
   margin-bottom: 28px;
+}
+
+/* Signing up is two steps: this form, then picking sites (FeedOnboarding, which
+   says "Step 2 of 2" in the same style). */
+.step {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
 }
 
 /* Sign in / Sign up. A segmented control, so the same geometry as LayoutSwitch

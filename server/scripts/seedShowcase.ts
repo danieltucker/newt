@@ -30,7 +30,6 @@ import { canonicalArticleKey, sanitizeCommentHtml } from '../src/lib/comments';
 import { sanitizeBlogHtml, excerptOf, postUrlFor, slugify } from '../src/lib/blog';
 import { imagePathFor } from '../src/lib/images';
 import { friendPairKey } from '../src/lib/friends';
-import { syncBookmarkBadges } from '../src/lib/unread';
 
 // One password for the whole cast. These accounts exist to be logged into by
 // hand while taking shots and by tests afterwards; a different password each
@@ -183,46 +182,33 @@ async function storeImage(userId: string, buf: Buffer, width: number, height: nu
   return imagePathFor(img.id);
 }
 
-// ── Bookmarks ─────────────────────────────────────────────────────────
-// Five colour-coded folders, which is what the bookmarks shot asks for. Sites
-// are real and well-known: a screenshot full of invented brands is the fastest
-// way to make a product page look staged.
+// ── Sites ─────────────────────────────────────────────────────────────
+// Four colour-coded folders of sites, a few of them favorites so the tile grid
+// at the top of the rail has something in it. Sites are real and well-known:
+// a screenshot full of invented brands is the fastest way to make a product
+// page look staged. Every one publishes a feed, because in v2 a site has to;
+// the feed URLs are the ones the bookmark migration resolved for these same
+// sites.
 
-interface Site { domain: string; name: string; pinned?: boolean; feed?: string }
+interface Site { domain: string; name: string; feed: string; favorite?: boolean }
 
 const FOLDERS: { name: string; color: string; sites: Site[] }[] = [
   {
-    name: 'Daily', color: '#5E6AD2',
-    sites: [
-      { domain: 'mail.google.com', name: 'Mail', pinned: true },
-      { domain: 'calendar.google.com', name: 'Calendar', pinned: true },
-      { domain: 'github.com', name: 'GitHub', pinned: true },
-      { domain: 'figma.com', name: 'Figma', pinned: true },
-      { domain: 'linear.app', name: 'Linear', pinned: true },
-      { domain: 'notion.so', name: 'Notion' },
-      { domain: 'slack.com', name: 'Slack' },
-      { domain: 'todoist.com', name: 'Todoist' },
-    ],
-  },
-  {
     name: 'Reading', color: '#FF4500',
     sites: [
-      { domain: 'theverge.com', name: 'The Verge', feed: 'https://theverge.com/rss/index.xml' },
-      { domain: 'arstechnica.com', name: 'Ars Technica', feed: 'https://arstechnica.com/feed' },
+      { domain: 'theverge.com', name: 'The Verge', feed: 'https://theverge.com/rss/index.xml', favorite: true },
+      { domain: 'arstechnica.com', name: 'Ars Technica', feed: 'https://arstechnica.com/feed', favorite: true },
       { domain: 'macrumors.com', name: 'MacRumors', feed: 'https://feeds.macrumors.com/MacRumors-All' },
-      { domain: 'daringfireball.net', name: 'Daring Fireball', feed: 'https://daringfireball.net/feeds/main' },
+      { domain: 'daringfireball.net', name: 'Daring Fireball', feed: 'https://daringfireball.net/feeds/main', favorite: true },
       { domain: 'techcrunch.com', name: 'TechCrunch', feed: 'https://techcrunch.com/feed/' },
     ],
   },
   {
     name: 'Build', color: '#0FB57B',
     sites: [
-      { domain: 'developer.mozilla.org', name: 'MDN' },
-      { domain: 'caniuse.com', name: 'Can I Use' },
-      { domain: 'npmjs.com', name: 'npm' },
-      { domain: 'stackoverflow.com', name: 'Stack Overflow' },
-      { domain: 'news.ycombinator.com', name: 'Hacker News' },
-      { domain: 'typescriptlang.org', name: 'TypeScript' },
+      { domain: 'developer.mozilla.org', name: 'MDN', feed: 'https://developer.mozilla.org/en-US/blog/rss.xml' },
+      { domain: 'caniuse.com', name: 'Can I Use', feed: 'https://caniuse.com/feed' },
+      { domain: 'news.ycombinator.com', name: 'Hacker News', feed: 'https://news.ycombinator.com/rss', favorite: true },
     ],
   },
   {
@@ -230,17 +216,14 @@ const FOLDERS: { name: string; color: string; sites: Site[] }[] = [
     sites: [
       { domain: 'autoblog.com', name: 'Autoblog', feed: 'https://www.autoblog.com/.rss/feed/7a401613-317c-4892-acfb-6f19ee932643.xml' },
       { domain: 'autotrader.com', name: 'Autotrader', feed: 'https://autotrader.com/feed' },
-      { domain: 'rockauto.com', name: 'RockAuto' },
-      { domain: 'tirerack.com', name: 'Tire Rack' },
     ],
   },
   {
     name: 'Local', color: '#A259FF',
     sites: [
-      { domain: 'cascadiadaily.com', name: 'Cascadia Daily', feed: 'https://www.cascadiadaily.com/feed/' },
-      { domain: 'wsdot.wa.gov', name: 'WSDOT' },
-      { domain: 'wta.org', name: 'WTA Hikes' },
-      { domain: 'openstreetmap.org', name: 'OpenStreetMap' },
+      { domain: 'cascadiadaily.com', name: 'Cascadia Daily', feed: 'https://www.cascadiadaily.com/feed/', favorite: true },
+      { domain: 'wsdot.wa.gov', name: 'WSDOT', feed: 'https://wsdot.wa.gov/rss.xml' },
+      { domain: 'wta.org', name: 'WTA Hikes', feed: 'https://www.wta.org/RSS' },
     ],
   },
 ];
@@ -354,7 +337,7 @@ async function main() {
   if (argvUser) console.log(`(ignoring argument "${argvUser}" — this script owns its own cast)`);
 
   // ── Reset ───────────────────────────────────────────────────────────
-  // Deleting the users cascades to everything they own: folders, bookmarks,
+  // Deleting the users cascades to everything they own: sites, folders,
   // feed subscriptions, read state, reading list, posts, comments, images,
   // friendships and notifications.
   const removed = await prisma.user.deleteMany({ where: { username: { in: USERNAMES } } });
@@ -395,53 +378,31 @@ async function main() {
     },
   });
 
-  // ── Folders, bookmarks, pins, feed subscriptions ────────────────────
+  // ── Folders and sites ───────────────────────────────────────────────
   const feedRows = await prisma.feed.findMany({ select: { id: true, fetchUrl: true, canonicalKey: true } });
   const feedByUrl = new Map(feedRows.map(f => [f.fetchUrl, f]));
 
-  const folderIds: Record<string, string> = {};
-  // Feed subscriptions are unique per (user, url) now and live in their own
-  // categories, so position counts across the whole account rather than
-  // restarting inside each bookmark folder.
-  const seededFeedUrls = new Set<string>();
-  let feedPosition = 0;
-
+  // Positions count across the whole account, as they do for real sites.
+  let sitePosition = 0;
+  // Favorites are stamped a minute apart, in list order, so the tile grid
+  // reads in the order they appear here.
+  let favoriteAt = Date.now() - 60 * 60_000;
   for (const [fi, f] of FOLDERS.entries()) {
-    const folder = await prisma.folder.create({
+    const folder = await prisma.feedFolder.create({
       data: { userId: marenId, name: f.name, color: f.color, position: fi },
     });
-    folderIds[f.name] = folder.id;
-
-    // Mirrors the bookmark folder, created only if it turns out to hold feeds —
-    // an empty category would be noise in the filter bar.
-    let feedFolderId: string | null = null;
-
-    for (const [si, s] of f.sites.entries()) {
-      await prisma.bookmark.create({
+    for (const site of f.sites) {
+      await prisma.feedSubscription.create({
         data: {
-          userId: marenId, folderId: folder.id, domain: s.domain, name: s.name,
-          faviconUrl: `/api/v1/util/favicon?domain=${encodeURIComponent(s.domain)}`,
-          color: f.color, position: si, pinned: s.pinned === true,
-          feedUrl: s.feed ?? null,
-          feedCheckedAt: s.feed ? new Date() : null,
-          lastVisitedAt: new Date(Date.now() - si * 3_600_000),
+          userId: marenId, feedFolderId: folder.id, url: site.feed, name: site.name,
+          siteDomain: site.domain, position: sitePosition++,
+          favorite: site.favorite === true,
+          favoritedAt: site.favorite ? new Date(favoriteAt += 60_000) : null,
         },
       });
-      if (s.feed && !seededFeedUrls.has(s.feed)) {
-        if (!feedFolderId) {
-          const cat = await prisma.feedFolder.create({
-            data: { userId: marenId, name: f.name, color: f.color, position: fi },
-          });
-          feedFolderId = cat.id;
-        }
-        await prisma.feedSubscription.create({
-          data: { userId: marenId, feedFolderId, url: s.feed, name: s.name, position: feedPosition++ },
-        });
-        seededFeedUrls.add(s.feed);
-      }
     }
   }
-  console.log(`Created ${FOLDERS.length} folders and their bookmarks.`);
+  console.log(`Created ${FOLDERS.length} folders and ${sitePosition} sites.`);
 
   // ── Read state ──────────────────────────────────────────────────────
   // Everything is unread by default, which would put a dot on every single row
@@ -457,7 +418,7 @@ async function main() {
   // in new items, and every one of those arrives unread. Re-run this script
   // immediately before capturing.
   const UNREAD_PER_FEED = 3;
-  const subscribed = FOLDERS.flatMap(f => f.sites).filter(s => s.feed).map(s => s.feed!);
+  const subscribed = FOLDERS.flatMap(f => f.sites).map(s => s.feed);
   let readCount = 0;
   for (const url of subscribed) {
     const feed = feedByUrl.get(url);
@@ -477,8 +438,6 @@ async function main() {
     }
   }
   console.log(`Marked ${readCount} items read, leaving ~${UNREAD_PER_FEED} unread per feed.`);
-
-  await syncBookmarkBadges(marenId, feedRows.map(f => f.id));
 
   // ── Reading list ────────────────────────────────────────────────────
   // Real, recent, illustrated articles. The magazine layout leads on the first
@@ -827,7 +786,6 @@ async function main() {
         articleOpenMode: 'new-tab',
         readingListOpenMode: 'reader',
         bookmarkOpenMode: 'same-tab',
-        bookmarkLayout: 'panel',
         backgroundGradient: 'none',
         rssLayout: 'cards',
         readingListLayout: 'magazine',   // the reading shot asks for it by name
@@ -863,6 +821,58 @@ async function main() {
     });
   }
   console.log('Wrote notes and settings.');
+
+  // ── An Ask thread ───────────────────────────────────────────────────
+  // For the Ask section's shot, taken at its shared address (/e/<id>), because
+  // nobody in this cast has a model connected and /ask/<id> says so instead of
+  // showing the thread.
+  //
+  // About one of Maren's own posts, never a real publication's article. The
+  // answer is written here rather than by a model, and a made-up summary of a
+  // real piece, under that publisher's name, is not something a marketing shot
+  // gets to show.
+  const readingPost = postRows.find(p => p.title === 'On reading the whole thing') ?? postRows[0];
+  const notesPost = postRows.find(p => p.title === 'Notes are not documents') ?? postRows[0];
+  const askedAt = Date.now() - 3 * 3_600_000;
+  const thread = await prisma.researchThread.create({
+    data: {
+      userId: marenId,
+      title: 'Is eight a real limit for a reading list?',
+      sourceUrl: readingPost.url,
+      sourceTitle: readingPost.title,
+      sourceKey: canonicalArticleKey(readingPost.url),
+      visibility: 'public',
+      sharedAt: new Date(askedAt + 10 * 60_000),
+      createdAt: new Date(askedAt),
+      updatedAt: new Date(askedAt + 10 * 60_000),
+    },
+  });
+  const postSource = (p: typeof readingPost, daysAgo: number) => ({
+    title: p.title, url: p.url, source: 'maren', pubDate: new Date(Date.now() - daysAgo * 86_400_000).toISOString(),
+  });
+  await prisma.researchMessage.createMany({
+    data: [
+      {
+        threadId: thread.id, role: 'user', createdAt: new Date(askedAt),
+        body: 'Is eight a real limit, or just a number that felt right when I wrote this?',
+      },
+      {
+        threadId: thread.id, role: 'assistant', createdAt: new Date(askedAt + 40_000),
+        body:
+          'Mostly the second, and the post is honest about that. It never claims eight is ' +
+          'special; it claims a list needs *some* ceiling, because without one, saving costs ' +
+          'nothing and the list stops meaning anything.\n\n' +
+          'What makes eight work is the rule attached to it: **a ninth item has to push one out**. ' +
+          'That turns saving into a choice. Any number small enough to see on one screen would ' +
+          'do the same job.\n\n' +
+          'The same instinct runs through *Notes are not documents*: a tool should make the ' +
+          'small, frequent thing cheap and the hoarding expensive.',
+        suggestions: ['What would a weekly limit look like instead?', 'Find writing that argues the opposite'],
+        sources: [postSource(readingPost, 21), postSource(notesPost, 9)],
+      },
+    ],
+  });
+  console.log(`Created a shared Ask thread: /e/${thread.id}`);
 
   // ── Summary ─────────────────────────────────────────────────────────
   console.log('\n─────────────────────────────────────────────');

@@ -55,7 +55,7 @@ const CANDIDATE_CEILING = 300;
  * filter, and then slice. Which means the cost of a page grows with how deep
  * into the results it is — the ceiling below is what stops that being unbounded.
  */
-function candidateWindow(through: number): number {
+export function candidateWindow(through: number): number {
   return Math.min(CANDIDATE_CEILING, Math.max(CANDIDATE_FLOOR, through * CANDIDATE_FACTOR));
 }
 

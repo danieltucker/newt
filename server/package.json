@@ -1,6 +1,6 @@
 {
   "name": "newtab-server",
-  "version": "1.28.1",
+  "version": "2.0.0",
   "private": true,
   "scripts": {
     "postinstall": "prisma generate",
@@ -12,6 +12,7 @@
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
     "make-admin": "tsx scripts/makeAdmin.ts",
+    "migrate-bookmarks": "tsx src/scripts/migrateBookmarksToSites.ts",
     "seed-comments": "tsx scripts/seedComments.ts",
     "seed-deep-threads": "tsx scripts/seedDeepThreads.ts",
     "seed-recent-chatter": "tsx scripts/seedRecentChatter.ts",

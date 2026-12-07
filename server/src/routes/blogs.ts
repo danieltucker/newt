@@ -9,6 +9,7 @@ import { syncPostReferences } from '../lib/exploredPaths';
 import { perUserLimiter } from '../lib/rateLimit';
 import { ensureFeeds } from '../lib/feedRefresh';
 import { addFeedSubscription } from '../lib/feedSubscriptions';
+import { siteAddressOf } from '../lib/siteAddress';
 import {
   renderBlogFeed,
   blogFeedUrlFor,
@@ -445,14 +446,19 @@ async function ensureFeedToken(userId: string): Promise<string> {
 
 // ── Following a blog ─────────────────────────────────────────────────────────
 
-// POST /api/v1/blogs/:username/follow  { folderId }
-// "Bookmarking their profile": subscribes the folder to their blog feed (so
-// their posts appear in that folder's article list, as any RSS item does) and
-// creates a bookmark tile pointing at their profile, so they show up in the
-// sidebar with an unread badge like any other site.
+// POST /api/v1/blogs/:username/follow  { feedFolderId?: string | null }
+// Following a person is following their blog as a site: their posts arrive in
+// the river like any feed's, and they appear in the sidebar with an unread
+// badge. The site points at their profile, so clicking it opens their page.
+//
+// Before v2 this also created a bookmark tile, which was how a feed got a
+// place in the sidebar. A site has one now, so the tile is gone. The folder is
+// a site folder and optional: no folder is "unfiled", a real place.
 router.post('/:username/follow', requireAuth, async (req: AuthRequest, res: Response): Promise<void> => {
-  const { folderId } = req.body as Record<string, unknown>;
-  if (typeof folderId !== 'string') { res.status(400).json({ error: 'folderId is required' }); return; }
+  const { feedFolderId } = (req.body ?? {}) as Record<string, unknown>;
+  if (feedFolderId !== undefined && feedFolderId !== null && typeof feedFolderId !== 'string') {
+    res.status(400).json({ error: 'feedFolderId must be a string or null' }); return;
+  }
 
   try {
     const owner = await prisma.user.findFirst({
@@ -465,43 +471,26 @@ router.post('/:username/follow', requireAuth, async (req: AuthRequest, res: Resp
     // applies. 404 keeps it indistinguishable from a profile that isn't there.
     if (await isWalledOff(req.userId, owner.id)) { res.status(404).json({ error: 'Profile not found' }); return; }
 
-    const folder = await prisma.folder.findFirst({
-      where: { id: folderId, userId: req.userId! },
-      select: { id: true },
-    });
-    if (!folder) { res.status(404).json({ error: 'Folder not found' }); return; }
+    let folderId: string | null = null;
+    if (typeof feedFolderId === 'string' && feedFolderId) {
+      const folder = await prisma.feedFolder.findFirst({
+        where: { id: feedFolderId, userId: req.userId! },
+        select: { id: true },
+      });
+      if (!folder) { res.status(404).json({ error: 'Folder not found' }); return; }
+      folderId = folder.id;
+    }
 
     const feedUrl = blogFeedUrlFor(owner.username);
-    const profileUrl = profileUrlFor(owner.username);
 
-    // Seed the feed's name from the author's display name — a person's blog
+    // Seed the site's name from the author's display name: a person's blog
     // reads better under their name than under the hostname it derives from.
-    await addFeedSubscription(req.userId!, feedUrl, displayNameOf(owner));
-    // Register the Feed row and pull the posts in now, so the folder isn't empty
+    await addFeedSubscription(
+      req.userId!, feedUrl, displayNameOf(owner), folderId, siteAddressOf(profileUrlFor(owner.username)),
+    );
+    // Register the Feed row and pull the posts in now, so the site isn't empty
     // on the first look.
     await ensureFeeds([feedUrl]);
-
-    const existing = await prisma.bookmark.findFirst({
-      where: { userId: req.userId!, feedUrl },
-      select: { id: true },
-    });
-    if (!existing) {
-      const count = await prisma.bookmark.count({ where: { folderId: folder.id, userId: req.userId! } });
-      await prisma.bookmark.create({
-        data: {
-          userId: req.userId!,
-          folderId: folder.id,
-          domain: profileUrl,
-          name: displayNameOf(owner),
-          // Their avatar stands in for a favicon; SiteTile falls back to the
-          // first letter when it's blank, which is the right look for a person.
-          faviconUrl: owner.avatar ?? '',
-          color: '#6366f1',
-          position: count,
-          feedUrl,
-        },
-      });
-    }
 
     res.json({ ok: true, feedUrl });
   } catch (err) {
@@ -510,12 +499,11 @@ router.post('/:username/follow', requireAuth, async (req: AuthRequest, res: Resp
   }
 });
 
-// DELETE /api/v1/blogs/:username/follow — reverses both halves of the follow.
+// DELETE /api/v1/blogs/:username/follow
 router.delete('/:username/follow', requireAuth, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const feedUrl = blogFeedUrlFor(req.params.username);
     await prisma.feedSubscription.deleteMany({ where: { userId: req.userId!, url: feedUrl } });
-    await prisma.bookmark.deleteMany({ where: { userId: req.userId!, feedUrl } });
     res.json({ ok: true });
   } catch (err) {
     logger.error(err, 'Unfollow blog error');

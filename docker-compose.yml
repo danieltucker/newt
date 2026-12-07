@@ -78,6 +78,9 @@ services:
       # sharing one database.
       FEED_SCHEDULER: ${FEED_SCHEDULER:-true}
       AI_QUEUE: ${AI_QUEUE:-true}
+      # First-party analytics (Admin → Overview → Analytics). No cookies, no IP
+      # addresses kept. false stops anything new being recorded.
+      ANALYTICS: ${ANALYTICS:-true}
     depends_on:
       postgres:
         condition: service_healthy

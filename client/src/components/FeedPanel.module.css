@@ -1133,3 +1133,47 @@
     padding: 5px 10px;
   }
 }
+
+/* ── From a favorite site (v2) ──
+   A gold star before the byline and the byline itself in gold: the same
+   colour favorite tags wear, so "favorite" looks the same wherever it means it. */
+.favSite {
+  flex-shrink: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--fav);
+}
+
+.metaFavorite .domain {
+  color: var(--fav);
+}
+
+/* The star as a button: gold and always there on a favorite's card, faint and
+   only under the pointer on everyone else's, so a column of cards isn't a
+   column of empty stars. Always visible on touch, where nothing hovers. */
+.favSiteBtn {
+  padding: 0 2px;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s, color 0.12s;
+}
+
+.card:hover .favSiteBtn,
+.favSiteBtn:focus-visible,
+.favSiteOn {
+  opacity: 1;
+}
+
+.favSiteOn,
+.favSiteBtn:hover {
+  color: var(--fav);
+}
+
+@media (hover: none) {
+  .favSiteBtn { opacity: 1; }
+}

@@ -1,0 +1,42 @@
+/* The OPML dialog's own pieces. Everything else is SiteDialog's, so it reads
+   as the same family as Follow a site and Edit site. */
+
+.file {
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.summary {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.result {
+  margin-bottom: 4px;
+}
+
+.skipped {
+  max-height: 180px;
+  overflow-y: auto;
+  margin: 0 0 12px;
+  padding: 8px 10px 8px 26px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.skippedUrl {
+  color: var(--text);
+  word-break: break-all;
+}
+
+/* Export sits at the far left of the button row, apart from the action. */
+.export {
+  margin-right: auto;
+}

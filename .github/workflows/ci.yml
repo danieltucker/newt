@@ -1,0 +1,129 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Checks every pull request and every push to master and v2.
+#
+# Until this existed, the only workflow was publish.yml, which builds images
+# and nothing else, so a PR could be merged with failing tests, a broken
+# migration or a fresh critical advisory and nobody would know until the
+# container failed to start on TrueNAS.
+#
+# Four jobs, so a failure says which kind of problem it is:
+#   build-test  - the same `npm run build` and `npm test` as local (/check)
+#   migrations  - every migration applied to an empty Postgres 17. Migrations
+#                 are hand-written (see CLAUDE.md), so this is the only thing
+#                 that runs their SQL before production does.
+#   docker      - both production images built, not pushed
+#   audit      - npm audit at high and above. This one can go red on a PR
+#                 that changed nothing, because advisories are published
+#                 against existing versions. That's working as intended.
+#
+# No secrets are needed: tests mock Prisma (server/src/test/prismaMock.ts),
+# JWT secrets fall back to dev values outside production, and prisma.config.ts
+# supplies a default DATABASE_URL for `prisma generate`.
+# ─────────────────────────────────────────────────────────────────────────────
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master, v2]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Keep in step with the FROM lines in server/Dockerfile and client/Dockerfile.
+  # CI should test the runtime production actually runs.
+  NODE_VERSION: '26'
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      # Server: prisma generate + tsc. Client: tsc + vite build + check-html + check-css.
+      - run: npm run build
+      - run: npm test
+
+  migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: newtab
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/newtab?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --workspace=server
+      # `migrate deploy`, never `migrate dev`: the same command the server
+      # container runs at start (server/Dockerfile).
+      - name: Apply all migrations to an empty database
+        working-directory: server
+        run: npx prisma migrate deploy
+      # A schema-vs-database drift check isn't run on purpose. The generated
+      # tsvector search columns (and LlmCredential.updatedAt's default) can't
+      # be expressed in schema.prisma, so `migrate diff` always reports them.
+      # `migrate status` at least confirms nothing is left pending or failed.
+      - name: Confirm nothing is pending
+        working-directory: server
+        run: npx prisma migrate status
+
+  # Builds both production images without pushing them. There's no Docker on
+  # the dev machine, and that's how both Dockerfiles once went unbuildable
+  # with nobody noticing (docs/go-live.md, step 0). Without this job, the first
+  # build of a Dockerfile change would be publish.yml on master.
+  docker:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: server
+            dockerfile: server/Dockerfile
+          - name: client
+            dockerfile: client/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: false
+          # Shares publish.yml's cache scopes, so a PR build warms the master build.
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # Reads the lockfile only; nothing is installed. Same advisory database
+      # Dependabot uses.
+      - run: npm audit --audit-level=high

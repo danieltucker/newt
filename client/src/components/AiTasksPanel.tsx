@@ -175,7 +175,7 @@ function TaskRow({ task, onEdit, onChanged }: { task: AiTask; onEdit: () => void
   }
 
   async function remove() {
-    if (!confirm(`Delete "${task.label || task.kind}"? Generated explores it produced stay published.`)) return;
+    if (!confirm(`Delete "${task.label || task.kind}"? Generated threads it produced stay published.`)) return;
     setBusy(true);
     try {
       await deleteTask(task.id);
@@ -677,7 +677,7 @@ function JobRow({ job, onChanged, onNotice }: {
           The two verbs are the whole human-in-the-loop step. */}
       {job.threadId && (
         <div className={styles.rowActions}>
-          <a className={styles.btn} href={`/explore/${job.threadId}`} target="_blank" rel="noopener noreferrer">
+          <a className={styles.btn} href={`/ask/${job.threadId}`} target="_blank" rel="noopener noreferrer">
             Read it
           </a>
           <button

@@ -103,11 +103,11 @@ function initialOf(name: string): string {
 // It stays a plain pill when there is nothing behind the caret - a signed-out
 // reader, or an account with no model connected on a surface that offers no
 // repost either. A caret over an empty menu is worse than no caret.
-export function CommentBar({ count, onClick, onExplore, onRepost, shareUrl }: {
+export function CommentBar({ count, onClick, onAsk, onRepost, shareUrl }: {
   count: number;
   onClick: () => void;
   /** Opens an Explore thread on this article. Absent with no model connected. */
-  onExplore?: () => void;
+  onAsk?: () => void;
   /** Opens the composer on a post quoting this article. */
   onRepost?: () => void;
   /**
@@ -151,7 +151,7 @@ export function CommentBar({ count, onClick, onExplore, onRepost, shareUrl }: {
     });
   }
 
-  if (!onExplore && !onRepost && !shareUrl) {
+  if (!onAsk && !onRepost && !shareUrl) {
     return (
       <button
         className={styles.bar}
@@ -179,11 +179,11 @@ export function CommentBar({ count, onClick, onExplore, onRepost, shareUrl }: {
       onOpenChange={open => { if (!open) setCopied(''); }}
       menu={close => (
         <>
-          {onExplore && (
+          {onAsk && (
             <MenuItem
-              label="Explore"
-              icon={<ExploreIcon />}
-              onClick={() => { close(); onExplore(); }}
+              label="Ask"
+              icon={<AskIcon />}
+              onClick={() => { close(); onAsk(); }}
             />
           )}
           {onRepost && (
@@ -916,11 +916,14 @@ function CommentIcon() {
 // The two rows behind the comment pill's caret. Same glyphs as the buttons at
 // the foot of the reader, so a reader who has met them there recognises them
 // here - they are the same two actions, reached earlier.
-function ExploreIcon() {
+//
+// Ask's glyph is the rail's sparkle. It was a magnifier while the feature was
+// called Explore, which read as search once search was what Explore meant.
+function AskIcon() {
   return (
     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+      <path d="M12 5l1.9 5.1 5.1 1.9-5.1 1.9L12 19l-1.9-5.1L5 12l5.1-1.9z" />
     </svg>
   );
 }

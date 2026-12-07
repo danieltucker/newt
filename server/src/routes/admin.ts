@@ -109,7 +109,7 @@ router.get('/stats', async (_req: AuthRequest, res: Response): Promise<void> => 
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
     const [
-      users, admins, totpUsers, bookmarks, folders, readingItems, feedArticles,
+      users, admins, totpUsers, sites, siteFolders, readingItems, feedArticles,
       comments, deletedComments, commentReplies, commentEdits,
       blogPosts, publishedPosts, images, imageBytes, friendships,
       blocks, openReports, errors24h,
@@ -118,8 +118,10 @@ router.get('/stats', async (_req: AuthRequest, res: Response): Promise<void> => 
       prisma.user.count(),
       prisma.user.count({ where: { isAdmin: true } }),
       prisma.user.count({ where: { totpEnabled: true } }),
-      prisma.bookmark.count(),
-      prisma.folder.count(),
+      // Sites followed and their folders: what bookmarks and bookmark folders
+      // were before v2.
+      prisma.feedSubscription.count(),
+      prisma.feedFolder.count(),
       prisma.readingListItem.count(),
       prisma.feedItem.count(),
       prisma.comment.count({ where: liveComments }),
@@ -152,15 +154,15 @@ router.get('/stats', async (_req: AuthRequest, res: Response): Promise<void> => 
     // Cumulative history: baseline before the window + per-day additions within it
     const [
       userBaseline, userCreated,
-      bookmarkBaseline, bookmarkCreated,
+      siteBaseline, siteCreated,
       commentBaseline, commentCreated,
       postBaseline, postCreated,
       commentVisibility, postVisibility,
     ] = await Promise.all([
       prisma.user.count({ where: { createdAt: { lt: histStart } } }),
       prisma.user.findMany({ where: { createdAt: { gte: histStart } }, select: { createdAt: true } }),
-      prisma.bookmark.count({ where: { createdAt: { lt: histStart } } }),
-      prisma.bookmark.findMany({ where: { createdAt: { gte: histStart } }, select: { createdAt: true } }),
+      prisma.feedSubscription.count({ where: { createdAt: { lt: histStart } } }),
+      prisma.feedSubscription.findMany({ where: { createdAt: { gte: histStart } }, select: { createdAt: true } }),
       prisma.comment.count({ where: { ...liveComments, createdAt: { lt: histStart } } }),
       prisma.comment.findMany({ where: { ...liveComments, createdAt: { gte: histStart } }, select: { createdAt: true } }),
       prisma.blogPost.count({ where: { createdAt: { lt: histStart } } }),
@@ -185,7 +187,7 @@ router.get('/stats', async (_req: AuthRequest, res: Response): Promise<void> => 
 
     res.json({
       totals: {
-        users, admins, totpUsers, bookmarks, folders, readingItems, feedArticles,
+        users, admins, totpUsers, sites, siteFolders, readingItems, feedArticles,
         comments, deletedComments, commentReplies, commentEdits,
         blogPosts, publishedPosts,
         images, imageBytes: imageBytes._sum.size ?? 0,
@@ -195,7 +197,7 @@ router.get('/stats', async (_req: AuthRequest, res: Response): Promise<void> => 
       signups,
       history: {
         users: cumulativeSeries(userBaseline, userCreated, histStart, HISTORY_DAYS),
-        bookmarks: cumulativeSeries(bookmarkBaseline, bookmarkCreated, histStart, HISTORY_DAYS),
+        sites: cumulativeSeries(siteBaseline, siteCreated, histStart, HISTORY_DAYS),
         comments: cumulativeSeries(commentBaseline, commentCreated, histStart, HISTORY_DAYS),
         blogPosts: cumulativeSeries(postBaseline, postCreated, histStart, HISTORY_DAYS),
       },
@@ -222,7 +224,7 @@ router.get('/users', async (_req: AuthRequest, res: Response): Promise<void> => 
         bannedAt: true,
         totpEnabled: true,
         createdAt: true,
-        _count: { select: { bookmarks: true, folders: true, readingList: true, comments: true, blogPosts: true } },
+        _count: { select: { feedSubscriptions: true, feedFolders: true, readingList: true, comments: true, blogPosts: true } },
         refreshTokens: {
           orderBy: { createdAt: 'desc' },
           take: 1,
@@ -238,8 +240,8 @@ router.get('/users', async (_req: AuthRequest, res: Response): Promise<void> => 
       bannedAt: u.bannedAt,
       totpEnabled: u.totpEnabled,
       createdAt: u.createdAt,
-      bookmarks: u._count.bookmarks,
-      folders: u._count.folders,
+      sites: u._count.feedSubscriptions,
+      siteFolders: u._count.feedFolders,
       readingItems: u._count.readingList,
       comments: u._count.comments,
       blogPosts: u._count.blogPosts,
@@ -612,14 +614,14 @@ router.delete('/users/:id', async (req: AuthRequest, res: Response): Promise<voi
       where: { id: req.params.id },
       select: {
         username: true, email: true, isAdmin: true, createdAt: true,
-        _count: { select: { bookmarks: true, folders: true, readingList: true, comments: true, blogPosts: true } },
+        _count: { select: { feedSubscriptions: true, feedFolders: true, readingList: true, comments: true, blogPosts: true } },
       },
     });
     if (!before) { res.status(404).json({ error: 'Not found' }); return; }
     const actorUsername = await actorName(req.userId!);
 
     await prisma.$transaction(async tx => {
-      // Folders, bookmarks, reading list, feed articles, and sessions all cascade
+      // Sites, folders, reading list, read state and sessions all cascade
       await tx.user.delete({ where: { id: req.params.id } });
       await recordAdminAction(tx, {
         actorId: req.userId!,
@@ -633,8 +635,8 @@ router.delete('/users/:id', async (req: AuthRequest, res: Response): Promise<voi
           wasAdmin: before.isAdmin,
           registeredAt: before.createdAt,
           cascaded: {
-            bookmarks: before._count.bookmarks,
-            folders: before._count.folders,
+            sites: before._count.feedSubscriptions,
+            siteFolders: before._count.feedFolders,
             readingItems: before._count.readingList,
             comments: before._count.comments,
             blogPosts: before._count.blogPosts,

@@ -11,16 +11,7 @@ import https from 'https';
  * missing a range is reaching something inside the network. Unknown input
  * returns true (unsafe) for the same reason.
  */
-function isPrivateIp(ip: string): boolean {
-  // An IPv4 address wearing an IPv6 hat. `::ffff:127.0.0.1` is a valid IPv6
-  // literal that every socket stack connects to 127.0.0.1, and it passed the
-  // IPv6 branch below untouched - so `http://[::ffff:127.0.0.1]/` reached
-  // loopback and `http://[::ffff:169.254.169.254]/` reached the cloud metadata
-  // service, through a guard whose whole job was to stop exactly that. Unwrap
-  // to the address it really is and judge that.
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip.trim());
-  if (mapped && net.isIPv4(mapped[1])) return isPrivateIp(mapped[1]);
-
+export function isPrivateIp(ip: string): boolean {
   if (net.isIPv4(ip)) {
     const [a, b, c] = ip.split('.').map(Number);
     return (
@@ -49,18 +40,61 @@ function isPrivateIp(ip: string): boolean {
   }
 
   if (net.isIPv6(ip)) {
-    const n = ip.toLowerCase();
+    const h = ipv6Hextets(ip);
+    if (!h) return true;
+
+    // An IPv4 address wearing an IPv6 hat is judged as the IPv4 address it
+    // really is. `http://[::ffff:127.0.0.1]/` connects to loopback on every
+    // socket stack, and the URL parser rewrites it as `::ffff:7f00:1`, so a
+    // check on how the address is *written* (this was a regex for the dotted
+    // form) misses it. These are judged on the bits instead:
+    //   ::ffff:a.b.c.d     IPv4-mapped
+    //   ::ffff:0:a.b.c.d   IPv4-translated
+    //   ::a.b.c.d          IPv4-compatible (deprecated, still routed by some stacks)
+    //   64:ff9b::a.b.c.d   NAT64, which a gateway forwards to that IPv4 host
+    const embedded = `${h[6] >> 8}.${h[6] & 0xff}.${h[7] >> 8}.${h[7] & 0xff}`;
+    const zero = (from: number, to: number) => h.slice(from, to).every(x => x === 0);
+    if (zero(0, 5) && h[5] === 0xffff) return isPrivateIp(embedded);
+    if (zero(0, 4) && h[4] === 0xffff && h[5] === 0) return isPrivateIp(embedded);
+    if (h[0] === 0x64 && h[1] === 0xff9b && zero(2, 6)) return isPrivateIp(embedded);
+    if (zero(0, 6)) {
+      // :: (unspecified, connects locally) and ::1 (loopback) live here too.
+      if (h[6] === 0 && (h[7] === 0 || h[7] === 1)) return true;
+      return isPrivateIp(embedded);
+    }
+
     return (
-      n === '::' ||                           // unspecified - connects to local
-      n === '::1' ||                          // loopback
-      n.startsWith('fc') || n.startsWith('fd') ||   // unique local
-      n.startsWith('fe8') || n.startsWith('fe9') ||
-      n.startsWith('fea') || n.startsWith('feb') || // link-local fe80::/10
-      n.startsWith('ff')                      // multicast
+      (h[0] & 0xfe00) === 0xfc00 ||           // unique local fc00::/7
+      (h[0] & 0xffc0) === 0xfe80 ||           // link-local fe80::/10
+      (h[0] & 0xffc0) === 0xfec0 ||           // site-local fec0::/10 (deprecated)
+      (h[0] & 0xff00) === 0xff00              // multicast
     );
   }
 
   return true;
+}
+
+/**
+ * An IPv6 address as its eight 16-bit groups, expanding `::` and a trailing
+ * dotted IPv4 part. Null if it isn't one. Only called on strings net.isIPv6
+ * has already accepted, so this is about normalising, not validating.
+ */
+function ipv6Hextets(ip: string): number[] | null {
+  let s = ip.trim().toLowerCase().replace(/%.*$/, ''); // drop a zone id
+  const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(s);
+  if (dotted) {
+    const [a, b, c, d] = dotted[1].split('.').map(Number);
+    s = s.slice(0, -dotted[1].length) + `${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = s.split('::');
+  if (halves.length > 2) return null;
+  const parse = (part: string) => (part ? part.split(':') : []);
+  const head = parse(halves[0]);
+  const tail = halves.length === 2 ? parse(halves[1]) : [];
+  const fill = 8 - head.length - tail.length;
+  if (halves.length === 1 ? head.length !== 8 : fill < 0) return null;
+  const groups = [...head, ...Array(halves.length === 2 ? fill : 0).fill('0'), ...tail].map(g => parseInt(g, 16));
+  return groups.length === 8 && groups.every(g => Number.isInteger(g) && g >= 0 && g <= 0xffff) ? groups : null;
 }
 
 export type SafeAgent = http.Agent | https.Agent;
@@ -76,8 +110,20 @@ export type SafeAgent = http.Agent | https.Agent;
  * the single most useful thing to know when a feed stops working.
  */
 export type SafeAgentResult =
-  | { agent: SafeAgent; address: string; reason?: undefined }
-  | { agent: null; address: null; reason: string };
+  | { agent: SafeAgent; address: string; reason?: undefined; kind?: undefined }
+  | { agent: null; address: null; reason: string; kind: SafeAgentRefusal };
+
+/**
+ * The reason, for code rather than for people.
+ *
+ * `reason` is a sentence for an admin; `kind` is what a caller branches on.
+ * The split between the two DNS kinds is the one that matters most: `dns-missing`
+ * (ENOTFOUND) means the name doesn't exist, which is as permanent as anything
+ * on the internet gets, while `dns-error` is the resolver itself failing and
+ * will usually have cleared by the next attempt. The bookmark-to-site migration
+ * deletes on the first and retries on the second.
+ */
+export type SafeAgentRefusal = 'invalid' | 'scheme' | 'dns-missing' | 'dns-error' | 'private';
 
 /**
  * Resolves the URL's hostname, validates it's not a private/internal IP, then
@@ -110,19 +156,24 @@ export async function resolveSafeAgent(
   try {
     parsed = new URL(urlStr);
   } catch {
-    return { agent: null, address: null, reason: 'the address could not be parsed as a URL' };
+    return { agent: null, address: null, kind: 'invalid', reason: 'the address could not be parsed as a URL' };
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     return {
       agent: null,
       address: null,
+      kind: 'scheme',
       reason: `the scheme "${parsed.protocol}" is not allowed - only http and https are fetched`,
     };
   }
 
   let address: string;
   try {
-    const result = await lookup(parsed.hostname);
+    // An IPv6 literal's hostname keeps its brackets (`[::1]`), and glibc's
+    // resolver answers a bracketed name with ENOTFOUND. Windows resolves it
+    // anyway, so this passed on the dev machine and refused every IPv6 literal
+    // in production, public ones included. See isSafeUrl.linux.test.ts.
+    const result = await lookup(parsed.hostname.replace(/^\[(.*)\]$/, '$1'));
     address = result.address;
   } catch (err) {
     // The DNS error code is the whole point of surfacing this separately:
@@ -132,6 +183,7 @@ export async function resolveSafeAgent(
     return {
       agent: null,
       address: null,
+      kind: code === 'ENOTFOUND' ? 'dns-missing' : 'dns-error',
       reason: `DNS lookup for "${parsed.hostname}" failed${code ? ` (${code})` : ''}`,
     };
   }
@@ -140,6 +192,7 @@ export async function resolveSafeAgent(
     return {
       agent: null,
       address: null,
+      kind: 'private',
       reason: `"${parsed.hostname}" resolved to ${address}, which is not allowed - `
         + 'that is a private, loopback or otherwise reserved address rather than the public internet',
     };

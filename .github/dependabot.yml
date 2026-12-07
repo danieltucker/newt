@@ -1,0 +1,39 @@
+# Version updates, on top of the security updates GitHub already raises.
+#
+# Before this, dependencies only moved when an advisory forced them to, which
+# is how v1.28.1 ended up closing 18 advisories at once and needing a major
+# upgrade of the React plugin to do it. Small weekly bumps are easier to review
+# than one big catch-up.
+#
+# Minor and patch updates are grouped into one PR per ecosystem per week. Majors
+# come one PR each, because each one is a decision (and for Prisma, a migration
+# guide). CI (ci.yml) runs on every one of them.
+version: 2
+updates:
+  - package-ecosystem: npm
+    # The root covers both workspaces: there is one lockfile, at the root.
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ['*']
+
+  # The node and nginx base images. This is what would have flagged node:20
+  # reaching end of life.
+  - package-ecosystem: docker
+    directories: [/server, /client]
+    schedule:
+      interval: weekly
+      day: monday

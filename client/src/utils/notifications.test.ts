@@ -97,3 +97,11 @@ describe('relTime', () => {
     expect(relTime('not-a-date', now)).toBe('');
   });
 });
+
+describe('system notices', () => {
+  it('come from Newt, with the body carrying the message', () => {
+    expect(notifActor({ type: 'system_notice', actor: null })).toBe('Newt');
+    expect(notifAction('system_notice')).toBe('');
+    expect(notifText({ type: 'system_notice', actor: null })).toBe('Newt');
+  });
+});

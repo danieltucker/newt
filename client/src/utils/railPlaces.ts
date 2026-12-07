@@ -8,7 +8,7 @@
  * holds the two lists apart.
  *
  * Separate from the rail component for the same reason shellNav is separate
- * from ShellBar: what appears is conditional (Explore needs a model) and which
+ * from ShellBar: what appears is conditional (Ask needs a model) and which
  * row highlights is a matching problem, and both are worth testing without
  * mounting a rail.
  *
@@ -17,7 +17,8 @@
  * rail's business — the same division shellNav already draws.
  */
 
-import { EXPLORE_PATH, isExplorePath } from './researchUrl';
+import { ASK_PATH, isAskPath } from './askUrl';
+import { EXPLORE_PATH, isExplorePath } from './exploreUrl';
 
 export interface RailPlace {
   /** Stable key; also what the rail keys its icon off. */
@@ -38,13 +39,16 @@ export interface RailPlace {
 export function railPlaces(opts: { hasModel?: boolean } = {}): RailPlace[] {
   const places: RailPlace[] = [
     { id: 'today', label: 'Today', href: '/' },
+    // Discovery, for everyone. Second because it is the other half of reading:
+    // Today is what came to you, Explore is going out to look.
+    { id: 'explore', label: 'Explore', href: EXPLORE_PATH },
     // The blog manager, drafts included - not the profile's public Posts tab.
     // Same distinction the avatar menu already draws.
     { id: 'posts', label: 'Posts', href: '/blog' },
   ];
   // Gated exactly as the avatar menu gates it: a row leading to "you need to
   // set this up first" is an advert, and the rail is for where you can go.
-  if (opts.hasModel) places.push({ id: 'explore', label: 'Explore', href: EXPLORE_PATH });
+  if (opts.hasModel) places.push({ id: 'ask', label: 'Ask', href: ASK_PATH });
   return places;
 }
 
@@ -69,5 +73,6 @@ export function activeRailPlace(path: string): string | null {
   if (path === '/' || path === '') return 'today';
   if (path === '/blog' || path.startsWith('/blog/')) return 'posts';
   if (isExplorePath(path)) return 'explore';
+  if (isAskPath(path)) return 'ask';
   return null;
 }
