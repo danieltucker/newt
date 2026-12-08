@@ -1,31 +1,55 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Checks every pull request and every push to master and v2.
+# Checks every pull request and every push to master.
 #
 # Until this existed, the only workflow was publish.yml, which builds images
 # and nothing else, so a PR could be merged with failing tests, a broken
 # migration or a fresh critical advisory and nobody would know until the
 # container failed to start on TrueNAS.
 #
-# Four jobs, so a failure says which kind of problem it is:
-#   build-test  - the same `npm run build` and `npm test` as local (/check)
-#   migrations  - every migration applied to an empty Postgres 17. Migrations
-#                 are hand-written (see CLAUDE.md), so this is the only thing
-#                 that runs their SQL before production does.
-#   docker      - both production images built, not pushed
-#   audit      - npm audit at high and above. This one can go red on a PR
-#                 that changed nothing, because advisories are published
-#                 against existing versions. That's working as intended.
+# The jobs, so a failure says which kind of problem it is:
+#   policy       - the mechanical half of the security model (CLAUDE.md):
+#                  scripts/check-security.mjs and scripts/check-versions.mjs.
+#                  No install needed; fails in seconds.
+#   build-test   - the same `npm run build` and `npm test` as local (/check)
+#   migrations   - every migration applied to an empty Postgres 17. Migrations
+#                  are hand-written (see CLAUDE.md), so this is the only thing
+#                  that runs their SQL before production does.
+#   e2e          - the real app against real Postgres: server/scripts/e2eSmoke.ts
+#                  boots the wired app, logs in, and calls every endpoint whose
+#                  handler runs hand-written raw SQL. The route suite mocks
+#                  Prisma; nothing else did, so a query that drifted from the
+#                  schema was invisible until production.
+#   coverage-sec - the security libs' coverage floor (server's
+#                  vitest.coverage.config.ts). Catches "the tests for safeFetch
+#                  went away" without demanding coverage numbers everywhere.
+#   docker       - both production images built, not pushed
+#   perf         - scripts/perf-smoke.mjs: typing budgets on the surfaces that
+#                  stalled in December 2026 (PR #38). Unit tests cannot see
+#                  main-thread stalls; this is the only thing that can.
+#   secrets      - gitleaks over the whole history. Dependabot and audit watch
+#                  what comes in; this watches what goes out.
+#   audit        - npm audit at high and above. This one can go red on a PR
+#                  that changed nothing, because advisories are published
+#                  against existing versions - so on PRs it reports without
+#                  blocking, and the scheduled run below is the one that
+#                  matters. An alert that cries wolf gets ignored; this way the
+#                  red X stays rare and means something.
 #
 # No secrets are needed: tests mock Prisma (server/src/test/prismaMock.ts),
 # JWT secrets fall back to dev values outside production, and prisma.config.ts
-# supplies a default DATABASE_URL for `prisma generate`.
+# supplies a default DATABASE_URL for `prisma generate`. The one exception is
+# gitleaks-action, which needs no license for a personal repo (it would want
+# GITLEAKS_LICENSE on an org-owned one).
 # ─────────────────────────────────────────────────────────────────────────────
 name: CI
 
 on:
   pull_request:
   push:
-    branches: [master, v2]
+    branches: [master] # v2 was merged in PR #31; master is the trunk again
+  schedule:
+    - cron: '37 9 * * *' # daily, so audit finds new advisories even on quiet weeks
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -40,6 +64,17 @@ env:
   NODE_VERSION: '26'
 
 jobs:
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history so the migration check can diff the branch against
+          # master; the repo is small and this job installs nothing anyway.
+          fetch-depth: 0
+      - run: node scripts/check-security.mjs
+      - run: node scripts/check-versions.mjs
+
   build-test:
     runs-on: ubuntu-latest
     steps:
@@ -90,6 +125,52 @@ jobs:
         working-directory: server
         run: npx prisma migrate status
 
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: newtab
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/newtab?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --workspace=server
+      - name: Apply all migrations
+        working-directory: server
+        run: npx prisma migrate deploy
+      # Boots the real app on an ephemeral port, seeds its own fixtures, logs
+      # in, and exercises every endpoint that runs hand-written raw SQL. The
+      # shell fetch in the logs will warn (no client container here); the
+      # document routes fall back to the last-resort shell by design.
+      - name: Smoke the app against real Postgres
+        working-directory: server
+        run: npm run e2e-smoke
+
+  coverage-sec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run test:sec-coverage --workspace=server
+
   # Builds both production images without pushing them. There's no Docker on
   # the dev machine, and that's how both Dockerfiles once went unbuildable
   # with nobody noticing (docs/go-live.md, step 0). Without this job, the first
@@ -117,6 +198,39 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
+  perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Build the client
+        run: npm run build --workspace=client
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+      # Budgets are calibrated with margin (see the script's header): machine
+      # variation passes, the December 2026 regression class fails.
+      - name: Typing budgets
+        run: node scripts/perf-smoke.mjs
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gitleaks scans the history, not just the tip
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   audit:
     runs-on: ubuntu-latest
     steps:
@@ -125,5 +239,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       # Reads the lockfile only; nothing is installed. Same advisory database
-      # Dependabot uses.
+      # Dependabot uses. On a PR this reports without blocking - advisories can
+      # land against untouched versions, and a red X that isn't actionable gets
+      # ignored. The scheduled and dispatched runs are where a finding should
+      # actually stop something.
       - run: npm audit --audit-level=high
+        continue-on-error: ${{ github.event_name == 'pull_request' }}

@@ -4,8 +4,11 @@ A visual RSS reader (formerly a new-tab / bookmark dashboard). npm-workspaces
 monorepo: `client/` (React 18 + Vite + CSS Modules) and `server/` (Express 4 +
 Prisma 7 + PostgreSQL 17). Hosted at newt.page, self-hostable via Docker Compose.
 
-**Current work: v2.0. Read [docs/v2-plan.md](docs/v2-plan.md) before starting any
-feature.** It has the phases, the checkboxes, the open questions and the decision log.
+**v2.0 shipped** (PR #31; `release/v2.0.0` merged back to `master`, which is the
+trunk again). [docs/v2-plan.md](docs/v2-plan.md) is that milestone's completed
+plan - its **Decision log** is still the record of why things are the way they
+are, so read it before changing anything it covers. Keep this paragraph honest
+when cutting a release: `/release` checks it.
 
 ## Workflows
 
@@ -28,9 +31,26 @@ npm run test --workspace=client # or --workspace=server
 npm run check:html              # server-rendered pages parse and keep their shape
 node scripts/check-css.mjs      # orphaned custom properties, contrast
 node scripts/measure-filter-bar.mjs [--filtered]  # feed control bar across 18 widths (needs dev server)
+node scripts/check-security.mjs    # mechanical security-model invariants (the CI `policy` job)
+node scripts/check-versions.mjs    # the release version agrees in all five places
+node scripts/perf-smoke.mjs        # typing budgets on a built client (needs `npm run build --workspace=client`)
+npm run test:sec-coverage --workspace=server # coverage floor for the security libs
+npm run e2e-smoke --workspace=server         # real app vs real Postgres (needs a disposable DATABASE_URL)
 npm run marketing:check         # marketing pages render their screenshots
 npm audit                       # same advisory DB as Dependabot (gh CLI isn't installed)
 ```
+
+### CI (`.github/workflows/ci.yml`)
+
+Every PR and every push to `master` runs: **policy** (the two check scripts
+above), **build-test** (the same `npm run build` + `npm test` as `/check`),
+**migrations** applied to a real Postgres 17, **e2e** (`server/scripts/e2eSmoke.ts` -
+the wired app against real Postgres, exercising every hand-written raw-SQL path),
+**coverage-sec** (the floor in `server/vitest.coverage.config.ts`), **docker**
+(both images built, not pushed), **perf** (`scripts/perf-smoke.mjs` typing
+budgets), and **secrets** (gitleaks over full history). `npm audit` runs daily
+on a schedule and reports without blocking PRs. `/check` is this suite run
+locally; when the two disagree, trust CI and find out why.
 
 ### Gotchas that cost time before
 
@@ -86,11 +106,20 @@ npm audit                       # same advisory DB as Dependabot (gh CLI isn't i
   changed and go on to explain why. Read the last two entries before writing one.
 - **Version numbers** are in `client/package.json`, `server/package.json`, the two
   workspace entries in `package-lock.json`, and "Current release" in `README.md`.
-  The client shows it via `__APP_VERSION__` (from `client/vite.config.ts`). `/release` does all of this.
+  The client shows it via `__APP_VERSION__` (from `client/vite.config.ts`). `/release` does all of this,
+  and CI's policy job fails if they ever disagree (`scripts/check-versions.mjs`).
 - **Screenshots** are generated (`npm run seed-showcase --workspace=server`, then
   `npm run shots`), not captured by hand.
-- Branch per feature off the current release branch (`v2` for now). Never commit
-  directly to `master`.
+- Branch per feature off `master` (the trunk - release branches are cut from it
+  and merged back). Never commit directly to `master`.
+- **Changes that touch the security model get a review pass, not just tests.**
+  If a diff touches `server/src/middleware/auth.ts`, `lib/safeFetch.ts`,
+  `lib/isSafeUrl.ts`, `lib/blocks.ts`, `lib/commentVisibility.ts`,
+  `lib/rateLimit.ts`, `lib/trust.ts`, `lib/htmlEscape.ts` or
+  `client/security-headers.conf`, run `/security-audit diff` before opening the
+  PR and put its report in the PR description. The mechanical invariants are
+  enforced by `scripts/check-security.mjs`; the audit is the judgment half, and
+  the two are complementary - neither replaces the other.
 
 ## Security model (don't weaken it without saying so)
 
@@ -110,3 +139,9 @@ npm audit                       # same advisory DB as Dependabot (gh CLI isn't i
 - The CSP is in `client/security-headers.conf`. An inline script needs its hash
   regenerated (`npm run csp:hash`).
 - The public shared-explore route (`/e/<id>`) has no code path to a model. Keep it that way.
+- The mechanically decidable ones above are **enforced, not just written down**:
+  `scripts/check-security.mjs` runs in CI on every PR - the SSRF gate, router
+  auth guards, unsafe raw-SQL forms, HTML-sink counts, migration destructiveness
+  and env-var wiring. Growing an allowlist inside that script is a security
+  decision; say why in the PR. The judgment half (IDORs, enumeration,
+  reachability) stays with `/security-audit`.

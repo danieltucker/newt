@@ -34,6 +34,9 @@ old version to catch strays:
 grep -rn "<old version>" --include=*.json --include=*.md --include=*.ts --include=*.tsx . | grep -v node_modules
 ```
 
+Then verify with the same check CI runs: `node scripts/check-versions.mjs`
+must report all five sources agreeing. It fails the `policy` job otherwise.
+
 Code comments that mention an old version ("removed in v1.28.0") are history.
 Leave them alone.
 
@@ -66,6 +69,9 @@ was like before, any trade-off made.>
 
 - Check every section against what shipped: features, env var table, commands,
   project structure, security notes.
+- Update the *current work* paragraph at the top of `CLAUDE.md` if this release
+  changed what the trunk is (it drifts otherwise - it said "Current work: v2.0"
+  for weeks after v2.0 merged).
 - If UI changed, regenerate screenshots:
   1. `npm run seed-showcase --workspace=server`
   2. `npm run shots` and `npm run shots -- --light`
