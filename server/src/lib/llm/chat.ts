@@ -2,7 +2,7 @@ import nodeFetch from 'node-fetch';
 import type { Readable } from 'stream';
 import { Provider, supportsEffort } from './providers';
 import { makeSafeAgent, resolveSafeAgent } from '../isSafeUrl';
-import { privateHostPredicate } from './operatorEnv';
+import { privateHostPredicate } from './privateHosts';
 
 type FetchOptions = Parameters<typeof nodeFetch>[1] & { timeout?: number };
 
@@ -148,20 +148,23 @@ export async function resolveTarget(req: ChatRequest): Promise<ResolvedTarget> {
   const url = `${base}${path}`;
 
   // The site model is the one call allowed to reach a private address, and only
-  // to a host the operator named in the environment. Everything else — every
+  // to a host the operator named — in the environment, or in the panel's
+  // allowlist (lib/llm/privateHosts.ts merges the two). Everything else — every
   // credential a user added — passes `undefined` here and takes the same path it
   // always did. An empty allowlist yields `undefined` too, so an instance that
   // has configured nothing behaves exactly as it did before this existed.
-  const allowPrivate = req.trusted ? privateHostPredicate() : undefined;
+  const allowPrivate = req.trusted ? await privateHostPredicate() : undefined;
 
   const { agent, reason } = await resolveSafeAgent(url, allowPrivate);
   if (!agent) {
     throw new LlmError(
       req.trusted
-        // An admin sees this one, and the fix is on the host, so name the
-        // variable rather than repeating the generic advice below.
+        // An admin sees this one, and the fix is a host on the allowlist, so
+        // name both places it can come from rather than repeating the generic
+        // advice below.
         ? `That endpoint could not be reached: ${reason}. ` +
-          'A private address must have its host listed in OPERATOR_LLM_PRIVATE_HOSTS on the server.'
+          'A private address must have its host allowlisted under Private hosts in Admin → AI → Models, ' +
+          'or listed in OPERATOR_LLM_PRIVATE_HOSTS in the server environment.'
         : 'That endpoint could not be reached, or resolves to a private address. ' +
           'Self-hosted models must be published at a public HTTPS address.',
       400,

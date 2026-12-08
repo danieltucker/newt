@@ -6,8 +6,9 @@
  *
  * It goes through exactly the door `POST /admin/site-models/models` already
  * uses: `resolveSafeAgent(url, privateHostPredicate())`. Nothing new is opened.
- * The operator named the host in OPERATOR_LLM_PRIVATE_HOSTS on the machine
- * itself, and that is still the only way any of this reaches a LAN address.
+ * The operator named the host — in OPERATOR_LLM_PRIVATE_HOSTS on the machine
+ * itself, or in the panel's allowlist (lib/llm/privateHosts.ts) — and that is
+ * still the only way any of this reaches a LAN address.
  *
  * ── What is genuinely new, and worth saying out loud ──
  *
@@ -39,7 +40,7 @@
 
 import nodeFetch from 'node-fetch';
 import { resolveSafeAgent } from '../isSafeUrl';
-import { privateHostPredicate } from '../llm/operatorEnv';
+import { privateHostPredicate } from '../llm/privateHosts';
 import logger from '../logger';
 
 const PROBE_TIMEOUT_MS = 8_000;
@@ -61,7 +62,7 @@ export interface OllamaModel {
 }
 
 async function agentFor(url: string) {
-  const { agent } = await resolveSafeAgent(url, privateHostPredicate());
+  const { agent } = await resolveSafeAgent(url, await privateHostPredicate());
   return agent;
 }
 

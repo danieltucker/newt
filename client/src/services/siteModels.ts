@@ -22,16 +22,31 @@ export interface SiteModel {
   source: 'db';
 }
 
+export interface PrivateHost {
+  host: string;
+  /**
+   * 'env' entries came from OPERATOR_LLM_PRIVATE_HOSTS (or the legacy base
+   * URL's host) on the server machine. They are shown so the admin can see
+   * what is allowed, and are not removable here: the fix for one of those
+   * belongs in the environment.
+   */
+  source: 'env' | 'panel';
+  /** What the box is, for the next admin reading the list. '' when never set. */
+  note: string;
+  addedAt: string | null;
+}
+
 export interface SiteModelList {
   models: SiteModel[];
   /** The legacy OPERATOR_LLM_* endpoint, shown read-only. Null when unset. */
   env: { baseUrl: string; model: string } | null;
   /**
-   * Hosts the server will accept at a private address, from
-   * OPERATOR_LLM_PRIVATE_HOSTS. The form uses this to explain a refusal before
-   * the request is made, and to say what to add if the admin wants one.
+   * Hosts the server will accept at a private address: the environment's,
+   * merged with the ones added here (source 'panel'). The form uses this to
+   * explain a refusal before the request is made, and to say what to add if
+   * the admin wants one.
    */
-  privateHosts: string[];
+  privateHosts: PrivateHost[];
   retentionDays: number;
 }
 
@@ -74,6 +89,20 @@ export function probeModels(baseUrl: string, apiKey?: string): Promise<{ models:
 /** One tiny prompt, to see whether the box answers and how long a cold start takes. */
 export function testSiteModel(id: string): Promise<{ ok: true; durationMs: number; reply: string }> {
   return apiPost<{ ok: true; durationMs: number; reply: string }>(`${BASE}/${id}/test`, {});
+}
+
+// ── The private-host allowlist ───────────────────────────────────────────────
+// The hosts the instance's model calls may reach at a private address, merged
+// with the server's environment. Adding one takes effect at once — that is the
+// point of the table — so both calls answer with the full merged list, and the
+// server audits every change.
+
+export function addPrivateHost(host: string, note?: string): Promise<{ host: string; privateHosts: PrivateHost[] }> {
+  return apiPost<{ host: string; privateHosts: PrivateHost[] }>(`${BASE}/private-hosts`, { host, note });
+}
+
+export function removePrivateHost(host: string): Promise<{ ok: true; privateHosts: PrivateHost[] }> {
+  return apiDelete<{ ok: true; privateHosts: PrivateHost[] }>(`${BASE}/private-hosts/${encodeURIComponent(host)}`);
 }
 
 // ── Usage ────────────────────────────────────────────────────────────────────

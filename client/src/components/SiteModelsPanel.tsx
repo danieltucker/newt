@@ -1,8 +1,8 @@
 import { useEffect, useState, useCallback } from 'react';
 import {
-  SiteModel, SiteModelList, SiteModelDraft,
+  SiteModel, SiteModelList, SiteModelDraft, PrivateHost,
   fetchSiteModels, createSiteModel, updateSiteModel, deleteSiteModel,
-  probeModels, testSiteModel,
+  probeModels, testSiteModel, addPrivateHost, removePrivateHost,
 } from '../services/siteModels';
 import { apiErrorText } from '../services/api';
 import styles from './SiteModelsPanel.module.css';
@@ -10,12 +10,16 @@ import styles from './SiteModelsPanel.module.css';
 /**
  * Admin → AI → Models. The endpoints the instance writes with.
  *
- * The screen has one job beyond CRUD: making the **private-host rule** legible
- * before it bites. An admin typing a LAN address needs to know, at that moment,
- * that the host must be listed in OPERATOR_LLM_PRIVATE_HOSTS on the server — not
- * after saving a row that looks fine and failing at the first generation days
- * later. So the allowlist is printed next to the URL field, and the server
- * re-checks on save and returns the same explanation.
+ * The screen has two jobs beyond CRUD: making the **private-host rule** legible
+ * before it bites, and being where that rule's list is managed. An admin typing
+ * a LAN address needs to know, at that moment, whether the host is allowlisted —
+ * not after saving a row that looks fine and failing at the first generation
+ * days later. So the allowlist is printed next to the URL field, the server
+ * re-checks on save and returns the same explanation, and the section at the
+ * bottom is where a missing host gets added — it takes effect at once — or
+ * removed. Entries that came from the server's environment are shown but are
+ * not removable here; the merge, and the guardrails around it, are in
+ * lib/llm/privateHosts.ts.
  */
 
 const EMPTY: SiteModelDraft = { label: '', baseUrl: '', model: '', apiKey: '', isDefault: false };
@@ -31,6 +35,11 @@ function looksPrivate(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** "Dec 8" for the allowlist's added date. */
+function addedOn(iso: string): string {
+  return new Date(iso).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
 export default function SiteModelsPanel({ onChanged }: { onChanged?: () => void }) {
@@ -51,6 +60,13 @@ export default function SiteModelsPanel({ onChanged }: { onChanged?: () => void 
   // — the list is the answer nearly every time.
   const [freeText, setFreeText] = useState(false);
   const [probing, setProbing] = useState(false);
+
+  // The private-host allowlist section: a host being typed, its optional note,
+  // and the two busy/confirm states the list's buttons use.
+  const [hostDraft, setHostDraft] = useState('');
+  const [hostNote, setHostNote] = useState('');
+  const [addingHost, setAddingHost] = useState(false);
+  const [confirmHost, setConfirmHost] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -157,11 +173,44 @@ export default function SiteModelsPanel({ onChanged }: { onChanged?: () => void 
     }
   }
 
+  async function addHost() {
+    const host = hostDraft.trim();
+    if (!host) return;
+    setAddingHost(true);
+    setError('');
+    try {
+      const { privateHosts } = await addPrivateHost(host, hostNote.trim() || undefined);
+      setData(d => (d ? { ...d, privateHosts } : d));
+      setHostDraft('');
+      setHostNote('');
+      setNotice('That host is allowlisted. Endpoints using it will work right away.');
+    } catch (e) {
+      setError(apiErrorText(e, 'Could not allowlist that host.'));
+    } finally {
+      setAddingHost(false);
+    }
+  }
+
+  async function removeHost(host: string) {
+    setBusyId(`host:${host}`);
+    setError('');
+    try {
+      const { privateHosts } = await removePrivateHost(host);
+      setData(d => (d ? { ...d, privateHosts } : d));
+      setConfirmHost(null);
+      setNotice(`${host} is no longer allowlisted.`);
+    } catch (e) {
+      setError(apiErrorText(e, 'Could not remove that host.'));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   if (loading) return <div className={styles.empty}>Loading…</div>;
 
   const privateHost = draft.baseUrl ? looksPrivate(draft.baseUrl) : null;
-  const hosts = data?.privateHosts ?? [];
-  const hostAllowed = privateHost ? hosts.includes(privateHost) : true;
+  const hosts: PrivateHost[] = data?.privateHosts ?? [];
+  const hostAllowed = privateHost ? hosts.some(h => h.host === privateHost) : true;
 
   return (
     <div className={styles.wrap}>
@@ -224,8 +273,8 @@ export default function SiteModelsPanel({ onChanged }: { onChanged?: () => void 
                 {hostAllowed
                   ? `“${privateHost}” is a private address, and is allowlisted on this server.`
                   : `“${privateHost}” is a private address and is not allowlisted, so this will be refused. ` +
-                    `Add it to OPERATOR_LLM_PRIVATE_HOSTS on the server and restart. ` +
-                    (hosts.length ? `Currently allowed: ${hosts.join(', ')}.` : 'Nothing is allowed yet.')}
+                    `Add it under Private hosts below — it takes effect at once. ` +
+                    (hosts.length ? `Currently allowed: ${hosts.map(h => h.host).join(', ')}.` : 'Nothing is allowed yet.')}
               </span>
             )}
           </label>
@@ -395,6 +444,98 @@ export default function SiteModelsPanel({ onChanged }: { onChanged?: () => void 
           ))}
         </ul>
       )}
+
+      {/* The allowlist, where it is managed and not only explained. */}
+      <section className={styles.hostsSection}>
+        <h4 className={styles.formTitle}>Private hosts</h4>
+        <p className={styles.fieldHint}>
+          Addresses inside your network that the instance’s model calls may reach — an Ollama box,
+          a container on the compose network. Exact hosts only: no port, no path, no wildcard.
+          Adding one takes effect at once and is recorded in the audit log — which cuts both ways:
+          anyone with admin access can point Newt’s model traffic at your network, and the log is
+          where that stays reviewable.
+        </p>
+
+        {hosts.length > 0 ? (
+          <ul className={styles.list}>
+            {hosts.map(h => (
+              <li key={h.host} className={styles.item}>
+                <div className={styles.itemHead}>
+                  <code>{h.host}</code>
+                  {h.source === 'env' ? (
+                    <span
+                      className={styles.tagMuted}
+                      title="Set in the server’s environment. Change it there and restart the server."
+                    >
+                      Environment
+                    </span>
+                  ) : (
+                    <span className={styles.tag} title="Added in this panel. Takes effect at once.">Panel</span>
+                  )}
+                </div>
+                {h.source === 'panel' && (
+                  <div className={styles.meta}>
+                    {h.note || 'No note'}
+                    {h.addedAt ? <> · added {addedOn(h.addedAt)}</> : null}
+                  </div>
+                )}
+                {h.source === 'panel' && (confirmHost === h.host ? (
+                  <div className={styles.confirm}>
+                    <span>
+                      Remove <strong>{h.host}</strong>? Endpoints using it will be refused until it is allowed again.
+                    </span>
+                    <div className={styles.itemActions}>
+                      <button
+                        className={styles.danger}
+                        disabled={busyId !== null}
+                        onClick={() => void removeHost(h.host)}
+                      >
+                        Remove
+                      </button>
+                      <button className={styles.secondary} onClick={() => setConfirmHost(null)}>Keep</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className={styles.itemActions}>
+                    <button className={styles.dangerGhost} onClick={() => setConfirmHost(h.host)}>Remove</button>
+                  </div>
+                ))}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className={styles.meta}>Nothing is allowlisted yet. Public endpoints need nothing here.</div>
+        )}
+
+        <div className={styles.hostAdd}>
+          <input
+            className={styles.input}
+            value={hostDraft}
+            onChange={e => setHostDraft(e.target.value)}
+            placeholder="ollama or 192.168.1.50"
+            aria-label="Host to allowlist"
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void addHost(); } }}
+          />
+          <input
+            className={styles.input}
+            value={hostNote}
+            onChange={e => setHostNote(e.target.value)}
+            placeholder="Note — what the box is (optional)"
+            aria-label="Note for the host"
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void addHost(); } }}
+          />
+          <button
+            className={styles.primary}
+            onClick={() => void addHost()}
+            disabled={addingHost || !hostDraft.trim()}
+          >
+            {addingHost ? 'Adding…' : 'Allowlist'}
+          </button>
+        </div>
+      </section>
     </div>
   );
 }

@@ -133,7 +133,11 @@ locally; when the two disagree, trust CI and find out why.
 
 - **Every server-side fetch of a user-supplied URL goes through `lib/safeFetch.ts`**
   (`isSafeUrl` / `makeSafeAgent` in `lib/isSafeUrl.ts`). Redirects are re-checked
-  at each hop. The only private-network exception is `OPERATOR_LLM_PRIVATE_HOSTS`.
+  at each hop. The private-network exceptions are allowlisted hosts:
+  `OPERATOR_LLM_PRIVATE_HOSTS` in the environment, plus the panel-managed
+  `LlmPrivateHost` table (Admin → AI → Models → Private hosts — exact-host
+  match, audited writes; see `lib/llm/privateHosts.ts` and the v2-plan Decision
+  log for the decision that put the second one there).
 - Routes use `requireAuth` / `optionalAuth` / `requireAdmin` from `middleware/auth.ts`.
   A new router without one is public, so make sure that's intended.
 - Writes are rate-limited per account (`lib/rateLimit.ts` `perUserLimiter`) and auth per IP.

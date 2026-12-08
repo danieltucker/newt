@@ -239,3 +239,25 @@ code {
 /* The select inherits .input, which is sized for a text box; give it the room
    a native dropdown arrow needs so a long model id is not clipped by it. */
 .modelRow select.input { padding-right: 28px; }
+
+/* ── Private hosts ────────────────────────────────────────────────────────── */
+/* The allowlist section: separated from the endpoint list by a rule, because
+   it manages what the server may reach rather than what it writes with. */
+.hostsSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+.hostAdd {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.hostAdd .input {
+  flex: 1 1 180px;
+  width: auto;
+  min-width: 0;
+}
