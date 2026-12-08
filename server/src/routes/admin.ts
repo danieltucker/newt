@@ -34,8 +34,10 @@ async function actorName(userId: string): Promise<string> {
 
 const SIGNUP_WINDOW_DAYS = 30;
 const HISTORY_DAYS = 90;
-// Detail tables are for spot-checking and moderation, not archaeology — cap the
-// rows so a busy instance can't turn the admin panel into a full table dump.
+// The two detail tables page at this size: big enough that spot-checking and
+// moderation never reach for "load older" on a normal day, small enough that a
+// busy instance can't turn the admin panel into a full table dump — one page
+// at a time, which is what paging is for.
 const DETAIL_LIMIT = 200;
 const SNIPPET_CHARS = 160;
 // The audit view pages instead of capping — see GET /audit.
@@ -112,7 +114,7 @@ router.get('/stats', async (_req: AuthRequest, res: Response): Promise<void> => 
       users, admins, totpUsers, sites, siteFolders, readingItems, feedArticles,
       comments, deletedComments, commentReplies, commentEdits,
       blogPosts, publishedPosts, images, imageBytes, friendships,
-      blocks, openReports, errors24h,
+      blocks, openReports, errors24h, aiFailures24h,
       recentUsers, activeTokens,
     ] = await Promise.all([
       prisma.user.count(),
@@ -140,6 +142,10 @@ router.get('/stats', async (_req: AuthRequest, res: Response): Promise<void> => 
       // span over which an error is still news; the Errors table itself keeps
       // the longer history.
       prisma.errorLog.count({ where: { createdAt: { gte: dayAgo } } }),
+      // Failed model calls in the same 24-hour window. A queue that is failing
+      // is work waiting like an open report, and until now the only way to see
+      // it was to open the AI tab and notice.
+      prisma.siteModelUsage.count({ where: { outcome: 'failed', createdAt: { gte: dayAgo } } }),
       prisma.user.findMany({
         where: { createdAt: { gte: since } },
         select: { createdAt: true },
@@ -191,7 +197,7 @@ router.get('/stats', async (_req: AuthRequest, res: Response): Promise<void> => 
         comments, deletedComments, commentReplies, commentEdits,
         blogPosts, publishedPosts,
         images, imageBytes: imageBytes._sum.size ?? 0,
-        friendships, blocks, openReports, errors24h,
+        friendships, blocks, openReports, errors24h, aiFailures24h,
       },
       activeUsers7d: activeTokens.length,
       signups,
@@ -257,11 +263,17 @@ router.get('/users', async (_req: AuthRequest, res: Response): Promise<void> => 
 // visibility rules that govern the rest of the app: moderation can't work on a
 // filtered view. Tombstones are included (flagged) so a moderator can see where
 // content was removed without loading the bodies that no longer exist.
-router.get('/comments', async (_req: AuthRequest, res: Response): Promise<void> => {
+// GET /api/v1/admin/comments — the moderation list, newest first, paged at
+// DETAIL_LIMIT. A backlog is work to get through, and a cap with no way past
+// it hides the oldest thing waiting — the same reasoning the report queue's
+// paging carries, at a page size generous enough to rarely need it.
+router.get('/comments', async (req: AuthRequest, res: Response): Promise<void> => {
+  const { cursor } = req.query as Record<string, string | undefined>;
   try {
     const rows = await prisma.comment.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: DETAIL_LIMIT,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: DETAIL_LIMIT + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       select: {
         id: true,
         articleTitle: true,
@@ -277,22 +289,26 @@ router.get('/comments', async (_req: AuthRequest, res: Response): Promise<void> 
         _count: { select: { replies: true, revisions: true } },
       },
     });
-    res.json(rows.map(c => ({
-      id: c.id,
-      author: c.user.username,
-      articleTitle: c.articleTitle,
-      articleUrl: c.articleUrl,
-      title: c.title,
-      // Bodies are sanitized HTML; the table wants a short plain-text line
-      snippet: c.deletedAt ? '' : excerptOf(c.body, SNIPPET_CHARS),
-      visibility: c.visibility,
-      isReply: c.parentId !== null,
-      replies: c._count.replies,
-      edits: c._count.revisions,
-      deleted: c.deletedAt !== null,
-      createdAt: c.createdAt,
-      updatedAt: c.updatedAt,
-    })));
+    const page = rows.slice(0, DETAIL_LIMIT);
+    res.json({
+      comments: page.map(c => ({
+        id: c.id,
+        author: c.user.username,
+        articleTitle: c.articleTitle,
+        articleUrl: c.articleUrl,
+        title: c.title,
+        // Bodies are sanitized HTML; the table wants a short plain-text line
+        snippet: c.deletedAt ? '' : excerptOf(c.body, SNIPPET_CHARS),
+        visibility: c.visibility,
+        isReply: c.parentId !== null,
+        replies: c._count.replies,
+        edits: c._count.revisions,
+        deleted: c.deletedAt !== null,
+        createdAt: c.createdAt,
+        updatedAt: c.updatedAt,
+      })),
+      nextCursor: rows.length > DETAIL_LIMIT ? page[page.length - 1].id : null,
+    });
   } catch (err) {
     logger.error(err, 'Admin comments error');
     res.status(500).json({ error: 'Server error' });
@@ -300,13 +316,16 @@ router.get('/comments', async (_req: AuthRequest, res: Response): Promise<void> 
 });
 
 // GET /api/v1/admin/blog-posts — newest posts across every user, drafts included
-// (a draft is just visibility === 'private'). commentCount joins through
-// articleKey, the same key Comment threads on.
-router.get('/blog-posts', async (_req: AuthRequest, res: Response): Promise<void> => {
+// (a draft is just visibility === 'private'), paged at DETAIL_LIMIT like the
+// comments list. commentCount joins through articleKey, the same key Comment
+// threads on.
+router.get('/blog-posts', async (req: AuthRequest, res: Response): Promise<void> => {
+  const { cursor } = req.query as Record<string, string | undefined>;
   try {
     const rows = await prisma.blogPost.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: DETAIL_LIMIT,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: DETAIL_LIMIT + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       select: {
         id: true,
         title: true,
@@ -332,20 +351,24 @@ router.get('/blog-posts', async (_req: AuthRequest, res: Response): Promise<void
     });
     const byKey = new Map(threadCounts.map(t => [t.articleKey, t._count._all]));
 
-    res.json(rows.map(p => ({
-      id: p.id,
-      author: p.user.username,
-      title: p.title,
-      slug: p.slug,
-      excerpt: p.excerpt || excerptOf(p.body, SNIPPET_CHARS),
-      visibility: p.visibility,
-      commentsEnabled: p.commentsEnabled,
-      url: p.url,
-      comments: byKey.get(p.articleKey) ?? 0,
-      publishedAt: p.publishedAt,
-      createdAt: p.createdAt,
-      updatedAt: p.updatedAt,
-    })));
+    const page = rows.slice(0, DETAIL_LIMIT);
+    res.json({
+      posts: page.map(p => ({
+        id: p.id,
+        author: p.user.username,
+        title: p.title,
+        slug: p.slug,
+        excerpt: p.excerpt || excerptOf(p.body, SNIPPET_CHARS),
+        visibility: p.visibility,
+        commentsEnabled: p.commentsEnabled,
+        url: p.url,
+        comments: byKey.get(p.articleKey) ?? 0,
+        publishedAt: p.publishedAt,
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt,
+      })),
+      nextCursor: rows.length > DETAIL_LIMIT ? page[page.length - 1].id : null,
+    });
   } catch (err) {
     logger.error(err, 'Admin blog posts error');
     res.status(500).json({ error: 'Server error' });
@@ -848,12 +871,16 @@ router.patch('/reports/:id', async (req: AuthRequest, res: Response): Promise<vo
 // Read-only by construction. There is no PATCH or DELETE here, and there never
 // should be — a trail somebody can edit answers no question worth asking.
 router.get('/audit', async (req: AuthRequest, res: Response): Promise<void> => {
-  const { cursor, actor, action, targetType } = req.query as Record<string, string | undefined>;
+  const { cursor, actor, action, targetType, subjectId } = req.query as Record<string, string | undefined>;
   try {
     const where = {
       ...(actor ? { actorUsername: actor } : {}),
       ...(action ? { action } : {}),
       ...(targetType ? { targetType } : {}),
+      // One account's whole record: what was done to it, and anything it did.
+      // What the Users tab shows beside a row — a ban, a promotion, a delete —
+      // is the evidence a moderation decision is made on.
+      ...(subjectId ? { OR: [{ targetType: 'user', targetId: subjectId }, { actorId: subjectId }] } : {}),
     };
 
     const rows = await prisma.adminAction.findMany({

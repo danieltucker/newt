@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, Fragment, ReactNode 
 import { apiGet, apiPost, apiPatch, apiDelete } from '../services/api';
 import { formatBytes } from '../utils/formatBytes';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import AiTasksPanel from '../components/AiTasksPanel';
 import styles from './AdminPage.module.css';
 import {
@@ -9,6 +10,15 @@ import {
   type AdminTab, type AdminSection,
 } from '../utils/adminUrl';
 import { useRailMarker, useKeepActiveVisible } from '../hooks/useRailMarker';
+import {
+  matchesUserFilter, userSortValue,
+  matchesCommentFilter, commentSortValue,
+  matchesPostFilter, postSortValue,
+  matchesAuditFilter, sortedBy, countBy,
+  type AdminUser, type AdminComment, type AdminBlogPost, type AuditEntry,
+  type UserSort, type UserFilter, type CommentSort, type CommentFilter,
+  type PostSort, type PostFilter, type AuditFilter,
+} from '../utils/adminLists';
 
 interface HistoryPoint { date: string; total: number }
 
@@ -37,6 +47,9 @@ interface AdminStats {
     // Last 24 hours, not all time: the attention strip asks what needs someone
     // now, and an error from three weeks ago is history rather than work.
     errors24h: number;
+    // Failed model calls in the same window. A queue that is failing is work
+    // waiting like an open report, and the AI tab is one click from here.
+    aiFailures24h: number;
   };
   activeUsers7d: number;
   signups: { date: string; count: number }[];
@@ -50,53 +63,6 @@ interface AdminStats {
     comments: VisibilityCounts;
     blogPosts: VisibilityCounts;
   };
-}
-
-interface AdminUser {
-  id: string;
-  username: string;
-  email: string | null;
-  isAdmin: boolean;
-  bannedAt: string | null;
-  totpEnabled: boolean;
-  createdAt: string;
-  sites: number;
-  siteFolders: number;
-  readingItems: number;
-  comments: number;
-  blogPosts: number;
-  lastActiveAt: string | null;
-}
-
-interface AdminComment {
-  id: string;
-  author: string;
-  articleTitle: string;
-  articleUrl: string;
-  title: string | null;
-  snippet: string;
-  visibility: string;
-  isReply: boolean;
-  replies: number;
-  edits: number;
-  deleted: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-interface AdminBlogPost {
-  id: string;
-  author: string;
-  title: string;
-  slug: string;
-  excerpt: string;
-  visibility: string;
-  commentsEnabled: boolean;
-  url: string;
-  comments: number;
-  publishedAt: string;
-  createdAt: string;
-  updatedAt: string;
 }
 
 import { summarizeMetadata } from '../utils/auditMetadata';
@@ -195,12 +161,11 @@ const FEED_STATUS_LABELS: Record<FeedStatus, string> = {
   dormant: 'Dormant',
 };
 
-// ── The user list ─────────────────────────────────────────────────────────
-// Sorted and filtered in the browser, unlike the feed list: every account is
-// already loaded in one response, so there is nothing a round trip would reach
-// that the array doesn't already hold.
-type UserSort = 'username' | 'joined' | 'active' | 'sites' | 'comments' | 'posts';
-type UserFilter = 'all' | 'admins' | 'banned' | 'totp' | 'noTotp' | 'idle';
+// ── The lists' shapes and logic ───────────────────────────────────────────
+// Row types, filter predicates, sort-key readers, sortedBy and countBy live in
+// utils/adminLists.ts, where they are tested: the console's behaviour is the
+// part of it worth pinning down, and a DOM-free module is where that happens.
+// What stays here is the presentation — the labels each list's chips wear.
 
 const USER_FILTER_LABELS: Record<UserFilter, string> = {
   all: 'All',
@@ -211,39 +176,15 @@ const USER_FILTER_LABELS: Record<UserFilter, string> = {
   idle: 'Never active',
 };
 
-function matchesUserFilter(u: AdminUser, f: UserFilter): boolean {
-  switch (f) {
-    case 'admins': return u.isAdmin;
-    case 'banned': return !!u.bannedAt;
-    case 'totp': return u.totpEnabled;
-    case 'noTotp': return !u.totpEnabled;
-    case 'idle': return !u.lastActiveAt;
-    default: return true;
-  }
-}
-
-// The audit log's one useful cut. Destructive is already the distinction the
-// entries carry (it is what colours the action red), and "what has been
-// removed around here lately" is the question the log is opened with.
-type AuditFilter = 'all' | 'destructive' | 'routine';
-
 const AUDIT_FILTER_LABELS: Record<AuditFilter, string> = {
   all: 'All',
   destructive: 'Destructive',
   routine: 'Everything else',
 };
 
-function matchesAuditFilter(e: AuditEntry, f: AuditFilter): boolean {
-  if (f === 'destructive') return e.destructive;
-  if (f === 'routine') return !e.destructive;
-  return true;
-}
-
 // ── The comment and post lists ────────────────────────────────────────────
 // Both are moderation queues, so both filter on the two things a moderator
 // actually narrows by - who can see it, and whether it is still there.
-type CommentSort = 'posted' | 'author' | 'replies' | 'edits';
-type CommentFilter = 'all' | 'public' | 'friends' | 'private' | 'replies' | 'edited' | 'deleted';
 
 const COMMENT_FILTER_LABELS: Record<CommentFilter, string> = {
   all: 'All',
@@ -255,30 +196,6 @@ const COMMENT_FILTER_LABELS: Record<CommentFilter, string> = {
   deleted: 'Deleted',
 };
 
-function matchesCommentFilter(c: AdminComment, f: CommentFilter): boolean {
-  switch (f) {
-    case 'public': return c.visibility === 'public';
-    case 'friends': return c.visibility === 'friends';
-    case 'private': return c.visibility === 'private';
-    case 'replies': return c.isReply;
-    case 'edited': return c.edits > 0;
-    case 'deleted': return c.deleted;
-    default: return true;
-  }
-}
-
-function commentSortValue(c: AdminComment, key: CommentSort): string | number {
-  switch (key) {
-    case 'author': return c.author.toLowerCase();
-    case 'replies': return c.replies;
-    case 'edits': return c.edits;
-    case 'posted': return new Date(c.createdAt).getTime();
-  }
-}
-
-type PostSort = 'published' | 'updated' | 'author' | 'title' | 'comments';
-type PostFilter = 'all' | 'public' | 'friends' | 'drafts' | 'commentsOff';
-
 const POST_FILTER_LABELS: Record<PostFilter, string> = {
   all: 'All',
   public: 'Public',
@@ -286,48 +203,6 @@ const POST_FILTER_LABELS: Record<PostFilter, string> = {
   drafts: 'Drafts',
   commentsOff: 'Comments off',
 };
-
-function matchesPostFilter(p: AdminBlogPost, f: PostFilter): boolean {
-  switch (f) {
-    case 'public': return p.visibility === 'public';
-    case 'friends': return p.visibility === 'friends';
-    // A draft is a post with private visibility - the same thing the tab's own
-    // note says, so the filter is named after what an author would call it.
-    case 'drafts': return p.visibility === 'private';
-    case 'commentsOff': return !p.commentsEnabled;
-    default: return true;
-  }
-}
-
-function postSortValue(p: AdminBlogPost, key: PostSort): string | number {
-  switch (key) {
-    case 'author': return p.author.toLowerCase();
-    case 'title': return p.title.toLowerCase();
-    case 'comments': return p.comments;
-    case 'updated': return new Date(p.updatedAt).getTime();
-    // A draft has never been published. Sorted as the end of time rather than
-    // as zero, so "newest first" keeps the unpublished ones at the top where
-    // they are the thing most likely to need looking at.
-    case 'published': return p.visibility === 'private'
-      ? Number.MAX_SAFE_INTEGER
-      : new Date(p.publishedAt).getTime();
-  }
-}
-
-/** Sort keys to the field they read. Dates compare as epoch, absent last. */
-function userSortValue(u: AdminUser, key: UserSort): string | number {
-  switch (key) {
-    case 'username': return u.username.toLowerCase();
-    case 'joined': return new Date(u.createdAt).getTime();
-    // Never-active sorts as the beginning of time rather than as absent, so
-    // "least recently active" puts the accounts that never showed up first -
-    // which is the question that ordering is asked for.
-    case 'active': return u.lastActiveAt ? new Date(u.lastActiveAt).getTime() : 0;
-    case 'sites': return u.sites;
-    case 'comments': return u.comments;
-    case 'posts': return u.blogPosts;
-  }
-}
 
 // One refresh attempt. 'unchanged' is a 304 - the origin was reached and had
 // nothing new, which is most of what a healthy instance does and is why the log
@@ -343,23 +218,6 @@ interface FeedLogEntry {
   items: number | null;
   newItems: number | null;
   error: string | null;
-  createdAt: string;
-}
-
-// One entry in the moderation record. `metadata` is whatever the server thought
-// worth preserving for that action - shape varies by action, so it's rendered
-// generically rather than typed per-verb.
-interface AuditEntry {
-  id: string;
-  actor: string;
-  actorExists: boolean;
-  action: string;
-  label: string;
-  destructive: boolean;
-  targetType: string;
-  targetId: string;
-  targetLabel: string;
-  metadata: Record<string, unknown> | null;
   createdAt: string;
 }
 
@@ -509,46 +367,9 @@ function FilterChips<F extends string>({ labels, active, counts, onPick }: {
   );
 }
 
-/**
- * Order a loaded list by one of its own keys.
- *
- * The tiebreak is not decoration: without it, sorting a hundred accounts by a
- * count they mostly share leaves their order down to whatever the server sent,
- * and the list appears to reshuffle itself every time it reloads.
- */
-function sortedBy<T, K extends string>(
-  items: T[],
-  key: K,
-  dir: 'asc' | 'desc',
-  value: (item: T, k: K) => string | number,
-  tiebreak: (item: T) => string,
-): T[] {
-  const d = dir === 'asc' ? 1 : -1;
-  return [...items].sort((a, b) => {
-    const av = value(a, key);
-    const bv = value(b, key);
-    if (av === bv) return tiebreak(a).localeCompare(tiebreak(b));
-    return av > bv ? d : -d;
-  });
-}
-
-/**
- * Counts for a row of chips.
- *
- * Measured against what search has already found rather than against the whole
- * list, so with something typed in the box the chips describe the search - "3
- * of these are admins" is the useful reading, not "there are 3 admins here
- * somewhere".
- */
-function countBy<T, F extends string>(
-  items: T[],
-  labels: Record<F, string>,
-  matches: (item: T, f: F) => boolean,
-): Record<F, number> {
-  return Object.fromEntries(
-    (Object.keys(labels) as F[]).map(f => [f, items.filter(i => matches(i, f)).length]),
-  ) as Record<F, number>;
-}
+// sortedBy and countBy — the two combinators every list tab shares — live in
+// utils/adminLists.ts with their tests; FilterChips and SortableTh below are
+// their rendering half, and stay here because they are.
 
 // The console's mark. A shield because the word beside it is doing the naming
 // and the glyph only has to do the recognising - which is what gets noticed in
@@ -1213,6 +1034,73 @@ function SignupChart({ signups }: { signups: AdminStats['signups'] }) {
   );
 }
 
+/**
+ * "Updated just now / 3m ago" for the panel's status line. Ticks on its own
+ * so the label keeps ageing without re-rendering the page behind it, and says
+ * *when the numbers were fetched* — the panel is the thing left open all
+ * morning, and a view that never says how fresh it is gets reloaded by hand.
+ */
+function DataUpdated({ at }: { at: Date }) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setTick(n => n + 1), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  const secs = Math.max(0, Math.round((Date.now() - at.getTime()) / 1000));
+  const label = secs < 10 ? 'just now' : secs < 60 ? `${secs}s ago` : `${Math.floor(secs / 60)}m ago`;
+  return (
+    <span className={styles.updatedText} title={at.toLocaleString()}>
+      Updated {label}
+    </span>
+  );
+}
+
+/**
+ * The record of one account, fetched when its row is opened: what was done to
+ * it, and anything it did. This is the evidence a ban or a promotion is
+ * decided on — a previous ban, a demotion, a pattern of moderation — and it
+ * used to mean opening the audit log and typing a name into it.
+ */
+function UserAuditHistory({ userId }: { userId: string }) {
+  const [state, setState] = useState<{ loading: boolean; failed: boolean; entries: AuditEntry[] }>(
+    { loading: true, failed: false, entries: [] },
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    setState({ loading: true, failed: false, entries: [] });
+    apiGet<{ entries: AuditEntry[] }>(`/api/v1/admin/audit?subjectId=${encodeURIComponent(userId)}`)
+      .then(d => { if (!cancelled) setState({ loading: false, failed: false, entries: d.entries }); })
+      .catch(() => { if (!cancelled) setState({ loading: false, failed: true, entries: [] }); });
+    return () => { cancelled = true; };
+  }, [userId]);
+
+  return (
+    <div className={styles.historyBlock}>
+      <div className={styles.historyTitle}>Admin actions recorded against or by this account</div>
+      {state.loading && <div className={styles.mutedText}>Loading…</div>}
+      {state.failed && <div className={styles.mutedText}>Couldn't load the history.</div>}
+      {!state.loading && !state.failed && state.entries.length === 0 && (
+        <div className={styles.mutedText}>None recorded.</div>
+      )}
+      {!state.loading && !state.failed && state.entries.length > 0 && (
+        <ul className={styles.historyList}>
+          {state.entries.slice(0, 10).map(e => (
+            <li key={e.id}>
+              <span className={e.destructive ? styles.auditDestructive : styles.auditAction}>{e.label}</span>
+              {' · '}<span>{e.targetLabel}</span>
+              {' · '}<span className={styles.mutedText}>{relativeDate(e.createdAt)}</span>
+            </li>
+          ))}
+          {state.entries.length > 10 && (
+            <li className={styles.mutedText}>and {state.entries.length - 10} more in the audit log</li>
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function AdminPage({
   currentUsername, tab: routeTab, reportId, navigate, onViewProfile,
 }: Props) {
@@ -1319,7 +1207,44 @@ export default function AdminPage({
   // Which comment's thread is expanded, keyed by the row or card that opened it
   // so two places can't fight over one piece of state.
   const [threadFor, setThreadFor] = useState<string | null>(null);
-  const [error, setError] = useState('');
+  // Failures stack rather than replace: two tabs failing to load is two facts,
+  // and a banner that silently swaps one for the other hides the first. Each is
+  // dismissible, and Retry re-runs everything the current view reads.
+  const [failures, setFailures] = useState<{ id: number; text: string }[]>([]);
+  const failureId = useRef(0);
+  const pushError = useCallback((text: string) => {
+    setFailures(prev => (prev.some(f => f.text === text)
+      ? prev
+      : [...prev.slice(-4), { id: ++failureId.current, text }]));
+  }, []);
+  const dismissError = useCallback((id: number) => {
+    setFailures(prev => prev.filter(f => f.id !== id));
+  }, []);
+  // When the numbers were last fetched, for the "Updated …" line: the panel is
+  // the thing left open all morning, and a view that never says how fresh it
+  // is asks to be reloaded by hand.
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  // A list the reader has paged deeper than its first page is theirs: the live
+  // refresh skips it, because replacing page one under three pages of reading
+  // would yank their place. Each is set by its tab's load-more, cleared by any
+  // refresh that starts again from page one — so the flag always describes the
+  // array beside it, across tab switches included.
+  const [reportsExpanded, setReportsExpanded] = useState(false);
+  const [commentsExpanded, setCommentsExpanded] = useState(false);
+  const [postsExpanded, setPostsExpanded] = useState(false);
+  const [errorsExpanded, setErrorsExpanded] = useState(false);
+  const [auditExpanded, setAuditExpanded] = useState(false);
+  const [feedListExpanded, setFeedListExpanded] = useState(false);
+  const [feedLogExpanded, setFeedLogExpanded] = useState(false);
+  const [commentsCursor, setCommentsCursor] = useState<string | null>(null);
+  const [commentsLoadingMore, setCommentsLoadingMore] = useState(false);
+  const [postsCursor, setPostsCursor] = useState<string | null>(null);
+  const [postsLoadingMore, setPostsLoadingMore] = useState(false);
+  // Destructive actions confirmed in the panel rather than in a browser
+  // dialog: a confirm() can't name the consequence the way the row can, and
+  // half the console already confirmed this way.
+  const [confirmFeedDelete, setConfirmFeedDelete] = useState<string | null>(null);
+  const [confirmUnblock, setConfirmUnblock] = useState<string | null>(null);
   // The affirmative counterpart. Feed and blocklist actions have consequences
   // that aren't visible in the table they leave behind - "switched off 12 feeds"
   // is the whole outcome of adding a block rule, and silence would hide it.
@@ -1488,20 +1413,80 @@ export default function AdminPage({
     setPostDir(key === 'author' || key === 'title' ? 'asc' : 'desc');
   }
 
+  // ── Fetching ─────────────────────────────────────────────────────────────
+  // Every list and panel is fetched by a named callback, for one reason: the
+  // same fetch is needed from three directions — when the tab opens, when its
+  // filters change, and when the live pulse fires — and a callback is the only
+  // shape all three can share. Where a URL can change between calls (filter,
+  // search, sort), a sequence number makes the latest request win, so a slow
+  // response for an old filter can never land on top of a new one.
+
+  const statsSeq = useRef(0);
+  const refreshStats = useCallback(() => {
+    const seq = ++statsSeq.current;
+    apiGet<AdminStats>('/api/v1/admin/stats')
+      .then(s => {
+        if (seq !== statsSeq.current) return;
+        setStats(s);
+        setOpenReports(s.totals.openReports);
+        setLastUpdated(new Date());
+      })
+      .catch(() => pushError('Could not load admin data'));
+  }, [pushError]);
+
+  const refreshUsers = useCallback(() => {
+    apiGet<AdminUser[]>('/api/v1/admin/users')
+      .then(setUsers)
+      .catch(() => pushError('Could not load the user list'));
+  }, [pushError]);
+
+  // Feed health is standing state rather than a log, so it doesn't care about
+  // any filter. Fetched on mount rather than when the tab opens, because the
+  // count badges the nav — a badge that only appears after you've visited the
+  // tab is no use as the reason to visit it.
+  const refreshFeedHealth = useCallback(() => {
+    apiGet<{ feeds: FeedHealth[]; total: number; healthy: number }>('/api/v1/admin/feeds/health')
+      .then(d => {
+        setFeedHealth(d.feeds);
+        setFeedTotals({ total: d.total, healthy: d.healthy });
+      })
+      .catch(() => pushError('Could not load feed health'));
+  }, [pushError]);
+
   useEffect(() => {
-    Promise.all([
-      apiGet<AdminStats>('/api/v1/admin/stats'),
-      apiGet<AdminUser[]>('/api/v1/admin/users'),
-    ])
-      .then(([s, u]) => { setStats(s); setUsers(u); setOpenReports(s.totals.openReports); })
-      .catch(() => setError('Could not load admin data'));
-  }, []);
+    refreshStats();
+    refreshUsers();
+    refreshFeedHealth();
+    // Mount only; the pulse below owns currency from here on.
+  }, [refreshStats, refreshUsers, refreshFeedHealth]);
 
   // Detail tables are fetched the first time their tab is opened - they're the
-  // two heaviest payloads and most sessions only ever look at the overview.
+  // two heaviest payloads and most sessions only ever look at the overview -
+  // then kept current by the pulse like everything else.
   const [loadedComments, setLoadedComments] = useState(false);
   const [loadedPosts, setLoadedPosts] = useState(false);
   const [loadedAudit, setLoadedAudit] = useState(false);
+
+  const refreshComments = useCallback(() => {
+    setCommentsExpanded(false);
+    apiGet<{ comments: AdminComment[]; nextCursor: string | null }>('/api/v1/admin/comments')
+      .then(d => { setComments(d.comments); setCommentsCursor(d.nextCursor); })
+      .catch(() => pushError('Could not load comments'));
+  }, [pushError]);
+
+  const refreshPosts = useCallback(() => {
+    setPostsExpanded(false);
+    apiGet<{ posts: AdminBlogPost[]; nextCursor: string | null }>('/api/v1/admin/blog-posts')
+      .then(d => { setPosts(d.posts); setPostsCursor(d.nextCursor); })
+      .catch(() => pushError('Could not load posts'));
+  }, [pushError]);
+
+  const refreshAudit = useCallback(() => {
+    setAuditExpanded(false);
+    apiGet<{ entries: AuditEntry[]; nextCursor: string | null }>('/api/v1/admin/audit')
+      .then(d => { setAudit(d.entries); setAuditCursor(d.nextCursor); })
+      .catch(() => pushError('Could not load the audit log'));
+  }, [pushError]);
 
   // The queue refetches whenever the status filter changes, so unlike the other
   // tabs it isn't guarded by a one-shot "loaded" flag.
@@ -1510,16 +1495,25 @@ export default function AdminPage({
     [reportFilter],
   );
 
+  const reportsSeq = useRef(0);
+  const refreshReports = useCallback(() => {
+    const seq = ++reportsSeq.current;
+    setReportsExpanded(false);
+    apiGet<{ reports: ModerationReport[]; nextCursor: string | null }>(reportsUrl)
+      .then(d => {
+        if (seq !== reportsSeq.current) return;
+        setReports(d.reports);
+        setReportCursor(d.nextCursor);
+      })
+      .catch(() => { if (seq === reportsSeq.current) pushError('Could not load reports'); });
+  }, [reportsUrl, pushError]);
+
   useEffect(() => {
+    if (tab !== 'reports' || focusReportId) return;
     // The focused view shows one report fetched by id; loading the queue behind
     // it would be a wasted request the moderator never sees.
-    if (tab !== 'reports' || focusReportId) return;
-    let cancelled = false;
-    apiGet<{ reports: ModerationReport[]; nextCursor: string | null }>(reportsUrl)
-      .then(d => { if (!cancelled) { setReports(d.reports); setReportCursor(d.nextCursor); } })
-      .catch(() => { if (!cancelled) setError('Could not load reports'); });
-    return () => { cancelled = true; };
-  }, [tab, reportsUrl, focusReportId]);
+    refreshReports();
+  }, [tab, focusReportId, refreshReports]);
 
   useEffect(() => {
     if (!focusReportId) { setFocused(null); return; }
@@ -1538,30 +1532,26 @@ export default function AdminPage({
   useEffect(() => {
     if (tab === 'comments' && !loadedComments) {
       setLoadedComments(true);
-      apiGet<AdminComment[]>('/api/v1/admin/comments')
-        .then(setComments)
-        .catch(() => setError('Could not load comments'));
+      refreshComments();
     }
     if (tab === 'blog' && !loadedPosts) {
       setLoadedPosts(true);
-      apiGet<AdminBlogPost[]>('/api/v1/admin/blog-posts')
-        .then(setPosts)
-        .catch(() => setError('Could not load posts'));
+      refreshPosts();
     }
     if (tab === 'audit' && !loadedAudit) {
       setLoadedAudit(true);
-      apiGet<{ entries: AuditEntry[]; nextCursor: string | null }>('/api/v1/admin/audit')
-        .then(d => { setAudit(d.entries); setAuditCursor(d.nextCursor); })
-        .catch(() => setError('Could not load the audit log'));
+      refreshAudit();
     }
-  }, [tab, loadedComments, loadedPosts, loadedAudit]);
+    // One-shot by design; the pulse keeps the tab current after this.
+  }, [tab, loadedComments, loadedPosts, loadedAudit, refreshComments, refreshPosts, refreshAudit]);
 
   // Unlike the tabs above, this one has no one-shot "loaded" guard: the source
   // filter goes to the server (the counts have to describe the whole log, not
   // the page), so switching it refetches - the same shape the report queue uses.
-  useEffect(() => {
-    if (tab !== 'errors') return;
-    let cancelled = false;
+  const errorsSeq = useRef(0);
+  const refreshErrors = useCallback(() => {
+    const seq = ++errorsSeq.current;
+    setErrorsExpanded(false);
     const q = errorSource === 'all' ? '' : `?source=${errorSource}`;
     apiGet<{
       entries: ErrorEntry[];
@@ -1570,31 +1560,19 @@ export default function AdminPage({
       nextCursor: string | null;
     }>(`/api/v1/admin/errors${q}`)
       .then(d => {
-        if (cancelled) return;
+        if (seq !== errorsSeq.current) return;
         setErrors(d.entries);
         setErrorCounts(d.counts);
         setRetentionDays(d.retentionDays);
         setErrorCursor(d.nextCursor);
       })
-      .catch(() => { if (!cancelled) setError('Could not load the error log'); });
-    return () => { cancelled = true; };
-  }, [tab, errorSource]);
+      .catch(() => { if (seq === errorsSeq.current) pushError('Could not load the error log'); });
+  }, [errorSource, pushError]);
 
-  // Feed health is standing state rather than a log, so it doesn't care about
-  // the source filter. Fetched on mount rather than when the tab opens, because
-  // the count badges the nav - a badge that only appears after you've visited
-  // the tab is no use as the reason to visit it.
   useEffect(() => {
-    let cancelled = false;
-    apiGet<{ feeds: FeedHealth[]; total: number; healthy: number }>('/api/v1/admin/feeds/health')
-      .then(d => {
-        if (cancelled) return;
-        setFeedHealth(d.feeds);
-        setFeedTotals({ total: d.total, healthy: d.healthy });
-      })
-      .catch(() => { if (!cancelled) setError('Could not load feed health'); });
-    return () => { cancelled = true; };
-  }, []);
+    if (tab !== 'errors') return;
+    refreshErrors();
+  }, [tab, refreshErrors]);
 
   // Every query the feed list makes carries the same search, filter and sort -
   // built in one place so "load more" cannot drift from the query that produced
@@ -1608,61 +1586,68 @@ export default function AdminPage({
     return params.toString();
   }, [feedSearch, feedFilter, feedSort, feedDir]);
 
+  const feedsSeq = useRef(0);
   // The feed list searches, filters and sorts on the server, so every change
   // refetches rather than narrowing what's already loaded - a search that only
   // looked at the first page would report "no match" for feeds that are plainly
-  // there. Debounced so holding a key down is one request, not twelve.
+  // there. The effect below debounces the search box; the pulse calls this
+  // directly, where there is no keystroke to wait for.
   //
   // `feedReloadKey` is bumped by the row actions: disabling a feed can move it
   // out of the current filter, so the list has to come back from the server
   // rather than be patched in place.
+  const refreshFeeds = useCallback(() => {
+    const seq = ++feedsSeq.current;
+    setFeedListExpanded(false);
+    apiGet<{
+      feeds: AdminFeed[];
+      total: number;
+      nextOffset: number | null;
+      dormantAfterDays: number;
+      disableAfterFailures: number;
+    }>(`/api/v1/admin/feeds?${feedQuery()}`)
+      .then(d => {
+        if (seq !== feedsSeq.current) return;
+        setFeedList(d.feeds);
+        setFeedListTotal(d.total);
+        setFeedListNext(d.nextOffset);
+        setDormantAfterDays(d.dormantAfterDays);
+        setDisableAfterFailures(d.disableAfterFailures);
+      })
+      .catch(() => { if (seq === feedsSeq.current) pushError('Could not load feeds'); });
+  }, [feedQuery, pushError]);
+
   useEffect(() => {
     if (tab !== 'feeds') return;
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      apiGet<{
-        feeds: AdminFeed[];
-        total: number;
-        nextOffset: number | null;
-        dormantAfterDays: number;
-        disableAfterFailures: number;
-      }>(`/api/v1/admin/feeds?${feedQuery()}`)
-        .then(d => {
-          if (cancelled) return;
-          setFeedList(d.feeds);
-          setFeedListTotal(d.total);
-          setFeedListNext(d.nextOffset);
-          setDormantAfterDays(d.dormantAfterDays);
-          setDisableAfterFailures(d.disableAfterFailures);
-        })
-        .catch(() => { if (!cancelled) setError('Could not load feeds'); });
-    }, feedSearch ? 300 : 0);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [tab, feedSearch, feedQuery, feedReloadKey]);
+    const timer = setTimeout(() => { refreshFeeds(); }, feedSearch ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [tab, feedSearch, refreshFeeds, feedReloadKey]);
 
   // The blocklist. Reloaded alongside the feed list because the two are coupled:
   // adding a rule switches feeds off, and the rule's feed count is read from the
   // same table the list is showing.
-  useEffect(() => {
-    if (tab !== 'feeds') return;
-    let cancelled = false;
+  const refreshBlocked = useCallback(() => {
     apiGet<{ rules: BlockedDomain[]; orphanedBlocks: number }>('/api/v1/admin/blocked-domains')
       .then(d => {
-        if (cancelled) return;
         setBlockedDomains(d.rules);
         setOrphanedBlocks(d.orphanedBlocks);
       })
-      .catch(() => { if (!cancelled) setError('Could not load the blocked domain list'); });
-    return () => { cancelled = true; };
-  }, [tab, feedReloadKey]);
+      .catch(() => pushError('Could not load the blocked domain list'));
+  }, [pushError]);
 
+  useEffect(() => {
+    if (tab !== 'feeds') return;
+    refreshBlocked();
+  }, [tab, feedReloadKey, refreshBlocked]);
+
+  const feedLogSeq = useRef(0);
   // The refresh log. Same shape as the error log: the outcome filter goes to the
   // server because the tallies have to describe the whole log rather than the
   // page, and narrowing to one feed is another server-side filter for the same
   // reason - its last check may be a hundred rows down.
-  useEffect(() => {
-    if (tab !== 'feeds') return;
-    let cancelled = false;
+  const refreshFeedLog = useCallback(() => {
+    const seq = ++feedLogSeq.current;
+    setFeedLogExpanded(false);
     const params = new URLSearchParams();
     if (feedLogOutcome !== 'all') params.set('outcome', feedLogOutcome);
     if (feedLogFor) params.set('feedId', feedLogFor.id);
@@ -1674,18 +1659,68 @@ export default function AdminPage({
       nextCursor: string | null;
     }>(`/api/v1/admin/feeds/log${qs ? `?${qs}` : ''}`)
       .then(d => {
-        if (cancelled) return;
+        if (seq !== feedLogSeq.current) return;
         setFeedLog(d.entries);
         setFeedLogSummary(d.summary);
         setFeedLogRetentionDays(d.retentionDays);
         setFeedLogCursor(d.nextCursor);
       })
-      .catch(() => { if (!cancelled) setError('Could not load the feed log'); });
-    return () => { cancelled = true; };
-  }, [tab, feedLogOutcome, feedLogFor]);
+      .catch(() => { if (seq === feedLogSeq.current) pushError('Could not load the feed log'); });
+  }, [feedLogOutcome, feedLogFor, pushError]);
+
+  useEffect(() => {
+    if (tab !== 'feeds') return;
+    refreshFeedLog();
+  }, [tab, refreshFeedLog]);
+
+  // ── The pulse ─────────────────────────────────────────────────────────────
+  // Two loops, both values-only: nothing reloads the document, nothing moves
+  // scroll, and expanded rows and typed search survive — React reconciles new
+  // numbers into the DOM already on screen. The first loop keeps what every
+  // view reads: the stats census and feed health behind the badges and the
+  // attention strip. The second keeps the tab being read current, skipping
+  // lists the reader has paged deeper than their first page (a poll must not
+  // yank them back to page one) and the panels that own their own state — AI,
+  // front page and analytics each refresh themselves.
+
+  useLiveRefresh(() => {
+    refreshStats();
+    refreshFeedHealth();
+  });
+
+  const refreshVisibleTab = useCallback(() => {
+    switch (tab) {
+      case 'users': refreshUsers(); break;
+      case 'reports': if (!reportsExpanded && !focusReportId) refreshReports(); break;
+      case 'comments': if (!commentsExpanded) refreshComments(); break;
+      case 'blog': if (!postsExpanded) refreshPosts(); break;
+      case 'feeds':
+        if (!feedListExpanded) refreshFeeds();
+        refreshBlocked();
+        if (!feedLogExpanded) refreshFeedLog();
+        break;
+      case 'errors': if (!errorsExpanded) refreshErrors(); break;
+      case 'audit': if (!auditExpanded) refreshAudit(); break;
+      default: break; // overview, analytics, ai, frontpage
+    }
+  }, [tab, focusReportId, reportsExpanded, commentsExpanded, postsExpanded,
+    feedListExpanded, feedLogExpanded, errorsExpanded, auditExpanded,
+    refreshUsers, refreshReports, refreshComments, refreshPosts, refreshFeeds,
+    refreshBlocked, refreshFeedLog, refreshErrors, refreshAudit]);
+
+  useLiveRefresh(refreshVisibleTab);
+
+  /** Re-runs everything the current view reads — the Retry in the failure stack. */
+  function retryAll() {
+    setFailures([]);
+    refreshStats();
+    refreshFeedHealth();
+    refreshVisibleTab();
+  }
 
   async function loadMoreFeeds() {
     if (feedListNext === null) return;
+    setFeedListExpanded(true);
     setFeedListLoadingMore(true);
     try {
       const d = await apiGet<{ feeds: AdminFeed[]; total: number; nextOffset: number | null }>(
@@ -1694,7 +1729,7 @@ export default function AdminPage({
       setFeedListTotal(d.total);
       setFeedListNext(d.nextOffset);
     } catch {
-      setError('Could not load more feeds');
+      pushError('Could not load more feeds');
     }
     setFeedListLoadingMore(false);
   }
@@ -1718,16 +1753,15 @@ export default function AdminPage({
   // selected), and a locally-patched row would sit there contradicting it.
 
   async function feedAction(feed: AdminFeed, action: 'disable' | 'enable' | 'delete') {
-    if (action === 'delete' && !window.confirm(
-      `Delete "${feed.title || feed.url}"?\n\nThis removes the feed and its stored articles. `
-      + `Anyone subscribed keeps the subscription, and the feed will be recreated if they open it again — `
-      + `switch it off instead if you want it to stay gone.`,
-    )) return;
-
+    // The delete is confirmed in the row itself (see confirmFeedDelete in the
+    // render): a confirm() dialog can't carry the consequence the way the
+    // panel can, and this console confirms destructive actions its own way
+    // everywhere else.
     setFeedBusy(feed.id);
     try {
       if (action === 'delete') {
         await apiDelete(`/api/v1/admin/feeds/${feed.id}`);
+        setConfirmFeedDelete(null);
       } else {
         await apiPost(`/api/v1/admin/feeds/${feed.id}/${action}`, {});
       }
@@ -1735,7 +1769,7 @@ export default function AdminPage({
     } catch (err) {
       // The server's message is the informative one here - "still covered by a
       // block rule" is the whole reason an enable can fail.
-      setError(errorText(err, `Could not ${action} that feed`));
+      pushError(errorText(err, `Could not ${action} that feed`));
     }
     setFeedBusy(null);
   }
@@ -1768,22 +1802,12 @@ export default function AdminPage({
     setBlockBusy(false);
   }
 
-  async function removeBlockedDomain(rule: BlockedDomain) {
-    // Two questions, asked as two dialogs. A single confirm() has only OK and
-    // Cancel, so folding "remove the rule?" and "and revive its feeds?" into one
-    // makes Cancel mean both "don't revive" and "do nothing" — and whichever the
-    // reader assumed, half the time it does the other.
-    if (!window.confirm(
-      `Unblock ${rule.pattern}?\n\nNew subscriptions to it will be allowed again.`,
-    )) return;
-
-    // Only worth asking when there is something to revive.
-    const restore = rule.feeds > 0 && window.confirm(
-      `Also switch its ${rule.feeds} ${rule.feeds === 1 ? 'feed' : 'feeds'} back on?\n\n`
-      + `OK — start fetching them again.\n`
-      + `Cancel — remove the rule but leave the feeds off.`,
-    );
-
+  // Two questions, asked as two panels — or one, when there is nothing to
+  // revive. The old flow was two confirm() dialogs in a row, whose Cancel meant
+  // "don't revive" and "do nothing" depending on which one was open; the row
+  // now names both outcomes as buttons, so neither is a guess. `restore` says
+  // which the admin picked.
+  async function removeBlockedDomain(rule: BlockedDomain, restore: boolean) {
     setBlockBusy(true);
     try {
       const d = await apiDelete<{ restored: number }>(
@@ -1791,15 +1815,17 @@ export default function AdminPage({
       setNotice(restore && d.restored > 0
         ? `Unblocked ${rule.pattern} and switched ${d.restored} ${d.restored === 1 ? 'feed' : 'feeds'} back on`
         : `Unblocked ${rule.pattern}`);
+      setConfirmUnblock(null);
       setFeedReloadKey(k => k + 1);
     } catch {
-      setError('Could not remove that rule');
+      pushError('Could not remove that rule');
     }
     setBlockBusy(false);
   }
 
   async function loadMoreFeedLog() {
     if (!feedLogCursor) return;
+    setFeedLogExpanded(true);
     setFeedLogLoadingMore(true);
     try {
       const params = new URLSearchParams({ cursor: feedLogCursor });
@@ -1810,13 +1836,14 @@ export default function AdminPage({
       setFeedLog(prev => [...prev, ...d.entries]);
       setFeedLogCursor(d.nextCursor);
     } catch {
-      setError('Could not load more of the feed log');
+      pushError('Could not load more of the feed log');
     }
     setFeedLogLoadingMore(false);
   }
 
   async function loadMoreErrors() {
     if (!errorCursor) return;
+    setErrorsExpanded(true);
     setErrorsLoadingMore(true);
     try {
       const src = errorSource === 'all' ? '' : `source=${errorSource}&`;
@@ -1825,13 +1852,14 @@ export default function AdminPage({
       setErrors(prev => [...prev, ...d.entries]);
       setErrorCursor(d.nextCursor);
     } catch {
-      setError('Could not load more of the error log');
+      pushError('Could not load more of the error log');
     }
     setErrorsLoadingMore(false);
   }
 
   async function loadMoreAudit() {
     if (!auditCursor) return;
+    setAuditExpanded(true);
     setAuditLoadingMore(true);
     try {
       const d = await apiGet<{ entries: AuditEntry[]; nextCursor: string | null }>(
@@ -1839,13 +1867,14 @@ export default function AdminPage({
       setAudit(prev => [...prev, ...d.entries]);
       setAuditCursor(d.nextCursor);
     } catch {
-      setError('Could not load more of the audit log');
+      pushError('Could not load more of the audit log');
     }
     setAuditLoadingMore(false);
   }
 
   async function loadMoreReports() {
     if (!reportCursor) return;
+    setReportsExpanded(true);
     setReportsLoadingMore(true);
     try {
       const sep = reportsUrl.includes('?') ? '&' : '?';
@@ -1854,9 +1883,41 @@ export default function AdminPage({
       setReports(prev => [...prev, ...d.reports]);
       setReportCursor(d.nextCursor);
     } catch {
-      setError('Could not load more reports');
+      pushError('Could not load more reports');
     }
     setReportsLoadingMore(false);
+  }
+
+  // The two detail tables page like the logs do: a backlog is work to get
+  // through, and a cap with no way past it hides the oldest thing waiting.
+  async function loadMoreComments() {
+    if (!commentsCursor) return;
+    setCommentsExpanded(true);
+    setCommentsLoadingMore(true);
+    try {
+      const d = await apiGet<{ comments: AdminComment[]; nextCursor: string | null }>(
+        `/api/v1/admin/comments?cursor=${encodeURIComponent(commentsCursor)}`);
+      setComments(prev => [...prev, ...d.comments]);
+      setCommentsCursor(d.nextCursor);
+    } catch {
+      pushError('Could not load more comments');
+    }
+    setCommentsLoadingMore(false);
+  }
+
+  async function loadMorePosts() {
+    if (!postsCursor) return;
+    setPostsExpanded(true);
+    setPostsLoadingMore(true);
+    try {
+      const d = await apiGet<{ posts: AdminBlogPost[]; nextCursor: string | null }>(
+        `/api/v1/admin/blog-posts?cursor=${encodeURIComponent(postsCursor)}`);
+      setPosts(prev => [...prev, ...d.posts]);
+      setPostsCursor(d.nextCursor);
+    } catch {
+      pushError('Could not load more posts');
+    }
+    setPostsLoadingMore(false);
   }
 
   // Closing a report records the moderator's judgement and nothing else - the
@@ -1880,7 +1941,7 @@ export default function AdminPage({
         ? { ...prev, status, resolvedBy: currentUsername, resolvedAt: new Date().toISOString() }
         : prev));
     } catch {
-      setError('Could not update this report');
+      pushError('Could not update this report');
     } finally {
       setBusyId(null);
     }
@@ -1910,7 +1971,7 @@ export default function AdminPage({
       } : prev);
       return deleted ? 'tombstoned' : 'removed';
     } catch {
-      setError('Could not remove that comment');
+      pushError('Could not remove that comment');
       return null;
     }
   }
@@ -1924,7 +1985,7 @@ export default function AdminPage({
         ? { ...x, bannedAt: u.bannedAt ? null : new Date().toISOString() }
         : x));
     } catch {
-      setError('Could not update ban status');
+      pushError('Could not update ban status');
     } finally {
       setBusyId(null);
     }
@@ -1942,7 +2003,7 @@ export default function AdminPage({
         totals: { ...prev.totals, users: prev.totals.users - 1 },
       } : prev);
     } catch {
-      setError('Could not delete account');
+      pushError('Could not delete account');
     } finally {
       setBusyId(null);
       setConfirmDeleteId(null);
@@ -1959,7 +2020,7 @@ export default function AdminPage({
         totals: { ...prev.totals, admins: prev.totals.admins + (u.isAdmin ? -1 : 1) },
       } : prev);
     } catch {
-      setError('Could not update admin status');
+      pushError('Could not update admin status');
     } finally {
       setBusyId(null);
     }
@@ -1987,7 +2048,7 @@ export default function AdminPage({
         },
       } : prev);
     } catch {
-      setError('Could not delete comment');
+      pushError('Could not delete comment');
     } finally {
       setBusyId(null);
       setConfirmDeleteId(null);
@@ -2004,7 +2065,7 @@ export default function AdminPage({
         totals: { ...prev.totals, publishedPosts: prev.totals.publishedPosts - 1 },
       } : prev);
     } catch {
-      setError('Could not unpublish post');
+      pushError('Could not unpublish post');
     } finally {
       setBusyId(null);
     }
@@ -2059,7 +2120,52 @@ export default function AdminPage({
     { id: 'errors', n: stats?.totals.errors24h ?? 0,
       label: 'errors in 24h',
       cue: 'See what broke', go: () => switchTab('errors') },
+    // A failing AI queue is the same kind of thing: work the instance was
+    // supposed to do and couldn't, invisible until somebody opens the AI tab.
+    { id: 'ai', n: stats?.totals.aiFailures24h ?? 0,
+      label: 'AI calls failed in 24h',
+      cue: 'Check the AI tab', go: () => switchTab('ai') },
   ].filter(x => x.n > 0);
+
+  // The error log, grouped by what happened rather than listed occurrence by
+  // occurrence: the same fault fifty times is one row saying "×50", not fifty
+  // rows to scroll past. Grouped across the entries *loaded* — the note under
+  // the table says so, and loading older widens the groups, the same bargain
+  // the audit tab's chip counts make.
+  const errorGroups = useMemo(() => {
+    interface Group {
+      key: string;
+      source: 'server' | 'feed';
+      message: string;
+      status: number | null;
+      feedUrl: string | null;
+      username: string | null;
+      count: number;
+      firstAt: string;
+      lastAt: string;
+      entries: ErrorEntry[];
+    }
+    const by = new Map<string, Group>();
+    for (const e of errors) {
+      const key = `${e.source}|${e.status ?? ''}|${e.message}`;
+      const g = by.get(key);
+      if (g) {
+        g.count++;
+        g.entries.push(e);
+        if (e.createdAt < g.firstAt) g.firstAt = e.createdAt;
+        if (e.createdAt > g.lastAt) g.lastAt = e.createdAt;
+      } else {
+        by.set(key, {
+          key, source: e.source, message: e.message, status: e.status,
+          feedUrl: e.feedUrl, username: e.username, count: 1,
+          firstAt: e.createdAt, lastAt: e.createdAt, entries: [e],
+        });
+      }
+    }
+    // Most recently seen first: the log is newest-first, and a group's place
+    // in the triage list is set by its freshest occurrence.
+    return [...by.values()].sort((a, b) => (a.lastAt < b.lastAt ? 1 : a.lastAt > b.lastAt ? -1 : 0));
+  }, [errors]);
 
   /**
    * Everything a tab was holding, dropped when you leave it.
@@ -2074,6 +2180,10 @@ export default function AdminPage({
   useEffect(() => {
     setQuery('');
     setConfirmDeleteId(null);
+    // A half-confirmed destructive action belongs to the row it was started
+    // in, like every other piece of row state here.
+    setConfirmFeedDelete(null);
+    setConfirmUnblock(null);
     // An expanded thread belongs to the row that opened it; leaving it open
     // would reopen under whatever row happens to share that id on the next tab.
     setThreadFor(null);
@@ -2171,7 +2281,22 @@ export default function AdminPage({
         </nav>
 
         <div className={styles.content}>
-          {error && <div className={styles.error}>{error}</div>}
+          {/* Failures stack rather than replace — two things failing to load is
+              two facts — each dismissible, with one Retry for the lot. */}
+          {failures.map(f => (
+            <div key={f.id} className={`${styles.error} ${styles.errorBanner}`}>
+              <span>{f.text}</span>
+              <button className={styles.noticeDismiss} onClick={() => dismissError(f.id)} aria-label="Dismiss">✕</button>
+            </div>
+          ))}
+          {(failures.length > 0 || lastUpdated) && (
+            <div className={styles.statusRow}>
+              {failures.length > 0 && (
+                <button className={styles.traceToggle} onClick={retryAll}>Retry now</button>
+              )}
+              {lastUpdated && <DataUpdated at={lastUpdated} />}
+            </div>
+          )}
           {/* Dismissible rather than timed: "switched off 12 feeds" is a result
               worth reading twice, and a toast that vanishes is the wrong shape
               for something that changed what the server is doing. */}
@@ -2205,10 +2330,14 @@ export default function AdminPage({
                   <span className={styles.statValue}>{stats.totals.users}</span>
                   <span className={styles.statLabel}>Users</span>
                 </div>
-                <div className={styles.statCard}>
+                {/* Same idea as Open reports below - a number that is only
+                    interesting next to its trend, wired to the view that has
+                    the trend: daily active users live in Analytics now. */}
+                <button className={styles.statCard} onClick={() => switchTab('analytics')}
+                  title="Daily active users and the full analytics view">
                   <span className={styles.statValue}>{stats.activeUsers7d}</span>
                   <span className={styles.statLabel}>Active (7d)</span>
-                </div>
+                </button>
                 <div className={styles.statCard}>
                   <span className={styles.statValue}>{stats.totals.admins}</span>
                   <span className={styles.statLabel}>Admins</span>
@@ -2507,7 +2636,12 @@ export default function AdminPage({
                                   )}
                                 </>
                               }
-                            />
+                            >
+                              {/* The evidence the buttons above are decided on:
+                                  what has been done to this account, and by
+                                  whom, fetched when the row is opened. */}
+                              <UserAuditHistory userId={u.id} />
+                            </DetailPanel>
                           </DetailRow>
                         )}
                       </Fragment>
@@ -2566,12 +2700,14 @@ export default function AdminPage({
                 onChange={e => setQuery(e.target.value)}
               />
 
-              <div className={styles.filterRow} role="tablist" aria-label="Report status">
+              {/* A row of filters, not a row of tabs: tablist promises
+                  arrow-key navigation between panes, and these narrow one list
+                  the way every other chip row here does. */}
+              <div className={styles.filterRow} role="group" aria-label="Report status">
                 {(['open', 'resolved', 'dismissed', 'all'] as const).map(f => (
                   <button
                     key={f}
-                    role="tab"
-                    aria-selected={reportFilter === f}
+                    aria-pressed={reportFilter === f}
                     className={`${styles.filterChip} ${reportFilter === f ? styles.filterChipActive : ''}`}
                     onClick={() => setReportFilter(f)}
                   >
@@ -2582,9 +2718,12 @@ export default function AdminPage({
               </div>
 
               <div className={styles.tableNote}>
-                Closing a report records your judgement and nothing else. To act on the content
-                itself - remove a comment, unpublish a post, ban an account - use the Comments,
-                Posts or Users tab; each writes its own entry in the audit log.
+                Search and the chips look at the reports loaded so far — use
+                "Load older" to widen both. Closing a report records your
+                judgement and nothing else. To act on the content itself -
+                remove a comment, unpublish a post, ban an account - use the
+                Comments, Posts or Users tab; each writes its own entry in the
+                audit log.
               </div>
 
               <div className={styles.reportList}>
@@ -2635,7 +2774,8 @@ export default function AdminPage({
                 onPick={setCommentFilter}
               />
               <div className={styles.tableNote}>
-                Newest {comments.length} comments, every visibility. Deleting a comment
+                Newest first, every visibility — "Load older" goes further back.
+                Search and the chips look at what is loaded. Deleting a comment
                 with replies leaves a “[deleted]” placeholder so the thread survives.
               </div>
               {/* Opening a row was already how you read the conversation a
@@ -2776,6 +2916,11 @@ export default function AdminPage({
                     : `No ${COMMENT_FILTER_LABELS[commentFilter].toLowerCase()} comments`}
                 </div>
               )}
+              {commentsCursor && (
+                <button className={styles.moreBtn} disabled={commentsLoadingMore} onClick={() => void loadMoreComments()}>
+                  {commentsLoadingMore ? 'Loading…' : 'Load older comments'}
+                </button>
+              )}
             </div>
           )}
 
@@ -2795,9 +2940,9 @@ export default function AdminPage({
                 onPick={setPostFilter}
               />
               <div className={styles.tableNote}>
-                Newest {posts.length} posts, drafts included - a draft is a post with
-                private visibility. Unpublishing sets it back to private; the author’s
-                content is left intact.
+                Newest first, drafts included - a draft is a post with
+                private visibility. "Load older" goes further back. Unpublishing
+                sets it back to private; the author’s content is left intact.
               </div>
               <table className={`${styles.table} ${styles.expandable}`}>
                 <thead>
@@ -2903,6 +3048,11 @@ export default function AdminPage({
                     : postFilter === 'all' ? 'No posts yet'
                     : `No ${POST_FILTER_LABELS[postFilter].toLowerCase()} posts`}
                 </div>
+              )}
+              {postsCursor && (
+                <button className={styles.moreBtn} disabled={postsLoadingMore} onClick={() => void loadMorePosts()}>
+                  {postsLoadingMore ? 'Loading…' : 'Load older posts'}
+                </button>
               )}
             </div>
           )}
@@ -3040,7 +3190,12 @@ export default function AdminPage({
                       <Fragment key={f.id}>
                         <tr
                           className={`${f.disabledAt ? styles.rowInactive : ''} ${open ? styles.rowOpen : ''}`}
-                          onClick={() => setOpenFeedId(id => (id === f.id ? null : f.id))}
+                          onClick={() => {
+                            setOpenFeedId(id => (id === f.id ? null : f.id));
+                            // A half-confirmed delete belongs to the row it was
+                            // started in, same as every other confirm here.
+                            setConfirmFeedDelete(null);
+                          }}
                         >
                           <ExpandCell open={open} label={f.title || f.url} />
                           <td className={styles.snippetCell}>
@@ -3118,16 +3273,45 @@ export default function AdminPage({
                                   >
                                     {f.disabledAt ? 'Switch on' : 'Switch off'}
                                   </button>
-                                  <button
-                                    className={`${styles.adminToggle} ${styles.banBtn}`}
-                                    disabled={feedBusy === f.id}
-                                    onClick={() => feedAction(f, 'delete')}
-                                  >
-                                    Delete
-                                  </button>
+                                  {confirmFeedDelete === f.id ? (
+                                    <>
+                                      <button
+                                        className={`${styles.adminToggle} ${styles.deleteConfirmBtn}`}
+                                        disabled={feedBusy === f.id}
+                                        onClick={() => void feedAction(f, 'delete')}
+                                      >
+                                        Delete for good
+                                      </button>
+                                      <button
+                                        className={styles.adminToggle}
+                                        onClick={() => setConfirmFeedDelete(null)}
+                                      >
+                                        Cancel
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <button
+                                      className={`${styles.adminToggle} ${styles.banBtn}`}
+                                      disabled={feedBusy === f.id}
+                                      onClick={() => setConfirmFeedDelete(f.id)}
+                                    >
+                                      Delete
+                                    </button>
+                                  )}
                                 </>
                               }
-                            />
+                            >
+                              {/* The consequence, in the row that carries it,
+                                  instead of a browser dialog that can't say it. */}
+                              {confirmFeedDelete === f.id && (
+                                <div className={styles.confirmNote}>
+                                  Delete <strong>{f.title || f.url}</strong>? This removes the feed and its
+                                  stored articles. Anyone subscribed keeps the subscription, and the feed will
+                                  be recreated if they open it again — switch it off instead if you want it to
+                                  stay gone without the delete.
+                                </div>
+                              )}
+                            </DetailPanel>
                           </DetailRow>
                         )}
                       </Fragment>
@@ -3237,13 +3421,49 @@ export default function AdminPage({
                           )}
                         </td>
                         <td>
-                          <button
-                            className={styles.traceToggle}
-                            disabled={blockBusy}
-                            onClick={() => removeBlockedDomain(r)}
-                          >
-                            Unblock
-                          </button>
+                          {/* Two outcomes, named as buttons instead of asked as
+                              two dialogs in a row: "unblock?" and "and revive
+                              its feeds?" used to share one Cancel, so half the
+                              time it meant the other thing. */}
+                          {confirmUnblock === r.id ? (
+                            <div className={styles.unblockRow}>
+                              {r.feeds > 0 && (
+                                <button
+                                  className={styles.traceToggle}
+                                  disabled={blockBusy}
+                                  onClick={() => void removeBlockedDomain(r, true)}
+                                  title="Remove the rule and start fetching its feeds again"
+                                >
+                                  Unblock &amp; revive {r.feeds} {r.feeds === 1 ? 'feed' : 'feeds'}
+                                </button>
+                              )}
+                              <button
+                                className={styles.traceToggle}
+                                disabled={blockBusy}
+                                onClick={() => void removeBlockedDomain(r, false)}
+                                title={r.feeds > 0
+                                  ? 'Remove the rule; its feeds stay switched off'
+                                  : 'Remove the rule; new subscriptions to it are allowed again'}
+                              >
+                                {r.feeds > 0 ? 'Unblock, keep off' : 'Unblock'}
+                              </button>
+                              <button
+                                className={styles.traceToggle}
+                                disabled={blockBusy}
+                                onClick={() => setConfirmUnblock(null)}
+                              >
+                                {r.feeds > 0 ? 'Keep blocked' : 'Cancel'}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              className={styles.traceToggle}
+                              disabled={blockBusy}
+                              onClick={() => setConfirmUnblock(r.id)}
+                            >
+                              Unblock
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -3370,22 +3590,21 @@ export default function AdminPage({
                 ))}
               </div>
               <div className={styles.tableNote}>
-                Unhandled server errors and feeds that failed to load, newest first.
-                Entries older than {retentionDays} days are removed automatically -
-                this is a diagnostic log, not a record like the audit trail.
-                Requests that failed because someone asked for something invalid
-                (a 4xx) aren't errors and aren't listed. Opening a row carries the
-                trace, the request and whatever the origin actually sent back;
-                which feeds are broken right now is in{' '}
+                Unhandled server errors and feeds that failed to load, newest first,
+                <strong> grouped by message</strong> across the entries loaded so far —
+                loading older widens the groups. Entries older than {retentionDays} days
+                are removed automatically - this is a diagnostic log, not a record like
+                the audit trail. Requests that failed because someone asked for
+                something invalid (a 4xx) aren't errors and aren't listed. Opening a
+                group carries every occurrence loaded, with its trace; which feeds are
+                broken right now is in{' '}
                 <button className={styles.traceToggle} onClick={() => switchTab('feeds')}>
                   Feeds
                 </button>.
               </div>
-              {/* "Show detail" used to be a link inside a cell, which meant one
-                  row had two different things to press and neither of them was
-                  the row. It opens like every other list in the panel now, and
-                  the trace comes with the rest of what the row knows rather than
-                  on its own. */}
+              {/* Grouped rather than listed occurrence by occurrence: the same
+                  fault fifty times is one row saying "×50", not fifty rows to
+                  scroll past. The trace still comes with the row that opens. */}
               <table className={`${styles.table} ${styles.expandable}`}>
                 <thead>
                   <tr>
@@ -3397,62 +3616,88 @@ export default function AdminPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {errors.map(e => {
-                    const open = openTrace === e.id;
+                  {errorGroups.map(g => {
+                    const open = openTrace === g.key;
+                    // The newest occurrence stands in for the group's "where":
+                    // same message, and the freshest request is the one worth
+                    // looking at first.
+                    const newest = g.entries[0];
                     return (
-                      <Fragment key={e.id}>
+                      <Fragment key={g.key}>
                         <tr
                           className={open ? styles.rowOpen : ''}
-                          onClick={() => setOpenTrace(id => (id === e.id ? null : e.id))}
+                          onClick={() => setOpenTrace(id => (id === g.key ? null : g.key))}
                         >
-                          <ExpandCell open={open} label={e.message} />
-                          <td title={new Date(e.createdAt).toLocaleString()}>{relativeDate(e.createdAt)}</td>
+                          <ExpandCell open={open} label={g.message} />
+                          <td title={`First seen ${new Date(g.firstAt).toLocaleString()} · last seen ${new Date(g.lastAt).toLocaleString()}`}>
+                            {relativeTime(g.lastAt)}
+                          </td>
                           <td>
                             {/* Feed rows carry a status now too, when the failure
                                 had one: a 404 and a timeout are different problems
                                 and used to read identically here. */}
-                            <span className={e.source === 'server' ? styles.auditDestructive : styles.auditAction}>
-                              {e.source === 'server' ? 'Server' : 'Feed'}{e.status ? ` ${e.status}` : ''}
+                            <span className={g.source === 'server' ? styles.auditDestructive : styles.auditAction}>
+                              {g.source === 'server' ? 'Server' : 'Feed'}{g.status ? ` ${g.status}` : ''}
                             </span>
                           </td>
-                          <td className={styles.emailCell}>{e.message}</td>
+                          <td className={styles.emailCell}>
+                            {g.message}
+                            {g.count > 1 && (
+                              <span className={styles.groupCount} title={`Seen ${g.count} times in the loaded window`}>
+                                ×{g.count}
+                              </span>
+                            )}
+                          </td>
                           <td className={`${styles.emailCell} ${styles.dropNarrow}`} onClick={ev => ev.stopPropagation()}>
-                            {e.source === 'feed'
-                              ? (e.feedUrl
-                                  ? <a className={styles.errorLink} href={e.feedUrl} target="_blank" rel="noopener noreferrer">{e.feedUrl}</a>
+                            {g.source === 'feed'
+                              ? (g.feedUrl
+                                  ? <a className={styles.errorLink} href={g.feedUrl} target="_blank" rel="noopener noreferrer">{g.feedUrl}</a>
                                   : <span className={styles.mutedText}>-</span>)
-                              : <span className={styles.mutedText}>{e.method} {e.path}</span>}
+                              : <span className={styles.mutedText}>{newest.method} {newest.path}</span>}
                           </td>
                         </tr>
                         {open && (
                           <DetailRow>
                             <DetailPanel
                               facts={[
-                                { label: 'When', value: new Date(e.createdAt).toLocaleString() },
+                                { label: 'Last seen', value: new Date(g.lastAt).toLocaleString() },
+                                { label: 'First seen', value: new Date(g.firstAt).toLocaleString() },
+                                { label: 'Occurrences', value: g.count > 1 ? `${g.count} in the loaded window` : '1' },
                                 {
-                                  label: e.source === 'feed' ? 'Feed' : 'Request',
-                                  value: e.source === 'feed'
-                                    ? (e.feedUrl
-                                        ? <a className={`${styles.errorLink} ${styles.monoValue}`} href={e.feedUrl} target="_blank" rel="noopener noreferrer">{e.feedUrl}</a>
+                                  label: g.source === 'feed' ? 'Feed' : 'Request',
+                                  value: g.source === 'feed'
+                                    ? (g.feedUrl
+                                        ? <a className={`${styles.errorLink} ${styles.monoValue}`} href={g.feedUrl} target="_blank" rel="noopener noreferrer">{g.feedUrl}</a>
                                         : <span className={styles.mutedText}>not recorded</span>)
-                                    : <span className={styles.monoValue}>{e.method} {e.path}</span>,
+                                    : <span className={styles.monoValue}>{newest.method} {newest.path}</span>,
                                 },
                                 {
                                   label: 'User',
-                                  value: e.username
-                                    ? <Handle username={e.username} exists onView={onViewProfile} />
-                                    : <span className={styles.mutedText}>{e.source === 'feed' ? 'not applicable' : 'anonymous'}</span>,
+                                  value: newest.username
+                                    ? <Handle username={newest.username} exists onView={onViewProfile} />
+                                    : <span className={styles.mutedText}>{g.source === 'feed' ? 'not applicable' : 'anonymous'}</span>,
                                 },
-                                ...(e.status ? [{ label: 'Status', value: e.status, danger: true }] : []),
+                                ...(g.status ? [{ label: 'Status', value: g.status, danger: true }] : []),
                               ]}
                             >
                               {/* The stack trace is the reason this table exists,
-                                  and it is also twenty lines - so it is the one
-                                  thing that goes below the facts rather than in
-                                  among them. */}
-                              {e.detail
-                                ? <pre className={styles.trace}>{e.detail}</pre>
-                                : <p className={styles.mutedText}>No further detail was recorded.</p>}
+                                  and it is also twenty lines - so it goes below
+                                  the facts, once per occurrence, newest first. */}
+                              {g.entries.slice(0, 10).map(e => (
+                                <div key={e.id} className={styles.occurrence}>
+                                  <div className={styles.mutedText}>
+                                    {relativeTime(e.createdAt)}{e.status ? ` · ${e.status}` : ''}
+                                  </div>
+                                  {e.detail
+                                    ? <pre className={styles.trace}>{e.detail}</pre>
+                                    : <p className={styles.mutedText}>No further detail was recorded.</p>}
+                                </div>
+                              ))}
+                              {g.entries.length > 10 && (
+                                <p className={styles.mutedText}>
+                                  and {g.entries.length - 10} more loaded — the log itself pages past these.
+                                </p>
+                              )}
                             </DetailPanel>
                           </DetailRow>
                         )}
@@ -3494,8 +3739,9 @@ export default function AdminPage({
               <div className={styles.tableNote}>
                 Every moderation action, newest first. This log is append-only - nothing
                 in the app writes to it except the actions themselves, and nothing edits
-                or removes an entry once written. Counts on the chips are of the entries
-                loaded so far, not of the whole log.
+                or removes an entry once written. Counts on the chips - and the search -
+                are of the entries loaded so far, not of the whole log; "Load older"
+                widens both.
               </div>
               <table className={`${styles.table} ${styles.expandable}`}>
                 <thead>
