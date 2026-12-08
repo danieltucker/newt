@@ -15,7 +15,7 @@
     "check:html": "node scripts/check-html.mjs"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2",
+    "concurrently": "^10.1.0",
     "playwright": "^1.61.1"
   },
   "allowScripts": {
