@@ -26,6 +26,7 @@ import SaveArticleModal from '../components/SaveArticleModal';
 import NotificationsModal from '../components/NotificationsModal';
 import ArticleDetailModal from '../components/ArticleDetailModal';
 import NewtButton from '../components/NewtButton';
+import MobileDock from '../components/MobileDock';
 import ProfilePage from './ProfilePage';
 import BlogPostPage from './BlogPostPage';
 import MyBlogPage from './MyBlogPage';
@@ -287,6 +288,24 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // second copy that would drift from it.
   const readingListBinding = useReadingList(accessToken);
   const { items: readingList, saveItem, updateItem, setInLibrary, removeItem, restoreItem, moveToFolder, archiveItem, reloadReadingList } = readingListBinding;
+
+  // ── The phone dock ─────────────────────────────────────────────────────
+  // On a phone the shell's controls move to the bottom, where the thumb
+  // already is: the newt button leaves its corner for the dock, the filter
+  // bar leaves the top of the feed for the dock's … sheet, and the reading
+  // list animates into the dock once its launcher in the page has scrolled
+  // away. One control per place, never two: the corner button and the dock's
+  // are the same instance moved, and the bar and the sheet are one state.
+  const isPhone = useMediaQuery('(max-width: 620px)');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  // Bumped by the dock's reading-list button; ReadingList opens on the change.
+  const [rlOpenRequest, setRlOpenRequest] = useState(0);
+  // FeedPanel answers "has the reader moved away from the top of the page,
+  // window or pager" - see its onScrollAway note.
+  const [feedScrolledAway, setFeedScrolledAway] = useState(false);
+  const onScrollAway = useCallback((away: boolean) => setFeedScrolledAway(away), []);
+  // The dock's badge: the same pile the launcher in the page counts.
+  const pileCount = useMemo(() => readingList.filter(i => !i.inLibrary).length, [readingList]);
   // Shelves, so an article filed from the reading list can be dropped straight
   // onto one without a detour through the Library.
   const { folders: readingFolders, createFolder: createReadingFolder, upsertFolder: upsertReadingFolder, reloadFolders } = useReadingFolders(accessToken);
@@ -995,6 +1014,25 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     };
   }, [bgKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The newt button, built once: the phone renders it inside the dock and
+  // every other width floats it in the corner - one instance either way, so
+  // its menu and its drag state are one state, never two copies of one.
+  // Hidden while the notes console is up, which covers the corner it sits in.
+  const newtButton = !showNotes ? (
+    <NewtButton
+      onOpenNotes={openNotes}
+      onNewNote={openNewNote}
+      onAsk={llm.hasModel ? askQuestion : undefined}
+      onOpenSettings={() => navigate(settingsPathFor('ai'))}
+      contextLabel={page.label}
+      references={articleReferences}
+      // Share and Save appear only with something open to share or save,
+      // which is the same condition `page.label` reports to the Ask field.
+      shareUrl={page.url}
+      onSave={page.url ? savePage : undefined}
+    />
+  ) : null;
+
   return (
     <>
       <div className={styles.root}>
@@ -1257,6 +1295,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onToggleFavoriteTag={handleToggleFavoriteTag}
                 onSetFavoriteTags={handleSetFavoriteTags}
                 favoriteDomains={favoriteDomains}
+                openRequest={rlOpenRequest}
               />
             </div>
             {/* What's new from your favorite sites, above the river. Renders
@@ -1305,6 +1344,9 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 favoriteTags={favoriteTags}
                 onToggleFavoriteTag={handleToggleFavoriteTag}
                 onToggleFavoriteSite={setFavorite}
+                mobileFiltersOpen={filtersOpen}
+                onMobileFiltersClose={() => setFiltersOpen(false)}
+                onScrollAway={onScrollAway}
               />
             )}
           </div>
@@ -1325,20 +1367,21 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           Ask is gated on a connected model in the same breath as every other AI
           affordance: without one the field is replaced by the way to connect
           one, rather than a box with nowhere to send. */}
-      {!showNotes && (
-        <NewtButton
-          onOpenNotes={openNotes}
-          onNewNote={openNewNote}
-          onAsk={llm.hasModel ? askQuestion : undefined}
-          onOpenSettings={() => navigate(settingsPathFor('ai'))}
-          contextLabel={page.label}
-          references={articleReferences}
-          // Share and Save appear only with something open to share or save,
-          // which is the same condition `page.label` reports to the Ask field.
-          shareUrl={page.url}
-          onSave={page.url ? savePage : undefined}
+      {/* The dock, or the corner: the same button in the place the width asks
+          for. The dock also carries the reading-list button and the … that
+          holds the filter bar, both phone-only; with the notes console up
+          there is no button to host and the dock goes with it. */}
+      {isPhone && newtButton ? (
+        <MobileDock
+          rlCount={pileCount}
+          rlIn={feedScrolledAway}
+          onOpenReadingList={() => setRlOpenRequest(n => n + 1)}
+          filtersOpen={filtersOpen}
+          onToggleFilters={() => setFiltersOpen(v => !v)}
+          showFilters={rssOn}
+          newt={newtButton}
         />
-      )}
+      ) : newtButton}
 
       {showAddSite && (
         <AddSiteModal

@@ -293,6 +293,12 @@ interface Props {
    */
   favoriteDomains?: Set<string>;
   /**
+   * Bumped by the phone dock's reading-list button - the launcher's second
+   * home - to open the room from there. The count starts at zero and never
+   * opens on zero, so a mount with a stale value from elsewhere is a no-op.
+   */
+  openRequest?: number;
+  /**
    * Re-read the list and its shelves from the server. Called as the room opens.
    *
    * The new tab is a page you leave sitting there for hours, and the list moves
@@ -723,10 +729,15 @@ function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFi
   );
 }
 
-function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, onAddToLibrary, readingFolders = [], onMoveToFolder, onOpenLibrary, articleOpenMode, onOpenArticle, layout = 'magazine', onLayoutChange, commentPrefs, onViewProfile, onAsk, favoriteTags = [], onToggleFavoriteTag, onSetFavoriteTags, onCreateFolder, onOpenSite, favoriteDomains, onRefresh }: Props) {
+function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, onAddToLibrary, readingFolders = [], onMoveToFolder, onOpenLibrary, articleOpenMode, onOpenArticle, layout = 'magazine', onLayoutChange, commentPrefs, onViewProfile, onAsk, favoriteTags = [], onToggleFavoriteTag, onSetFavoriteTags, onCreateFolder, onOpenSite, favoriteDomains, openRequest, onRefresh }: Props) {
   // The list is a room you go into now, not a drawer under the feed. See
   // ReadingListLauncher for why.
   const [open, setOpen] = useState(false);
+
+  // The dock's button opens the room from anywhere the launcher is not.
+  useEffect(() => {
+    if (openRequest) setOpen(true);
+  }, [openRequest]);
   const [shelfKey, setShelfKey] = useState<ShelfKey>(PILE);
   // Cards that have left the list but are still drawn where they were. Local
   // and deliberately not persisted: a reload is what clears them, which is also

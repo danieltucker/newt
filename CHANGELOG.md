@@ -2,6 +2,29 @@
 
 Notable changes to Newt, newest first.
 
+## v2.2.0 - The phone got a dock, and the pager stopped cutting headlines
+
+**2026-12-08**
+
+**The phone got a dock.** The controls that lived a scroll away from the thumb -
+the reading list above the feed, the filters stuck under the shell bar, the newt
+button floating in a corner - moved to a bottom dock, in the shape an iOS app's
+is. The newt button and the … that holds the whole filter bar are always there;
+the reading list animates into the dock once its launcher in the page has
+scrolled away, and opens the room from anywhere. On a phone the cards scroll
+inside the pager's own port and the window barely moves at all, which is what
+made scrolling back up to any of those controls feel stuck; the dock ends the
+argument by putting them where the thumb already is. The filter bar and the
+dock's sheet are one control in two places, never two controls: one state, one
+set of filters.
+
+**The pager stopped cutting headlines.** A card whose words need more room than
+its screen gives used to have its headline clipped through the middle of a
+letter - the snap unit is a fixed height, and the card's overflow was doing the
+clipping. The card's words are a region that gives way now: they scroll their
+own text instead, and the artwork, the byline and the buttons stay exactly
+where they were.
+
 ## v2.1.0 - The views stop looking alike, and the footer stops scrolling into you
 
 **2026-12-08**

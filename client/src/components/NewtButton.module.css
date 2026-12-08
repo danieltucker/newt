@@ -39,6 +39,35 @@
   align-items: flex-start;
 }
 
+/* On a phone the button lives in the page's bottom dock (see MobileDock),
+   not in a corner: the pin stops pinning and the assembly becomes a row item
+   the dock flows around. Relative rather than static so the menu and the Ask
+   card above it still anchor to the button's own position - the dock is what
+   is fixed now, and the unfold is still from its bottom edge. */
+@media (max-width: 620px) {
+  .wrap {
+    position: relative;
+    right: auto;
+    bottom: auto;
+  }
+
+  .wrapLeft {
+    left: auto;
+  }
+
+  /* Everywhere else the menu and the Ask card stack in the column and the
+     pinned wrap grows upward around them. In the dock the wrap is a row
+     item with a fixed height, so they lift out of the flow and float over
+     the dock instead - anchored to the button, which is the same bottom-edge
+     unfold from a different anchor. */
+  .menu,
+  .ask {
+    position: absolute;
+    bottom: calc(100% + 12px);
+    right: 0;
+  }
+}
+
 /* Mid-drag: the wrapper follows the pointer, so left/top are set inline and the
    button is centred under the finger. Everything else is closed while this is
    on, so nothing has to cope with the corner having moved. */
@@ -581,4 +610,19 @@
     from { opacity: 1; }
     to   { opacity: 0; }
   }
+}
+
+/* In the phone dock the button is a row item beside 44px pills, and the
+   dock's height is published as --dock-h: a 52px touch button inside 8px of
+   padding would make the dock taller than every surface that sits above it
+   assumes. 44px is the thumb target the rest of the app holds itself to, and
+   the glyph scales with it - both glyphs are sized in em off it. Placed last
+   so it wins over the touch block above, which is earlier in the file. */
+@media (max-width: 620px) {
+  .button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .glyph { font-size: 23px; }
 }

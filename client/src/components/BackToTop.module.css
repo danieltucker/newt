@@ -55,10 +55,13 @@
 /* Sized up rather than down on a phone: it used to shrink to 38px here, which
    is the one place a thumb - not a cursor - is doing the pressing. It still has
    to clear the notes launcher below it, which grows to 52px on touch. */
+/* Above the phone's dock (--dock-h, published by MobileDock) rather than
+   above the corner button it used to stack on: on a phone the newt button
+   moved into the dock, and the dock is the thing at the bottom now. */
 @media (max-width: 640px) {
   .btn {
     right: max(26px, env(safe-area-inset-right, 0px));
-    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--dock-h, 60px) + 14px + env(safe-area-inset-bottom, 0px));
     width: 44px;
     height: 44px;
   }
@@ -74,6 +77,9 @@
 
 @media (max-width: 640px) {
   :global(html[data-newt-dock='left']) .btn {
-    bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+    /* Same offset as the base rule: the left-dock switch is about the newt
+       button, which on a phone lives in the dock and is not draggable to a
+       corner - so there is nothing below this one to drop into. */
+    bottom: calc(var(--dock-h, 60px) + 14px + env(safe-area-inset-bottom, 0px));
   }
 }
