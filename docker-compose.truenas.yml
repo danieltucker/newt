@@ -68,23 +68,28 @@ services:
       # if the client service is renamed.
       SHELL_ORIGIN: ${SHELL_ORIGIN:-http://client}
       # ── AI tasks: which private hosts the site model may reach ───────────────
-      # THE ONE SETTING THAT MUST LIVE HERE RATHER THAN IN THE ADMIN PANEL.
+      # The baseline allowlist, merged with the panel's Private hosts section
+      # (Admin → AI → Models → Private hosts).
       #
-      # Endpoints themselves are configured in Admin → AI → Models, which
-      # is a convenience: switching model or adding a box shouldn't need a shell.
-      # But the site model is the only call in Newt permitted to reach an address
-      # inside your network, and *that* capability stays gated on host access —
-      # editing a database row needs only an admin web session, which is a much
-      # cheaper thing for an attacker to obtain than this file.
+      # The site model is the only call in Newt permitted to reach an address
+      # inside your network, and a host may be named in two places:
       #
-      # So: the panel may name any endpoint. A public one just works. A private
-      # one works only if its host is listed here. Comma-separated; entries may
-      # be a hostname (a compose service, whose container IP changes on recreate)
-      # or a literal address (a box on the LAN).
+      #   - here, which needs host access (shell or .env), cannot be removed
+      #     from the panel, and holds even when the database is unreachable;
+      #   - in the panel, which takes effect at once and records every change
+      #     in the audit log. That is a deliberate revision of the v2.0
+      #     "environment only" design — an admin session can now widen what
+      #     the server reaches — bounded by exact-host matching, audited and
+      #     rate-limited writes, and the pinned agent. See the Decision log
+      #     in docs/v2-plan.md.
+      #
+      # Comma-separated; entries may be a hostname (a compose service, whose
+      # container IP changes on recreate) or a literal address (a box on the
+      # LAN). Exact match only.
       #
       #   OPERATOR_LLM_PRIVATE_HOSTS=ollama,192.168.1.50
       #
-      # Leave blank and the panel accepts only public HTTPS endpoints.
+      # With both lists empty the panel accepts only public HTTPS endpoints.
       OPERATOR_LLM_PRIVATE_HOSTS: ${OPERATOR_LLM_PRIVATE_HOSTS:-}
       # ── Legacy single-endpoint config (still honoured) ───────────────────────
       # How the operator model was configured before the admin panel existed. Used as a
@@ -134,10 +139,12 @@ services:
   #
   # To use it:
   #   1. Uncomment this service.
-  #   2. Set in .env:  OPERATOR_LLM_PRIVATE_HOSTS=ollama
-  #      (Without this the admin panel refuses the address — by design.)
-  #   3. sudo docker compose -f docker-compose.truenas.yml up -d
-  #   4. In Admin → AI → Models, add:
+  #   2. sudo docker compose -f docker-compose.truenas.yml up -d
+  #   3. In Admin → AI → Models → Private hosts, allowlist:  ollama
+  #      (Or set OPERATOR_LLM_PRIVATE_HOSTS=ollama in .env before step 2 and
+  #      recreate. Either works: the panel takes effect at once, the env var
+  #      needs the recreate — but it also survives a database being down.)
+  #   4. Still in Admin → AI → Models, add the endpoint:
   #        Base URL  http://ollama:11434/v1
   #        Model     qwen3:30b-a3b      ("List models" reads them off the box)
   #   5. Download a model from Admin → AI → Models → Downloaded models. Newt

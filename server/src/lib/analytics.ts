@@ -298,6 +298,9 @@ export async function aggregateDay(day: string): Promise<RollupRow[]> {
     UNION ALL
     SELECT 'follow', COALESCE("surface", ''), COUNT(*), COUNT(DISTINCT "visitor")
       FROM e WHERE "type" = 'site_follow' GROUP BY 2
+    UNION ALL
+    SELECT 'user', 'all', COUNT(*), COUNT(DISTINCT "userId")
+      FROM e WHERE "userId" IS NOT NULL
   `;
   return rows.map(r => ({ metric: r.metric, key: r.key, events: Number(r.events), visitors: Number(r.visitors) }));
 }
@@ -314,9 +317,16 @@ export async function rollupDay(day: string): Promise<number> {
 
 /**
  * The nightly pass. Rolls up every finished day that has raw events and no
- * rollup yet (so a server that was down for a week catches up), always
- * re-rolls yesterday, then applies the retention rules: raw events past
- * RAW_RETENTION_DAYS go, and every salt older than today goes.
+ * complete rollup yet (so a server that was down for a week catches up),
+ * always re-rolls yesterday, then applies the retention rules: raw events
+ * past RAW_RETENTION_DAYS go, and every salt older than today goes.
+ *
+ * "Complete" means the rollup holds every metric the report reads, not merely
+ * that a rollup exists: a day rolled up before a metric was added would
+ * otherwise read as zero activity for it forever, and after
+ * RAW_RETENTION_DAYS there is nothing left to recompute it from. The raw
+ * events are what every metric is computed from, so a day only counts as
+ * done while its rollup could still have been written from them.
  *
  * Run from the feed scheduler once per UTC day (see feedScheduler.ts).
  */
@@ -332,10 +342,11 @@ export async function runNightly(now: Date = new Date()): Promise<void> {
   `;
   const rolled = await prisma.analyticsDaily.findMany({
     where: { day: { in: pending.map(p => p.day) } },
-    distinct: ['day'],
-    select: { day: true },
+    select: { day: true, metric: true },
   });
-  const done = new Set(rolled.map(r => r.day));
+  // A day is done when its rollup includes the DAU metric, which every
+  // aggregateDay run writes; a rollup missing it predates the metric.
+  const done = new Set(rolled.filter(r => r.metric === 'user').map(r => r.day));
   const days = new Set(pending.map(p => p.day).filter(d => !done.has(d)));
   days.add(yesterday);
   for (const day of [...days].sort()) await rollupDay(day);
@@ -354,6 +365,8 @@ export interface SeriesPoint {
   date: string;
   views: number;
   visitors: number;
+  /** Distinct signed-in accounts that fired at least one event this day. */
+  activeUsers: number;
   signedIn: number;
   signedOut: number;
   clicks: number;
@@ -410,12 +423,13 @@ export async function analyticsReport(days: number, now: Date = new Date()): Pro
   const byDay = new Map<string, SeriesPoint>();
   for (let i = 0; i < days; i++) {
     const date = addDays(from, i);
-    byDay.set(date, { date, views: 0, visitors: 0, signedIn: 0, signedOut: 0, clicks: 0, follows: 0, unfollows: 0, favorites: 0 });
+    byDay.set(date, { date, views: 0, visitors: 0, activeUsers: 0, signedIn: 0, signedOut: 0, clicks: 0, follows: 0, unfollows: 0, favorites: 0 });
   }
   for (const r of rows) {
     const p = byDay.get(r.day);
     if (!p) continue;
     if (r.metric === 'view' && r.key === 'all') { p.views = r.events; p.visitors = r.visitors; }
+    else if (r.metric === 'user') p.activeUsers = r.visitors;
     else if (r.metric === 'view' && r.key === 'in') p.signedIn = r.events;
     else if (r.metric === 'view' && r.key === 'out') p.signedOut = r.events;
     else if (r.metric === 'type' && r.key === 'article_click') p.clicks = r.events;

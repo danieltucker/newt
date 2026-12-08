@@ -20,6 +20,7 @@ const MODELS = [
   'researchThread', 'researchMessage',
   'articleArchive', 'articleArchiveFeed', 'frontPageFeed',
   'analyticsEvent', 'analyticsSalt', 'analyticsDaily',
+  'llmPrivateHost', 'siteModel', 'siteModelUsage',
 ] as const;
 
 const METHODS = [

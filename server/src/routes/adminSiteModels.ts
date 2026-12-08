@@ -8,7 +8,11 @@ import { PROVIDERS } from '../lib/llm/providers';
 import { completeChat, LlmError, Usage } from '../lib/llm/chat';
 import { sealSecret } from '../lib/llm/secretBox';
 import { resolveSafeAgent } from '../lib/isSafeUrl';
-import { normalizeBase, privateHostPredicate, privateHostAllowlist } from '../lib/llm/operatorEnv';
+import { normalizeBase } from '../lib/llm/operatorEnv';
+import {
+  invalidatePrivateHostsCache, listPrivateHosts, normalizePrivateHost,
+  privateHostAllowlist, privateHostPredicate,
+} from '../lib/llm/privateHosts';
 import {
   toPublicSiteModel, envSiteModelSummary, usageStats, recordUsage,
   resolveSiteModel, USAGE_RETENTION_DAYS,
@@ -26,10 +30,12 @@ import nodeFetch from 'node-fetch';
  *
  * ── The security shape, restated because it is the whole design ──
  * An admin may name any endpoint here. A **public** one just works. A **private**
- * one works only if its host appears in OPERATOR_LLM_PRIVATE_HOSTS, which lives
- * in the environment and therefore needs shell access to change. So this router
- * can move the instance between models freely, and cannot widen what the server
- * is able to reach. See lib/llm/operatorEnv.ts.
+ * one works only if its host is allowlisted — in OPERATOR_LLM_PRIVATE_HOSTS, or
+ * in the LlmPrivateHost table this router manages at /private-hosts. That table
+ * is where the v2.0 "only the environment can widen reach" rule was revised on
+ * purpose; what bounds it now is exact-match hosts, audited and rate-limited
+ * writes, and the pinned agent applied at call time regardless. See
+ * lib/llm/privateHosts.ts.
  */
 
 const router = Router();
@@ -71,10 +77,10 @@ const SELECT = {
  * the first generation, possibly days later.
  */
 async function checkEndpoint(baseUrl: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { agent, reason } = await resolveSafeAgent(baseUrl, privateHostPredicate());
+  const { agent, reason } = await resolveSafeAgent(baseUrl, await privateHostPredicate());
   if (agent) return { ok: true };
 
-  const allowed = privateHostAllowlist();
+  const allowed = await privateHostAllowlist();
   const hint = allowed.length
     ? `Allowed private hosts are: ${allowed.join(', ')}.`
     : 'No private hosts are allowlisted on this server.';
@@ -82,8 +88,8 @@ async function checkEndpoint(baseUrl: string): Promise<{ ok: true } | { ok: fals
     ok: false,
     error:
       `That endpoint cannot be used: ${reason}. ` +
-      `To use an address inside your network, add its host to OPERATOR_LLM_PRIVATE_HOSTS ` +
-      `on the server and restart. ${hint}`,
+      `To use an address inside your network, add its host under Private hosts on this screen — ` +
+      `it takes effect at once — or set OPERATOR_LLM_PRIVATE_HOSTS in the server's environment. ${hint}`,
   };
 }
 
@@ -126,7 +132,7 @@ router.get('/', async (_req: AuthRequest, res: Response): Promise<void> => {
       // The legacy environment endpoint, shown read-only so an admin can see
       // what personas run on before any row exists to supersede it.
       env: envSiteModelSummary(),
-      privateHosts: privateHostAllowlist(),
+      privateHosts: await listPrivateHosts(),
       retentionDays: USAGE_RETENTION_DAYS,
     });
   } catch (err) {
@@ -277,6 +283,114 @@ router.delete('/:id', async (req: AuthRequest, res: Response): Promise<void> => 
   }
 });
 
+// ── The private-host allowlist ───────────────────────────────────────────────
+//
+// The hosts the instance's model calls may reach at a private address, merged
+// with OPERATOR_LLM_PRIVATE_HOSTS (lib/llm/privateHosts.ts). Environment
+// entries are listed here and are not removable from the panel: the fix for
+// one of those belongs in the environment. Rows added here take effect at
+// once — that was the point of the table — so both directions are audited and
+// throttled: this is the one part of the panel that changes what the server is
+// able to reach on the network.
+
+/** Adding or removing an allowlist entry is rare and security-shaped; throttle it. */
+const hostLimiter = perUserLimiter({
+  windowMs: 10 * 60_000,
+  max: 30,
+  message: 'Too many allowlist changes — wait a moment.',
+});
+
+const MAX_HOST_NOTE = 120;
+
+router.post('/private-hosts', hostLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const { host: rawHost, note: rawNote } = req.body as Record<string, unknown>;
+  const host = normalizePrivateHost(rawHost);
+  if (!host) {
+    res.status(400).json({
+      error: 'That is not a host. Enter a hostname (ollama, ollama.local) or an IP address '
+        + '(192.168.1.50) — no http://, no port, no path.',
+    });
+    return;
+  }
+  const note = typeof rawNote === 'string' ? rawNote.trim().slice(0, MAX_HOST_NOTE) : '';
+
+  // Checked against the merged list, so "already allowed" means either source,
+  // and the answer says which: an env entry the admin is trying to re-add is
+  // not a conflict to resolve, it is already done.
+  const current = await listPrivateHosts();
+  const existing = current.find(h => h.host === host);
+  if (existing) {
+    res.status(409).json({
+      error: existing.source === 'env'
+        ? `${host} is already allowlisted, from the server's environment.`
+        : `${host} is already allowlisted.`,
+    });
+    return;
+  }
+
+  try {
+    const row = await prisma.$transaction(async tx => {
+      const created = await tx.llmPrivateHost.create({
+        data: { host, note, addedById: req.userId! },
+        select: { host: true, note: true, addedAt: true },
+      });
+      await recordAdminAction(tx, {
+        actorId: req.userId!,
+        actorUsername: req.username ?? 'unknown',
+        action: ADMIN_ACTIONS.privateHostAdd,
+        targetType: 'privateHost',
+        targetId: host,
+        targetLabel: host,
+        metadata: note ? { note } : undefined,
+      });
+      return created;
+    });
+    invalidatePrivateHostsCache();
+    res.status(201).json({ ...row, privateHosts: await listPrivateHosts() });
+  } catch (err) {
+    // Two admins adding the same host at the same moment: the primary key is
+    // the arbiter, and the loser gets the answer the check above would give.
+    if ((err as { code?: string }).code === 'P2002') {
+      res.status(409).json({ error: `${host} is already allowlisted.` });
+      return;
+    }
+    fail(res, err, 'Add private host error');
+  }
+});
+
+router.delete('/private-hosts/:host', hostLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const host = req.params.host.toLowerCase();
+  try {
+    const current = await listPrivateHosts();
+    const entry = current.find(h => h.host === host);
+    if (!entry) { res.status(404).json({ error: 'That host is not on the allowlist.' }); return; }
+    if (entry.source === 'env') {
+      res.status(409).json({
+        error: `${host} comes from the server's environment (OPERATOR_LLM_PRIVATE_HOSTS). `
+          + 'Change it there and restart the server.',
+      });
+      return;
+    }
+
+    await prisma.$transaction(async tx => {
+      await recordAdminAction(tx, {
+        actorId: req.userId!,
+        actorUsername: req.username ?? 'unknown',
+        action: ADMIN_ACTIONS.privateHostRemove,
+        targetType: 'privateHost',
+        targetId: host,
+        targetLabel: host,
+        metadata: entry.note ? { note: entry.note } : undefined,
+      });
+      await tx.llmPrivateHost.delete({ where: { host } });
+    });
+    invalidatePrivateHostsCache();
+    res.json({ ok: true, privateHosts: await listPrivateHosts() });
+  } catch (err) {
+    fail(res, err, 'Remove private host error');
+  }
+});
+
 // ── Probing a box ────────────────────────────────────────────────────────────
 
 /**
@@ -298,7 +412,7 @@ router.post('/models', probeLimiter, async (req: AuthRequest, res: Response): Pr
   if (!check.ok) { res.status(400).json({ error: check.error }); return; }
 
   const url = /\/v\d+$/.test(base) ? `${base}/models` : `${base}/v1/models`;
-  const { agent } = await resolveSafeAgent(url, privateHostPredicate());
+  const { agent } = await resolveSafeAgent(url, await privateHostPredicate());
   if (!agent) { res.status(400).json({ error: 'That endpoint could not be reached.' }); return; }
 
   try {

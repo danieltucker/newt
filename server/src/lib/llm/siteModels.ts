@@ -2,7 +2,7 @@ import prisma from '../prisma';
 import { PROVIDERS, Provider } from './providers';
 import { LlmError, Usage } from './chat';
 import { openSecret } from './secretBox';
-import { normalizeBase, operatorBaseUrl, privateHostAllowlist } from './operatorEnv';
+import { normalizeBase, operatorBaseUrl } from './operatorEnv';
 import logger from '../logger';
 
 /**
@@ -85,11 +85,6 @@ function envSiteModel(): ResolvedSiteModel | null {
 export function envSiteModelSummary(): { baseUrl: string; model: string } | null {
   const m = envSiteModel();
   return m ? { baseUrl: m.baseUrl, model: m.model } : null;
-}
-
-/** The allowlist, for the panel to explain why an address was refused. */
-export function allowlistedPrivateHosts(): string[] {
-  return privateHostAllowlist();
 }
 
 function decryptKey(row: { keyCipher: string; keyIv: string; keyTag: string }): string {

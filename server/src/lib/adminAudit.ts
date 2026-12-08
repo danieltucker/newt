@@ -54,13 +54,19 @@ export const ADMIN_ACTIONS = {
   siteModelCreate: 'model.create',
   siteModelUpdate: 'model.update',
   siteModelDelete: 'model.delete',
+  // The private-host allowlist (lib/llm/privateHosts.ts). Adding a host widens
+  // what the instance's model calls may reach on the operator's network — the
+  // panel half of a decision that used to require shell access — so it is
+  // recorded with the endpoint changes above, and readable in Admin → Audit.
+  privateHostAdd: 'host.add',
+  privateHostRemove: 'host.remove',
 } as const;
 
 export type AdminActionName = (typeof ADMIN_ACTIONS)[keyof typeof ADMIN_ACTIONS];
 
 export type AdminTargetType =
   'comment' | 'blogPost' | 'user' | 'report' | 'feed' | 'domain' | 'persona' | 'siteModel' | 'aiTask'
-  | 'frontPageFeed';
+  | 'frontPageFeed' | 'privateHost';
 
 export interface AdminActionInput {
   actorId: string;
@@ -131,6 +137,8 @@ const ACTION_LABELS: Record<string, string> = {
   'model.create': 'Added site model',
   'model.update': 'Edited site model',
   'model.delete': 'Removed site model',
+  'host.add': 'Allowlisted a private host',
+  'host.remove': 'Removed a private host',
 };
 
 export function actionLabel(action: string): string {

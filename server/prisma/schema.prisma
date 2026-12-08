@@ -65,6 +65,7 @@ model User {
   researchThreads      ResearchThread[]
   aiTasksCreated       AiTask[]            @relation("AiTaskCreator")
   siteModelsCreated    SiteModel[]         @relation("SiteModelCreator")
+  privateHostsAdded    LlmPrivateHost[]    @relation("PrivateHostAdder")
   analyticsEvents      AnalyticsEvent[]
 }
 
@@ -78,10 +79,13 @@ model User {
 // "the key that is allowed to reach a private address".
 //
 // **The private-address exemption is not stored here.** Which hosts may be
-// reached is read from OPERATOR_LLM_PRIVATE_HOSTS in the environment, so adding
-// a row can never widen it. See lib/llm/operatorEnv.ts for why that split
-// exists: editing a row needs an admin session, editing the environment needs
-// the host.
+// reached is read from OPERATOR_LLM_PRIVATE_HOSTS in the environment *and*
+// from the LlmPrivateHost table below, merged at check time (lib/llm/
+// privateHosts.ts). Adding a SiteModel row still cannot widen it — only a row
+// in that table can, and those are audited. The v2.0 split ("environment only,
+// because an admin session is cheap to obtain") was revised on purpose; the
+// reasoning, and what replaced the old guarantee, is recorded on LlmPrivateHost
+// and in the Decision log.
 model SiteModel {
   id          String           @id @default(cuid())
   // What an admin calls it. "3090 box", "Groq fallback". The host is the
@@ -117,6 +121,44 @@ model SiteModel {
   usage       SiteModelUsage[]
 
   @@index([createdById])
+}
+
+// A host an admin has allowlisted, from the panel, for the site model to reach
+// at a private address. Merged with OPERATOR_LLM_PRIVATE_HOSTS when the SSRF
+// gate consults it (lib/llm/privateHosts.ts).
+//
+// This table is where the v2.0 "private hosts need shell access" decision was
+// consciously revised: restarting the stack to name a new box on the LAN was
+// friction people actually hit, so the panel may now widen what the instance's
+// model calls can reach. What replaces the old guarantee is guardrails, not a
+// wall:
+//
+//   - exact match only, one host per row: no wildcards, no CIDR, no suffixes.
+//     `ollama` never authorises `ollama.evil.example`.
+//   - every add and remove is an audited admin action (host.add / host.remove)
+//     and a rate-limited route.
+//   - the gate is unchanged where it matters: an allowlisted host still gets
+//     the pinned agent, so the connection goes to the exact address that was
+//     validated, and nothing else may pass a predicate derived from input.
+//
+// Said plainly, because the comment should not oversell: an admin session can
+// now point the instance's model traffic at any address on your network. That
+// is the accepted trade, made on purpose — see the Decision log in
+// docs/v2-plan.md.
+model LlmPrivateHost {
+  // Lowercase and exact: a hostname ("ollama", "ollama.local"), a dotless
+  // container name, or an IP literal ("192.168.1.50"). The primary key is the
+  // whole row, so a duplicate add is a constraint violation, not a second row.
+  host      String   @id
+  // What the box is, for the next admin reading the list. "Studio Ollama".
+  note      String   @default("")
+  addedAt   DateTime @default(now())
+  // SetNull, like SiteModel's creator: the permission outlives the account
+  // that granted it. It is the instance's allowlist, not anybody's.
+  addedById String?
+  addedBy   User?    @relation("PrivateHostAdder", fields: [addedById], references: [id], onDelete: SetNull)
+
+  @@index([addedById])
 }
 
 // One generation attempt, successes and failures alike.
@@ -1556,10 +1598,17 @@ model AnalyticsSalt {
 //   shown   "surface|layout"       cards shown (sum) distinct visitors
 //   out     a site host            article clicks    distinct visitors
 //   follow  a surface              site follows      distinct visitors
+//   user    "all"                  signed-in events  distinct accounts active
 //
 // `visitors` is distinct *within the day*. Across days it can only be summed,
 // and the admin panel says so, because the daily salt is exactly what stops
 // one visitor being recognised on two days.
+//
+// The `user` row is the daily-active-users figure, and the one metric whose
+// second column counts accounts rather than visitor hashes: how many signed-in
+// accounts did at least one thing that day. It is a count and nothing else —
+// no account id is ever written here, which is what keeps "the rollups never
+// held an account" true while still answering "how many".
 model AnalyticsDaily {
   day      String // YYYY-MM-DD, UTC
   metric   String

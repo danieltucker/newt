@@ -220,8 +220,9 @@ internet.** A LAN address like `192.168.1.50:11434` or `localhost` is refused.
 Newt accepts sign-ups, and a server that fetches any URL an account gives it is
 a server that maps the network it sits in on that account's behalf. Publish the
 box through a tunnel or a reverse proxy with TLS and it works. The single
-exception is the instance's own model below, which is configured by whoever has
-shell access to the host rather than by an account.
+exception is the instance's own model below, which is configured by an admin
+rather than by an account, and whose private addresses are an explicit
+allowlist.
 
 ### The instance's own model (optional, admin only)
 
@@ -249,11 +250,16 @@ on by default, and the whole subsystem switches off with `AI_QUEUE=false`.
 - **One job at a time, globally.** A GPU serialises anyway, and two models on one
   card means an unload and reload on every alternation.
 
-The one setting that stays in the environment is `OPERATOR_LLM_PRIVATE_HOSTS`:
-which private hosts the site model may reach. Changing which model answers is a
-preference and belongs in a UI; letting the server open connections inside your
-network is a capability, and that stays gated on shell access to the host. With
-the list empty, the panel accepts only public endpoints.
+Which private hosts the site model may reach is managed in **Admin → AI →
+Models → Private hosts**: add or remove a host in the panel and it takes effect
+at once, with every change recorded in the audit log. `OPERATOR_LLM_PRIVATE_HOSTS`
+stays as the baseline set from the host's shell — hosts listed there cannot be
+removed from the panel, and the baseline holds even when the database is
+unreachable. This reverses the original "shell access only" design on purpose;
+the reasoning and the guardrails are in the Decision log (docs/v2-plan.md) and
+in `server/src/lib/llm/privateHosts.ts`. Matching is exact-host only — no ports,
+paths or wildcards — and with both lists empty the panel accepts only public
+endpoints.
 
 ### Notes
 
@@ -282,13 +288,17 @@ A profile is a public page. This one is live at
 
 ### Analytics (admin only)
 
-**Admin → Overview → Analytics** shows page views and visitors over time, the
-pages people land on and where they came from, which sites readers are sent
-to, click-through by surface and card layout, follows and favorites, and the
-signup funnel from "What is Newt?" to a finished site picker. It is first-party
-(no third-party script) and records nothing that identifies a visitor; Security
+**Admin → Overview → Analytics** shows page views and visitors over time, daily
+active users (the signed-in accounts that did something each day), the pages
+people land on and where they came from, which sites readers are sent to,
+click-through by surface and card layout, follows and favorites, and the signup
+funnel from "What is Newt?" to a finished site picker. It is first-party (no
+third-party script) and records nothing that identifies a visitor; Security
 Notes has the details. A nightly job, run by the feed scheduler, rolls each day
-up into totals that are kept; the raw events go after 90 days.
+up into totals that are kept; the raw events go after 90 days. The console keeps
+its numbers current on its own — every minute while visible, and when you come
+back to the tab — and [docs/admin-data.md](docs/admin-data.md) covers taking
+the same data out to SQL tools, which is the supported integration path.
 
 ### The rest
 
@@ -384,7 +394,7 @@ The optional ones, all passed through by both compose files, and all in
 | `AI_CRAWLERS` | `deny` (the default) or `allow`, as `robots.txt` will report it for GPTBot, ClaudeBot, CCBot and the rest. Denying is reversible; allowing is not. |
 | `PUBLIC_ORIGIN` | The address strangers type in, when it differs from `CLIENT_ORIGIN`. Used for feed and share URLs. |
 | `SHELL_ORIGIN` | Where the server fetches the built `index.html` to wrap its server-rendered pages in. The client service by name; change it only if that service is renamed. |
-| `OPERATOR_LLM_PRIVATE_HOSTS` | Comma-separated hosts the instance's own model may reach inside your network. Empty means public endpoints only. |
+| `OPERATOR_LLM_PRIVATE_HOSTS` | Comma-separated hosts the instance's own model may reach inside your network. The environment baseline, merged with the panel-managed allowlist (Admin → AI → Models → Private hosts). Empty means only panel-added hosts are allowed. |
 | `OPERATOR_LLM_BASE_URL` / `_MODEL` / `_KEY` | How the site model was configured before the admin panel existed. Still honoured as a fallback when no endpoint has been added in Admin → AI → Models. |
 | `FEED_SCHEDULER` / `AI_QUEUE` | `false` on either switches off the background feed poller or the AI job worker. The nightly analytics rollup runs with the feed poller. |
 | `ANALYTICS` | `false` stops first-party analytics recording anything new. See Security Notes for what it records. |
@@ -533,10 +543,13 @@ newt/
   feed discovery, feed polling, favicons, article text and self-hosted AI
   endpoints. Redirects are followed by hand so each hop is re-checked against
   the address that passed, rather than trusting the fetch library.
-- **The one address family that gate lets through is the operator's**, named in
-  `OPERATOR_LLM_PRIVATE_HOSTS` on the host machine and nowhere else, and
-  connected to over an agent pinned to the address just validated. An admin web
-  session cannot grant this.
+- **The one address family that gate lets through is the allowlisted
+  operator's** — hosts named in `OPERATOR_LLM_PRIVATE_HOSTS` and in the
+  panel-managed allowlist (Admin → AI → Models → Private hosts), a deliberate
+  revision of the original environment-only rule: exact-host match only, every
+  add and remove audited and rate-limited, and connected to over an agent
+  pinned to the address just validated. An account can never grant this; only
+  an admin can, and the audit log says which one did.
 - **Analytics are first-party, admin-only and hold nothing that identifies a
   visitor.** No cookies and nothing stored in the browser. A page is recorded as
   its route (`/u/:user`, never the name), a referrer as its host, a search as its

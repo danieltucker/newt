@@ -145,8 +145,9 @@ export type SafeAgentRefusal = 'invalid' | 'scheme' | 'dns-missing' | 'dns-error
  * allowlisted address on one lookup and something else on the next cannot slip
  * through.
  *
- * Nothing may pass a predicate derived from user input. The only implementation
- * is built from an environment variable — see operatorEnv.privateHostAllowed.
+ * Nothing may pass a predicate derived from user input. The implementations are
+ * built from the environment variable and the admin-managed allowlist table —
+ * both exact-match, both audited; see lib/llm/privateHosts.ts.
  */
 export async function resolveSafeAgent(
   urlStr: string,

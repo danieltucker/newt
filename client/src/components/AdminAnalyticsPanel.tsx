@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiErrorText } from '../services/api';
+import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import adminStyles from '../pages/AdminPage.module.css';
 import styles from './AdminAnalyticsPanel.module.css';
 
@@ -20,6 +21,7 @@ interface SeriesPoint {
   date: string;
   views: number;
   visitors: number;
+  activeUsers: number;
   signedIn: number;
   signedOut: number;
   clicks: number;
@@ -51,6 +53,18 @@ const RANGES = [
   { days: 365, label: '1 year' },
 ];
 
+/**
+ * The range named by the address bar, when it names one of the offered ranges.
+ * The range lives in the URL like the tab itself does: a 90-day view is
+ * something to link to or bookmark, and the router matches on the pathname
+ * alone, so a query param here disturbs nothing. 30 — the default — is written
+ * as no param, so the clean address stays clean.
+ */
+function initialDays(): number {
+  const n = Number(new URLSearchParams(window.location.search).get('days'));
+  return RANGES.some(r => r.days === n) ? n : 30;
+}
+
 const SURFACE_LABELS: Record<string, string> = {
   feed: 'Feed', front: 'Front page', favorites: 'Favorites band', explore: 'Explore',
   sidebar: 'Follow a site', onboarding: 'Signup picker', opml: 'OPML import',
@@ -72,20 +86,38 @@ function shortDate(iso: string): string {
 }
 
 export default function AdminAnalyticsPanel() {
-  const [days, setDays] = useState(30);
+  const [days, setDays] = useState(initialDays);
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  // The range in the address bar, so a view can be linked or bookmarked.
   useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    apiGet<Report>(`/api/v1/admin/analytics?days=${days}`)
-      .then(r => { if (!cancelled) { setReport(r); setError(''); } })
-      .catch(e => { if (!cancelled) setError(apiErrorText(e, 'Could not load analytics')); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+    const url = new URL(window.location.href);
+    if (days === 30) url.searchParams.delete('days');
+    else url.searchParams.set('days', String(days));
+    window.history.replaceState(null, '', url);
   }, [days]);
+
+  // One fetch, two callers: the effect below, which manages the loading state
+  // and cancellation when the range changes, and the live pulse, which must
+  // disturb neither — today's numbers move through the day, and a panel left
+  // open should move with them. Values only: the charts re-render in place.
+  const request = useCallback((signal: { cancelled: boolean }) => {
+    apiGet<Report>(`/api/v1/admin/analytics?days=${days}`)
+      .then(r => { if (!signal.cancelled) { setReport(r); setError(''); } })
+      .catch(e => { if (!signal.cancelled) setError(apiErrorText(e, 'Could not load analytics')); })
+      .finally(() => { if (!signal.cancelled) setLoading(false); });
+  }, [days]);
+
+  useEffect(() => {
+    const signal = { cancelled: false };
+    setLoading(true);
+    request(signal);
+    return () => { signal.cancelled = true; };
+  }, [request]);
+
+  useLiveRefresh(() => { request({ cancelled: false }); });
 
   return (
     <div className={`${adminStyles.body} ${styles.panel}`}>
@@ -126,6 +158,8 @@ export default function AdminAnalyticsPanel() {
             <Tile label="Page views" value={report.totals.views} />
             <Tile label="Visitor-days" value={report.totals.visitorDays}
               hint="One visitor on two days counts twice: the daily salt is what stops them being recognised." />
+            <Tile label="Active users / day" value={average(report.series, 'activeUsers')}
+              hint="Signed-in accounts doing at least one thing a day, averaged over this range. An account counts once a day, however much it did. Each day's figure is in the chart below; a signed-out visitor can never be counted this way — see Visitor-days." />
             <Tile label="Clicks out to sites" value={report.totals.clicks} />
             <Tile label="Sites followed" value={report.totals.follows} />
           </div>
@@ -144,6 +178,18 @@ export default function AdminAnalyticsPanel() {
                 { label: 'Signed out', value: sum(report.series, 'signedOut'), color: 'var(--series-1)' },
                 { label: 'Signed in', value: sum(report.series, 'signedIn'), color: 'var(--series-2)' },
               ]}
+            />
+          </section>
+
+          <section className={styles.card}>
+            <h3 className={styles.cardTitle}>Daily active users</h3>
+            <p className={styles.cardNote}>
+              Signed-in accounts that did at least one thing that day. Counted, never named: the report holds the
+              number and not one account. Today is part-finished, like every chart here.
+            </p>
+            <TimeChart
+              points={report.series}
+              series={[{ key: 'activeUsers', label: 'Active users', color: 'var(--series-1)' }]}
             />
           </section>
 
@@ -214,6 +260,12 @@ function sum(points: SeriesPoint[], key: keyof SeriesPoint): number {
   return points.reduce((n, p) => n + (p[key] as number), 0);
 }
 
+/** The mean per day, to one decimal. A daily figure can't be summed, so the tile averages it. */
+function average(points: SeriesPoint[], key: keyof SeriesPoint): number {
+  if (points.length === 0) return 0;
+  return Math.round((sum(points, key) / points.length) * 10) / 10;
+}
+
 function Tile({ label, value, hint }: { label: string; value: number; hint?: string }) {
   return (
     <div className={styles.tile} title={hint}>
@@ -225,7 +277,7 @@ function Tile({ label, value, hint }: { label: string; value: number; hint?: str
 
 // ── Time chart ──────────────────────────────────────────────────────────────
 
-type SeriesKey = 'views' | 'visitors' | 'follows' | 'favorites' | 'unfollows';
+type SeriesKey = 'views' | 'visitors' | 'activeUsers' | 'follows' | 'favorites' | 'unfollows';
 
 /** The y-axis top: a round number at or above the largest value. */
 function niceMax(v: number): number {

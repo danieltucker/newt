@@ -116,10 +116,25 @@ describe('the nightly pass', () => {
     prismaMock.$queryRaw
       .mockResolvedValueOnce([{ day: '2026-12-01' }, { day: '2026-12-05' }]) // days with raw events
       .mockResolvedValue([]);                                              // each day's aggregates
-    prismaMock.analyticsDaily.findMany.mockResolvedValue([{ day: '2026-12-05' }]);
+    prismaMock.analyticsDaily.findMany.mockResolvedValue([
+      { day: '2026-12-05', metric: 'view' },
+      { day: '2026-12-05', metric: 'user' }, // the DAU metric is there: this day is done
+    ]);
     await runNightly(NOW);
     const rolled = prismaMock.analyticsDaily.deleteMany.mock.calls.map(c => c[0].where.day);
     expect(rolled).toEqual(['2026-12-01', '2026-12-07']);
+  });
+
+  it('re-rolls a day whose rollup predates the DAU metric, while its raw events remain', async () => {
+    prismaMock.$queryRaw
+      .mockResolvedValueOnce([{ day: '2026-12-05' }])
+      .mockResolvedValue([]);
+    // A rollup written before lib/analytics.ts grew the user metric: present,
+    // but without it. Left alone it would read as zero active users forever.
+    prismaMock.analyticsDaily.findMany.mockResolvedValue([{ day: '2026-12-05', metric: 'view' }]);
+    await runNightly(NOW);
+    const rolled = prismaMock.analyticsDaily.deleteMany.mock.calls.map(c => c[0].where.day);
+    expect(rolled).toEqual(['2026-12-05', '2026-12-07']);
   });
 
   it('deletes raw events past 90 days, and every salt before today', async () => {

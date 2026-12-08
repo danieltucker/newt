@@ -1,27 +1,41 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+vi.mock('../prisma', async () => {
+  const { prismaMock } = await import('../../test/prismaMock');
+  return { default: prismaMock };
+});
+
 import { resolveTarget, ChatRequest, LlmError } from './chat';
 import { PROVIDERS } from './providers';
-import { privateHostAllowed, privateHostAllowlist, privateHostPredicate } from './operatorEnv';
+import { privateHostAllowlist } from './operatorEnv';
+import { prismaMock, resetPrismaMock } from '../../test/prismaMock';
 
 /**
  * The one deliberate exception in the SSRF gate, and the checks that keep it one.
  *
  * `trusted` lets the *site model* — the endpoint an operator configures for AI
- * personas — live at a private address, which is what allows an Ollama container
+ * tasks — live at a private address, which is what allows an Ollama container
  * or a GPU box on the LAN to serve it without being published to the internet.
  *
  * Everything here is about how little that flag grants on its own. It does not
- * disable the address check; it only permits a private address whose **host the
- * operator named in the environment**. Site models are configured in the admin
- * panel, so without that split an admin session would be a port scanner pointed
- * at the network — the panel can change which model answers, and cannot widen
- * what the server is able to reach.
+ * disable the address check; it only permits a private address whose **host is
+ * allowlisted**. The allowlist is the environment (tested below) merged with
+ * the panel's table (lib/llm/privateHosts.ts and its test, which carry the
+ * exact-match coverage). Site models are configured in the admin panel, and so
+ * — since 2026-12-08, by decision — is the allowlist, which is why the
+ * guardrails in privateHosts.ts (exact match, audited writes, rate limits)
+ * matter: the panel can change which model answers *and* what the server is
+ * able to reach, and the audit log is what makes that reviewable.
  */
 
 const ENV = ['OPERATOR_LLM_PRIVATE_HOSTS', 'OPERATOR_LLM_BASE_URL'] as const;
 const saved: Record<string, string | undefined> = {};
 
 beforeEach(() => {
+  resetPrismaMock();
+  // The table the merged allowlist reads. Empty here: every test below is about
+  // what the *environment* grants, and an unstubbed read must be a clean "none".
+  prismaMock.llmPrivateHost.findMany.mockResolvedValue([]);
   for (const k of ENV) { saved[k] = process.env[k]; delete process.env[k]; }
 });
 afterEach(() => {
@@ -73,53 +87,10 @@ describe('privateHostAllowlist', () => {
   });
 });
 
-describe('privateHostAllowed', () => {
-  beforeEach(() => { process.env.OPERATOR_LLM_PRIVATE_HOSTS = 'ollama,192.168.1.50'; });
-
-  it('matches on the hostname, for a container reached by name', () => {
-    // The address is Docker-assigned and changes on recreate, which is exactly
-    // why the *name* has to be matchable.
-    expect(privateHostAllowed('ollama', '172.18.0.4')).toBe(true);
-  });
-
-  it('matches on the address, for a LAN box typed as an IP', () => {
-    expect(privateHostAllowed('192.168.1.50', '192.168.1.50')).toBe(true);
-  });
-
-  it('is case-insensitive on the hostname', () => {
-    expect(privateHostAllowed('OLLAMA', '172.18.0.4')).toBe(true);
-  });
-
-  // Exact match only — the whole allowlist is worthless if a listed name
-  // authorises names that merely contain it.
-  it('does not match a suffix or a prefix', () => {
-    expect(privateHostAllowed('ollama.evil.example', '10.0.0.1')).toBe(false);
-    expect(privateHostAllowed('evil-ollama', '10.0.0.1')).toBe(false);
-    expect(privateHostAllowed('192.168.1.500', '192.168.1.500')).toBe(false);
-    expect(privateHostAllowed('192.168.1.5', '192.168.1.5')).toBe(false);
-  });
-
-  it('refuses an unlisted host', () => {
-    expect(privateHostAllowed('192.168.1.99', '192.168.1.99')).toBe(false);
-  });
-
-  it('refuses everything when the allowlist is empty', () => {
-    delete process.env.OPERATOR_LLM_PRIVATE_HOSTS;
-    expect(privateHostAllowed('ollama', '172.18.0.4')).toBe(false);
-  });
-});
-
-describe('privateHostPredicate', () => {
-  // Undefined rather than a false-returning function, so an instance that has
-  // configured nothing takes the identical code path it took before the feature.
-  it('is undefined when nothing is allowlisted', () => {
-    expect(privateHostPredicate()).toBeUndefined();
-  });
-  it('is a function once something is', () => {
-    process.env.OPERATOR_LLM_PRIVATE_HOSTS = 'ollama';
-    expect(typeof privateHostPredicate()).toBe('function');
-  });
-});
+// The exact-match rules — hostname or address, case folded, no suffix or
+// prefix — are tested against the merged predicate in privateHosts.test.ts,
+// which is what resolveSafeAgent is actually handed since the panel table
+// joined the allowlist.
 
 describe('resolveTarget — what the trusted flag actually buys', () => {
   it('reaches an allowlisted loopback address', async () => {

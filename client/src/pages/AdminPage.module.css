@@ -1477,6 +1477,91 @@ button.statCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, tra
 .moreBtn:hover { color: var(--text); border-color: color-mix(in oklab, var(--accent) 40%, transparent); }
 .moreBtn:disabled { opacity: 0.6; cursor: default; }
 
+/* ── The pulse: failures that stack, and a view that says how fresh it is ──
+
+   Two things the console needed to be trustworthy left open: a second failure
+   must not silently replace the first, and the numbers must say when they
+   were fetched. The status row carries both — Retry beside "Updated 3m ago" —
+   and is deliberately quiet: one muted line at the top of the content, never
+   a chrome of its own. */
+.errorBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.statusRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin: 6px 0;
+}
+.updatedText {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* ── Confirmations and history, in the row that carries them ───────────────
+
+   The feed delete and the unblock moved out of window.confirm into the panel:
+   a dialog can't carry the consequence the way the row can, and the console
+   confirms destructive actions this way everywhere else. The user row's
+   history is the same idea for reading — the evidence a decision is made on,
+   one press from the decision. */
+.confirmNote {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  border-left: 2px solid var(--danger);
+  padding-left: 10px;
+}
+.unblockRow {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.historyBlock {
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.historyTitle {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.historyList {
+  margin: 0;
+  padding: 0 0 0 16px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* ── The grouped error log ─────────────────────────────────────────────────
+
+   The same fault fifty times is one row saying "×50", not fifty rows to
+   scroll past. The count badge sits beside the message; the occurrences and
+   their traces live under the opened group. */
+.groupCount {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+  font-size: 11px;
+  font-weight: 600;
+  font-style: normal;
+  white-space: nowrap;
+}
+.occurrence {
+  margin-bottom: 10px;
+}
+.occurrence:last-child { margin-bottom: 0; }
+
 /* ── Narrow ──
 
    The console used to become a different screen below 720px: the rail turned

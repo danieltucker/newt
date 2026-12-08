@@ -54,18 +54,22 @@ services:
       # to CLIENT_ORIGIN.
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       # ── AI tasks: which private hosts the site model may reach ───────────────
-      # THE ONE AI SETTING THAT MUST LIVE HERE RATHER THAN IN THE ADMIN PANEL.
+      # The baseline half of the allowlist. (The other half lives in the admin
+      # panel — this used to be the only half, on purpose; see below.)
       #
       # Endpoints themselves are configured in Admin → AI → Models, which is a
       # convenience: switching model or adding a box should not need a shell.
-      # But the site model is the only call in Newt permitted to reach an
-      # address inside your network, and that capability stays gated on access
-      # to this file — editing a database row needs only an admin web session,
-      # which is a much cheaper thing for an attacker to obtain.
+      # The site model is the only call in Newt permitted to reach an address
+      # inside your network, and its hosts are allowlisted in two places: this
+      # baseline (host access, removable from nowhere in the panel, holds when
+      # the database is down) and the panel's Private hosts section (instant,
+      # audited). The panel half is a deliberate revision of the v2.0
+      # environment-only rule; see the Decision log in docs/v2-plan.md.
       #
-      # Comma-separated hostnames or literal addresses. Blank means the panel
-      # accepts only public endpoints. docker-compose.truenas.yml has the long
-      # version, plus a commented-out Ollama service to point it at.
+      # Comma-separated hostnames or literal addresses. Exact match only.
+      # Blank means only panel-added hosts are allowed.
+      # docker-compose.truenas.yml has the long version, plus a commented-out
+      # Ollama service to point it at.
       OPERATOR_LLM_PRIVATE_HOSTS: ${OPERATOR_LLM_PRIVATE_HOSTS:-}
       # How the site model was configured before the admin panel existed. Still
       # honoured as a fallback when no endpoint has been added there, so an
