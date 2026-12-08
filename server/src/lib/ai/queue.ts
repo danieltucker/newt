@@ -52,6 +52,37 @@ const STALE_MS = 15 * 60 * 1000;
 /** Attempts before a job is left alone. Transient failures deserve one retry. */
 const MAX_ATTEMPTS = 2;
 
+/**
+ * How much of a model's raw reply a job keeps.
+ *
+ * A screening verdict is one JSON object of a few hundred characters; the
+ * ceiling is room for the model to have been verbose about it, and the column
+ * exists so an admin can see *what came back* when the parsed verdict is not
+ * the whole story — a review/hide worth arguing with, or a reply that could not
+ * be parsed at all. Bounded because every screened comment is a row, and the
+ * raw text is diagnostic, not an archive.
+ */
+export const MAX_RAW_RESPONSE = 1_200;
+
+/**
+ * An error a handler throws *carrying the model's raw reply*.
+ *
+ * The queue's failure path writes the message into `note`, which is where "the
+ * model did not return a readable verdict" lives — and that message is only
+ * actionable if you can also see what the model said instead. Handlers attach
+ * the raw text here; runOne persists it beside the note. Duck-typed rather
+ * than imported by handlers so the queue stays the one place that knows the
+ * shape.
+ */
+export class JobError extends Error {
+  readonly rawResponse: string;
+  constructor(message: string, rawResponse: string) {
+    super(message);
+    this.name = 'JobError';
+    this.rawResponse = rawResponse;
+  }
+}
+
 export type JobHandler = (job: {
   id: string;
   taskId: string;
@@ -59,7 +90,15 @@ export type JobHandler = (job: {
   articleKey: string;
   articleUrl: string;
   subjectId: string;
-}) => Promise<{ threadId?: string; note?: string; verdict?: string; category?: string; confidence?: number }>;
+}) => Promise<{
+  threadId?: string;
+  note?: string;
+  verdict?: string;
+  category?: string;
+  confidence?: number;
+  /** The model's raw reply, for the cases where seeing it is the point. */
+  rawResponse?: string;
+}>;
 
 /** Registered per kind by the modules that own the work. */
 const handlers = new Map<string, JobHandler>();
@@ -116,7 +155,12 @@ export interface RunningJob {
   taskLabel: string;
   kind: string;
   trigger: string;
-  /** The article, or the comment id for a moderation job. */
+  /**
+   * What it is working on, in the words a person reads: the article URL, or
+   * "@author on "title"" for a moderation job, or the window a relate job
+   * covers. A bare comment id answers none of the question the block exists
+   * for — *what* is it doing, and has it hung.
+   */
   subject: string;
   /** How long it has been running. Elapsed, not a timestamp — see queueStats. */
   elapsedMs: number;
@@ -166,6 +210,36 @@ export async function queueStats(): Promise<QueueStats> {
     }),
   ]);
 
+  // What a running moderation job is screening, resolved in one query for the
+  // whole block (the ceiling is one, so this is normally a single row). The
+  // job carries a comment *id*, which is the right key and the wrong answer
+  // for a panel asking "what is it doing right now".
+  const commentIds = active
+    .filter(j => j.task?.kind === 'moderate' && j.subjectId)
+    .map(j => j.subjectId);
+  const comments = commentIds.length > 0
+    ? await prisma.comment.findMany({
+        where: { id: { in: commentIds } },
+        select: { id: true, articleTitle: true, deletedAt: true, hiddenAt: true, user: { select: { username: true } } },
+      })
+    : [];
+  const byId = new Map(comments.map(c => [c.id, c]));
+
+  const describeSubject = (j: (typeof active)[number]): string => {
+    if (j.articleUrl) return j.articleUrl;
+    if (j.task?.kind === 'moderate' && j.subjectId) {
+      const c = byId.get(j.subjectId);
+      if (!c) return 'a comment that is no longer there';
+      const state = c.deletedAt ? ' — gone' : c.hiddenAt ? ' — hidden' : '';
+      return `@${c.user.username}${c.articleTitle ? ` on “${c.articleTitle}”` : ''}${state}`;
+    }
+    // A relate job has no single subject by design — it covers the window, so
+    // the window is the honest answer where a comment id used to leave the
+    // panel saying "no subject recorded".
+    if (j.task?.kind === 'relate') return 'a window of recent articles';
+    return j.subjectId;
+  };
+
   const now = Date.now();
   return {
     queued,
@@ -179,7 +253,7 @@ export async function queueStats(): Promise<QueueStats> {
       taskLabel: j.task?.label || j.task?.kind || 'unknown task',
       kind: j.task?.kind ?? 'unknown',
       trigger: j.trigger,
-      subject: j.articleUrl || j.subjectId,
+      subject: describeSubject(j),
       elapsedMs: j.startedAt ? now - j.startedAt.getTime() : 0,
       attempt: j.attempts,
     })),
@@ -256,6 +330,9 @@ async function runOne(): Promise<boolean> {
         verdict: out.verdict ?? '',
         category: out.category ?? '',
         confidence: out.confidence ?? 0,
+        // Always written, empty on the kinds that do not produce one: a rerun
+        // or a retry must not inherit the previous attempt's raw text.
+        rawResponse: (out.rawResponse ?? '').slice(0, MAX_RAW_RESPONSE),
         finishedAt: new Date(),
       },
     });
@@ -270,6 +347,11 @@ async function runOne(): Promise<boolean> {
         // being a loop.
         status: job.attempts + 1 >= MAX_ATTEMPTS ? 'failed' : 'queued',
         note: message.slice(0, 500),
+        // A failure that carries the model's reply — an unparseable verdict —
+        // keeps it: "did not return a readable verdict" names the problem, the
+        // raw text is the diagnosis. Errors without one write "", so a retry
+        // clears whatever the previous attempt left.
+        rawResponse: err instanceof JobError ? err.rawResponse.slice(0, MAX_RAW_RESPONSE) : '',
         finishedAt: job.attempts + 1 >= MAX_ATTEMPTS ? new Date() : null,
       },
     });

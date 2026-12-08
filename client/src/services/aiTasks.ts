@@ -40,14 +40,41 @@ export interface AiTask {
   createdAt: string;
 }
 
+/**
+ * A ready-made prompt + configuration pair offered when creating a task.
+ * Picking one fills the form; nothing is stored about which preset was used —
+ * the row is a prompt and a trigger like any other. See the server's
+ * lib/ai/presets.ts.
+ */
+export interface TaskPreset {
+  id: string;
+  kind: TaskKind;
+  label: string;
+  blurb: string;
+  prompt: string;
+  /** Partial on purpose: only the fields the preset has an opinion about. */
+  trigger: Partial<TriggerConfig>;
+}
+
 export interface AiOptions {
   kinds: TaskKind[];
   defaultPrompts: Record<string, string>;
+  presets: TaskPreset[];
   defaultTrigger: TriggerConfig;
   autoPublishOptions: AutoPublish[];
   /** False when no site model exists: every run button is disabled and says why. */
   configured: boolean;
   limits: { prompt: number; label: number };
+}
+
+/** What a moderation job screened, resolved server-side from the subjectId. */
+export interface AiJobSubject {
+  author: string;
+  snippet: string;
+  articleTitle: string;
+  articleUrl: string;
+  deleted: boolean;
+  hidden: boolean;
 }
 
 export interface AiJob {
@@ -61,6 +88,10 @@ export interface AiJob {
   verdict: string;
   category: string;
   confidence: number;
+  /** The model's raw reply, kept where seeing it is the point. Empty usually. */
+  rawResponse: string;
+  /** Null unless this is a moderation job with a subjectId. */
+  subject: AiJobSubject | null;
   attempts: number;
   createdAt: string;
   finishedAt: string | null;
@@ -129,6 +160,14 @@ export const listJobs = (params: { status?: string; kind?: string } = {}) => {
 export const runScheduledPass = () => apiPost<PassResult>(`${BASE}/scheduled-pass`, {});
 export const publishThread = (id: string) => apiPost<{ ok: true }>(`${BASE}/threads/${id}/publish`, {});
 export const discardThread = (id: string) => apiDelete<{ ok: true }>(`${BASE}/threads/${id}`);
+
+/**
+ * Re-run a failed or skipped job. Resets the row in place — fresh attempt
+ * budget, cleared note — so the queue's history stays one row per unit of
+ * work. 409s when the job is already in flight or finished, and when its task
+ * is paused; the caller surfaces the message either way.
+ */
+export const rerunJob = (id: string) => apiPost<{ ok: true }>(`${BASE}/jobs/${id}/rerun`, {});
 
 export const localModels = (siteModelId: string) =>
   apiGet<{ models: LocalModel[] | null; pulling: PullState | null }>(`${BASE}/models/${siteModelId}`);

@@ -329,3 +329,104 @@
 }
 
 .linkBtn:hover { opacity: 0.8; }
+
+/* ── Queue rows: what was screened, what came back ─────────────────────── */
+
+/* The moderation subject line: who was screened, where it lives, and whether
+   it is still there. Same quiet register as the note above it — this is
+   context, not an alert. */
+.subject {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.subjectLink {
+  color: var(--text);
+  text-decoration: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.subjectLink:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+/* "— deleted" / "— hidden": the state of the thing that was screened, in the
+   same red the destructive verbs use, because a vanished subject is the one
+   fact on the row worth the colour. */
+.subjectState {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.subjectSnippet {
+  display: block;
+  margin-top: 2px;
+  font-style: italic;
+  color: var(--muted);
+}
+
+/* The model's raw reply. Collapsed by default and scroll-capped: it exists for
+   the rows that need diagnosing, and a queue full of open <details> is a wall
+   of JSON nobody reads. */
+.raw {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface2);
+  padding: 6px 10px;
+}
+
+.raw summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.raw summary:hover { color: var(--text); }
+
+.raw pre {
+  margin: 8px 0 2px;
+  max-height: 220px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+/* ── Preset picker ─────────────────────────────────────────────────────── */
+
+/* Chips rather than a select: three or four named starting points fit on one
+   line, and the labels are the pitch — a dropdown would hide what each preset
+   is behind its id. */
+.presetRow {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.presetBtn {
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.presetBtn:hover { background: var(--surface2); }
+
+.presetActive {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}

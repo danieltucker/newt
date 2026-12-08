@@ -1181,6 +1181,70 @@ button.statCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, tra
   padding: 1px 8px;
 }
 
+/* Hidden by a moderation run — the model's or an admin's. Muted rather than
+   red: it is a state the comment is in, not an alarm, and the reason rides on
+   the tooltip. The row-level twin is .hiddenBadge. */
+.threadHidden {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  background: color-mix(in oklab, var(--muted) 14%, transparent);
+  border-radius: 20px;
+  padding: 1px 8px;
+}
+
+/* ── The moderation reply composer ──────────────────────────────────────
+   Inside a comment's detail panel, above the thread it posts into. The one
+   piece of free text the admin console writes, so it gets the same register
+   as the app's own composer: a real box, a real button, and a line saying
+   what posting it does and does not do. */
+.replyBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.replyInput {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.replyInput:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.replyActions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* The affirmative verb in the composer's own row — accent, not the red the
+   destructive buttons carry. */
+.replyPostBtn {
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
+  color: var(--accent);
+}
+
+.replyHint {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
 .threadRemove {
   border: none;
   background: none;
@@ -1405,7 +1469,10 @@ button.statCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, tra
    about rather than four columns away from it. */
 .replyBadge,
 .editBadge,
-.offBadge {
+.offBadge,
+.hiddenBadge,
+.aiBadge,
+.reportedBadge {
   display: inline-block;
   margin: 4px 5px 0 0;
   font-size: 10px;
@@ -1417,13 +1484,36 @@ button.statCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, tra
 }
 
 .replyBadge,
-.editBadge {
+.editBadge,
+.hiddenBadge {
   color: var(--muted);
   background: color-mix(in oklab, var(--muted) 14%, transparent);
 }
 
 /* A feed that is failing or switched off - the row you came to act on. */
 .offBadge {
+  color: var(--danger);
+  background: color-mix(in oklab, var(--danger) 12%, transparent);
+}
+
+/* Open reports naming the comment - people, not the model. Same red family as
+   .offBadge, and the count rides on the chip so "reported" never reads as a
+   bare accusation without a number behind it. */
+.reportedBadge {
+  color: var(--danger);
+  background: color-mix(in oklab, var(--danger) 12%, transparent);
+}
+
+/* What the AI screen thought, when it thought something worth a mark: review
+   or hide only. Amber is "a person should look" - not finished, not error -
+   and red is "the model would hide this". The full verdict, category,
+   confidence and reason ride on the tooltip. */
+.aiReview {
+  color: var(--draft);
+  background: color-mix(in oklab, var(--draft) 14%, transparent);
+}
+
+.aiHide {
   color: var(--danger);
   background: color-mix(in oklab, var(--danger) 12%, transparent);
 }

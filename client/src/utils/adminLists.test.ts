@@ -24,7 +24,8 @@ function comment(over: Partial<AdminComment> = {}): AdminComment {
   return {
     id: 'c1', author: 'maren', articleTitle: 'A', articleUrl: 'https://x.example/a',
     title: null, snippet: 's', visibility: 'public', isReply: false, replies: 0,
-    edits: 0, deleted: false, createdAt: AT, updatedAt: AT, ...over,
+    edits: 0, deleted: false, hidden: false, hiddenReason: '', screening: null,
+    openReports: 0, createdAt: AT, updatedAt: AT, ...over,
   };
 }
 
@@ -78,6 +79,30 @@ describe('matchesCommentFilter', () => {
     expect(matchesCommentFilter(comment({ deleted: true }), 'deleted')).toBe(true);
     expect(matchesCommentFilter(comment({ edits: 0 }), 'edited')).toBe(false);
     expect(matchesCommentFilter(comment(), 'all')).toBe(true);
+  });
+
+  it('filters by what the AI screen said — review and hide only', () => {
+    const screened = (verdict: string) => ({
+      status: 'done', verdict, category: '', confidence: 0.9, reason: '', at: AT,
+    });
+    // The chip row is for work: an allow verdict is the boring majority, and
+    // counting it as "flagged" would drown the ones that need a person.
+    expect(matchesCommentFilter(comment({ screening: screened('review') }), 'aiFlagged')).toBe(true);
+    expect(matchesCommentFilter(comment({ screening: screened('hide') }), 'aiFlagged')).toBe(true);
+    expect(matchesCommentFilter(comment({ screening: screened('allow') }), 'aiFlagged')).toBe(false);
+    expect(matchesCommentFilter(comment({ screening: null }), 'aiFlagged')).toBe(false);
+    // A failed screen has no verdict — it is not a flag either.
+    expect(matchesCommentFilter(
+      comment({ screening: { status: 'failed', verdict: '', category: '', confidence: 0, reason: 'endpoint down', at: AT } }),
+      'aiFlagged',
+    )).toBe(false);
+  });
+
+  it('filters by hidden state, independently of deletion', () => {
+    expect(matchesCommentFilter(comment({ hidden: true }), 'hidden')).toBe(true);
+    expect(matchesCommentFilter(comment({ hidden: true, deleted: true }), 'deleted')).toBe(true);
+    expect(matchesCommentFilter(comment({ hidden: true }), 'deleted')).toBe(false);
+    expect(matchesCommentFilter(comment(), 'hidden')).toBe(false);
   });
 });
 
