@@ -54,15 +54,17 @@ describe('GET /api/v1/admin/analytics', () => {
       { day: yesterday, metric: 'shown', key: 'feed|magazine', events: 120, visitors: 3 },
       { day: yesterday, metric: 'type', key: 'about_open', events: 9, visitors: 8 },
       { day: yesterday, metric: 'type', key: 'signup_complete', events: 2, visitors: 2 },
+      { day: yesterday, metric: 'user', key: 'all', events: 30, visitors: 9 },
     ]);
     prismaMock.$queryRaw.mockResolvedValue([
       { metric: 'view', key: 'all', events: 10n, visitors: 4n },
       { metric: 'path', key: '/', events: 5n, visitors: 3n },
       { metric: 'type', key: 'about_open', events: 1n, visitors: 1n },
+      { metric: 'user', key: 'all', events: 8n, visitors: 3n },
     ]);
     const { body } = await request(app).get('/api/v1/admin/analytics?days=7').set(auth);
-    expect(body.series.at(-1)).toMatchObject({ date: today, views: 10, visitors: 4 });
-    expect(body.series.at(-2)).toMatchObject({ date: yesterday, views: 40, visitors: 12 });
+    expect(body.series.at(-1)).toMatchObject({ date: today, views: 10, visitors: 4, activeUsers: 3 });
+    expect(body.series.at(-2)).toMatchObject({ date: yesterday, views: 40, visitors: 12, activeUsers: 9 });
     expect(body.totals).toMatchObject({ views: 50, visitorDays: 16 });
     expect(body.topPages[0]).toEqual({ key: '/', events: 35, visitors: 13 });
     expect(body.outbound[0].key).toBe('theverge.com');
@@ -80,8 +82,12 @@ describe('GET /api/v1/admin/analytics', () => {
   it('never returns a visitor hash or an account', async () => {
     prismaMock.analyticsDaily.findMany.mockResolvedValue([
       { day: yesterday, metric: 'view', key: 'all', events: 1, visitors: 1 },
+      // The DAU count is allowed through — it is a number, not an identity.
+      { day: yesterday, metric: 'user', key: 'all', events: 3, visitors: 2 },
     ]);
-    const { text } = await request(app).get('/api/v1/admin/analytics').set(auth);
-    expect(text).not.toMatch(/visitor"\s*:\s*"|userId/);
+    const res = await request(app).get('/api/v1/admin/analytics').set(auth);
+    // The stored row is yesterday's; today is live-aggregated and mocked empty.
+    expect(res.body.series.at(-2).activeUsers).toBe(2);
+    expect(res.text).not.toMatch(/visitor"\s*:\s*"|userId/);
   });
 });
