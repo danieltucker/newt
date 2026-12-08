@@ -17,8 +17,10 @@
     "seed-deep-threads": "tsx scripts/seedDeepThreads.ts",
     "seed-recent-chatter": "tsx scripts/seedRecentChatter.ts",
     "seed-showcase": "tsx scripts/seedShowcase.ts",
+    "e2e-smoke": "tsx scripts/e2eSmoke.ts",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:sec-coverage": "vitest run --config vitest.coverage.config.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
@@ -55,6 +57,7 @@
     "@types/qrcode": "^1.5.6",
     "@types/speakeasy": "^2.0.10",
     "@types/supertest": "^7.2.1",
+    "@vitest/coverage-v8": "^4.1.12",
     "prisma": "^7.10.1",
     "supertest": "^7.2.2",
     "tsx": "^4.23.15",
