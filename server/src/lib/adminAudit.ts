@@ -5,6 +5,14 @@ import { Prisma } from '@prisma/client';
 // is a compile error rather than a row nobody can filter for.
 export const ADMIN_ACTIONS = {
   commentDelete: 'comment.delete',
+  // The reversible pair. Hide is the same mechanism an enforcing moderation
+  // task uses (Comment.hiddenAt), so a comment hidden by a person and one
+  // hidden by the model are the same state, and unhide - restoring it - is
+  // the "approve" a moderator needs the moment they disagree. Recorded
+  // separately from comment.delete because one is recoverable and one is not,
+  // and the audit trail should read that way without being interpreted.
+  commentHide: 'comment.hide',
+  commentUnhide: 'comment.unhide',
   postUnpublish: 'post.unpublish',
   userBan: 'user.ban',
   userUnban: 'user.unban',
@@ -35,6 +43,11 @@ export const ADMIN_ACTIONS = {
   aiTaskUpdate: 'task.update',
   aiTaskDelete: 'task.delete',
   aiRun: 'task.run',
+  // Re-queueing a job that failed or was skipped. Routine rather than
+  // destructive - it spends model time and nothing else - but recorded
+  // because "who told it to try again" is the same question task.run answers,
+  // and a rerun that keeps failing should be attributable.
+  aiJobRerun: 'task.rerun',
   // Publishing a generated explore. Separate from ai.run because it is the
   // human decision in the loop: a thread is a page with a URL and a search
   // footprint, and the row that says who made it public is the one that
@@ -66,6 +79,10 @@ export type AdminActionName = (typeof ADMIN_ACTIONS)[keyof typeof ADMIN_ACTIONS]
 
 export type AdminTargetType =
   'comment' | 'blogPost' | 'user' | 'report' | 'feed' | 'domain' | 'persona' | 'siteModel' | 'aiTask'
+  // A single queued job rather than the task that owns it: reruns target the
+  // row, and the task is in the metadata. Jobs cascade away with their task,
+  // but the audit row does not — same bargain every targetId here makes.
+  | 'aiJob'
   | 'frontPageFeed' | 'privateHost';
 
 export interface AdminActionInput {
@@ -104,6 +121,8 @@ export async function recordAdminAction(db: Db, input: AdminActionInput): Promis
 // action lives in one place instead of being re-derived in the client.
 const ACTION_LABELS: Record<string, string> = {
   'comment.delete': 'Deleted comment',
+  'comment.hide': 'Hid comment',
+  'comment.unhide': 'Restored comment',
   'post.unpublish': 'Unpublished post',
   'user.ban': 'Banned user',
   'user.unban': 'Unbanned user',
@@ -131,6 +150,7 @@ const ACTION_LABELS: Record<string, string> = {
   'task.update': 'Edited AI task',
   'task.delete': 'Deleted AI task',
   'task.run': 'AI task ran',
+  'task.rerun': 'Re-ran an AI job',
   'task.publish': 'Published generated explore',
   'model.pull': 'Downloaded a model',
   'model.purge': 'Deleted a downloaded model',

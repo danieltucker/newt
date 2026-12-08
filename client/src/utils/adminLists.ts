@@ -26,6 +26,20 @@ export interface AdminUser {
   lastActiveAt: string | null;
 }
 
+/**
+ * The latest AI screening of a comment, or null when no moderate task has
+ * ever run on it. `reason` is the screen's one line — its verdict's reason,
+ * or the error when the run failed — and `status` says which of those it is.
+ */
+export interface AdminCommentScreening {
+  status: string;
+  verdict: string;
+  category: string;
+  confidence: number;
+  reason: string;
+  at: string;
+}
+
 export interface AdminComment {
   id: string;
   author: string;
@@ -38,6 +52,12 @@ export interface AdminComment {
   replies: number;
   edits: number;
   deleted: boolean;
+  /** Hidden by a moderation run — the model's or an admin's, one column. */
+  hidden: boolean;
+  hiddenReason: string;
+  screening: AdminCommentScreening | null;
+  /** Open reports naming this comment. The truthful count the row's chip reads. */
+  openReports: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -110,10 +130,16 @@ export function userSortValue(u: AdminUser, key: UserSort): string | number {
 
 // ── The comment and post lists ────────────────────────────────────────────
 // Both are moderation queues, so both filter on the two things a moderator
-// actually narrows by - who can see it, and whether it is still there.
+// actually narrows by - who can see it, and whether it is still there - plus
+// the two the AI screen contributes: whether the model flagged it, and
+// whether it is hidden. "AI-flagged" is review-or-hide only; an allow verdict
+// is the boring majority and a chip row full of it would teach everyone to
+// ignore the chip row.
 
 export type CommentSort = 'posted' | 'author' | 'replies' | 'edits';
-export type CommentFilter = 'all' | 'public' | 'friends' | 'private' | 'replies' | 'edited' | 'deleted';
+export type CommentFilter =
+  | 'all' | 'public' | 'friends' | 'private' | 'replies' | 'edited'
+  | 'aiFlagged' | 'hidden' | 'deleted';
 
 export function matchesCommentFilter(c: AdminComment, f: CommentFilter): boolean {
   switch (f) {
@@ -122,6 +148,9 @@ export function matchesCommentFilter(c: AdminComment, f: CommentFilter): boolean
     case 'private': return c.visibility === 'private';
     case 'replies': return c.isReply;
     case 'edited': return c.edits > 0;
+    case 'aiFlagged': return !!c.screening
+      && (c.screening.verdict === 'review' || c.screening.verdict === 'hide');
+    case 'hidden': return c.hidden;
     case 'deleted': return c.deleted;
     default: return true;
   }

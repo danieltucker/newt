@@ -333,6 +333,15 @@ model AiJob {
   // unscored rows surface first rather than passing as certainties.
   confidence Float  @default(0)
 
+  // The model's raw reply, kept where looking at it is the actionable thing:
+  // a verdict that is not "allow" (the stored reason is a summary of it), and
+  // a reply that could not be parsed at all — "the model did not return a
+  // readable verdict" is only diagnosable if you can see what it returned
+  // instead. Truncated on write in lib/ai/queue.ts; empty is the common state,
+  // and only the queue panel reads it. Deliberately not indexed: it is looked
+  // at by id, never searched.
+  rawResponse String @default("")
+
   // Why it ended up as it did. For 'skipped' this is the interesting field:
   // "already explored", "below threshold", "over budget".
   note String @default("")

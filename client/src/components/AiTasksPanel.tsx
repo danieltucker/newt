@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  AiTask, AiOptions, AiJob, QueueStats, TaskKind, TriggerConfig, AutoPublish,
+  AiTask, AiOptions, AiJob, QueueStats, TaskKind, TriggerConfig, AutoPublish, TaskPreset,
   aiOptions, listTasks, createTask, updateTask, deleteTask,
-  listJobs, runScheduledPass, publishThread, discardThread,
+  listJobs, runScheduledPass, publishThread, discardThread, rerunJob,
 } from '../services/aiTasks';
 import { apiErrorText } from '../services/api';
 import SiteModelsPanel from './SiteModelsPanel';
@@ -259,8 +259,25 @@ function TaskForm({ kind, task, options, onCancel, onSaved }: {
   // in this box is exactly what will run. See promptToStore.
   const [prompt, setPrompt] = useState(task?.prompt || fallbackPrompt);
   const [trigger, setTrigger] = useState<TriggerConfig>(task?.trigger ?? options.defaultTrigger);
+  // The preset the form was last filled from, for showing its blurb. Cleared
+  // the moment a field is hand-edited: after that the admin is writing, not
+  // picking, and a stale "this is the zero-tolerance screen" under an edited
+  // prompt would be a lie.
+  const [preset, setPreset] = useState<TaskPreset | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  const presets = (options.presets ?? []).filter(p => p.kind === kind);
+
+  function applyPreset(p: TaskPreset) {
+    setPreset(p);
+    setPrompt(p.prompt);
+    // The preset's opinion about the configuration, merged over whatever is
+    // in the form — a partial never resets a field it does not name.
+    setTrigger(t => ({ ...t, ...p.trigger }));
+    // An unnamed task gets the preset's name; a named one keeps its name.
+    if (!label.trim()) setLabel(p.label);
+  }
 
   async function save() {
     setBusy(true);
@@ -290,12 +307,39 @@ function TaskForm({ kind, task, options, onCancel, onSaved }: {
         />
       </label>
 
+      {/* Creating only. A preset in edit mode would silently replace a prompt
+          somebody tuned; here it is a starting point, and every field below
+          stays editable. The stored row does not remember which preset it
+          came from — see lib/ai/presets.ts on the server. */}
+      {!task && presets.length > 0 && (
+        <div className={styles.field}>
+          <span className={styles.fieldLabel}>Start from a preset</span>
+          <div className={styles.presetRow}>
+            {presets.map(p => (
+              <button
+                key={p.id}
+                type="button"
+                className={`${styles.presetBtn} ${preset?.id === p.id ? styles.presetActive : ''}`}
+                onClick={() => applyPreset(p)}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <span className={styles.hint}>
+            {preset
+              ? preset.blurb
+              : 'A prompt plus a recommended configuration, filled into the fields below. Everything stays editable.'}
+          </span>
+        </div>
+      )}
+
       <label className={styles.field}>
         <span className={styles.fieldLabel}>Prompt</span>
         <textarea
           className={styles.textarea}
           value={prompt}
-          onChange={e => setPrompt(e.target.value)}
+          onChange={e => { setPrompt(e.target.value); setPreset(null); }}
           maxLength={options.limits.prompt}
           rows={12}
           placeholder={fallbackPrompt}
@@ -307,7 +351,7 @@ function TaskForm({ kind, task, options, onCancel, onSaved }: {
             <button
               type="button"
               className={styles.linkBtn}
-              onClick={() => setPrompt(fallbackPrompt)}
+              onClick={() => { setPrompt(fallbackPrompt); setPreset(null); }}
             >
               Reset to the default
             </button>
@@ -656,6 +700,8 @@ function JobRow({ job, onChanged, onNotice }: {
     } finally { setBusy(false); }
   }
 
+  const rerunnable = job.status === 'failed' || job.status === 'skipped';
+
   return (
     <div className={styles.row}>
       <div className={styles.rowHead}>
@@ -672,6 +718,48 @@ function JobRow({ job, onChanged, onNotice }: {
       </div>
 
       {job.note && <div className={styles.triggers}>{job.note}</div>}
+
+      {/* What a moderation job screened. The row used to carry only the
+          comment's id, which answers nothing — the first question a failed or
+          flagged screening raises is *which comment*, and now it is one click
+          from the article it sits on. Null with a subjectId means the comment
+          is gone entirely (hard-deleted, nothing left to tombstone). */}
+      {job.task?.kind === 'moderate' && job.subjectId && (
+        <div className={styles.subject}>
+          {job.subject ? (
+            <>
+              Screened <strong>@{job.subject.author}</strong>
+              {job.subject.articleUrl && (
+                <>
+                  {' on '}
+                  <a
+                    className={styles.subjectLink}
+                    href={job.subject.articleUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {job.subject.articleTitle || job.subject.articleUrl}
+                  </a>
+                </>
+              )}
+              {job.subject.deleted && <span className={styles.subjectState}> — deleted</span>}
+              {!job.subject.deleted && job.subject.hidden && <span className={styles.subjectState}> — hidden</span>}
+              {job.subject.snippet && <span className={styles.subjectSnippet}>“{job.subject.snippet}”</span>}
+            </>
+          ) : 'the comment it screened is no longer there'}
+        </div>
+      )}
+
+      {/* What the model actually returned, for the rows where seeing it is the
+          point: an unparseable reply ("did not return a readable verdict" is
+          the diagnosis half — this is the other half) and review/hide verdicts
+          worth arguing with. Collapsed by default; most rows never have it. */}
+      {job.rawResponse && (
+        <details className={styles.raw}>
+          <summary>What the model returned</summary>
+          <pre>{job.rawResponse}</pre>
+        </details>
+      )}
 
       {/* Only a generated thread gets these, and only before it is published.
           The two verbs are the whole human-in-the-loop step. */}
@@ -695,6 +783,24 @@ function JobRow({ job, onChanged, onNotice }: {
             onClick={() => act(() => discardThread(job.threadId!), 'Discarded.')}
           >
             Discard
+          </button>
+        </div>
+      )}
+
+      {/* The endpoint was down or the prompt was wrong — both are fixable, and
+          before this the only remedy was to wait for the next comment to
+          queue the same work again. Failed and skipped only: a finished job's
+          result is the thing on the panel. */}
+      {rerunnable && (
+        <div className={styles.rowActions}>
+          <button
+            type="button"
+            className={styles.btn}
+            disabled={busy}
+            onClick={() => act(() => rerunJob(job.id), 'Re-queued. It will run on the next tick.')}
+            title="Run this job again with a fresh attempt budget"
+          >
+            Re-run
           </button>
         </div>
       )}

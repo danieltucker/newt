@@ -258,6 +258,12 @@ export interface AdminThreadComment {
   body: string;
   visibility: CommentVisibility;
   deleted: boolean;
+  /** Hidden by a moderation run — the model's or an admin's. */
+  hidden: boolean;
+  hiddenReason: string;
+  /** Open reports naming this comment. Drives the "reported" mark, so the
+   *  mark is a fact about the comment rather than about which row was opened. */
+  openReports: number;
   edits: number;
   createdAt: string;
   updatedAt: string;

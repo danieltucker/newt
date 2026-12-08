@@ -10,10 +10,12 @@ import {
   TASK_KINDS, isTaskKind, MAX_PROMPT, MAX_LABEL, AUTO_PUBLISH,
   readTrigger, writeTrigger, defaultTrigger, publishesImmediately,
 } from '../lib/ai/tasks';
-import { EXPLORE_PROMPT_DEFAULT, MODERATE_PROMPT_DEFAULT } from '../lib/ai/prompts';
+import { EXPLORE_PROMPT_DEFAULT, MODERATE_PROMPT_DEFAULT, RELATE_PROMPT_DEFAULT } from '../lib/ai/prompts';
+import { TASK_PRESETS } from '../lib/ai/presets';
 import { enqueue, queueStats } from '../lib/ai/queue';
 import { runScheduledPass } from '../lib/ai/triggers';
 import { listModels, pullModel, deleteModel, currentPull } from '../lib/ai/ollama';
+import { excerptOf } from '../lib/blog';
 
 /**
  * Admin → AI. The tasks the instance runs, the queue behind them, and the
@@ -35,9 +37,15 @@ const probeLimiter = perUserLimiter({
   message: 'Too many model-box requests — wait a moment.',
 });
 
+// The per-kind defaults, written into a row when the prompt box is saved
+// empty. Relate joins here now that the panel offers it the same "empty means
+// default" behaviour the other two kinds have always had — before, a relate
+// task saved with an empty box stored "", and the default only appeared at
+// generation time, which is exactly the split promptToStore exists to avoid.
 const DEFAULT_PROMPTS: Record<string, string> = {
   explore: EXPLORE_PROMPT_DEFAULT,
   moderate: MODERATE_PROMPT_DEFAULT,
+  relate: RELATE_PROMPT_DEFAULT,
 };
 
 /**
@@ -108,6 +116,9 @@ router.get('/options', async (_req: AuthRequest, res: Response): Promise<void> =
     res.json({
       kinds: TASK_KINDS,
       defaultPrompts: DEFAULT_PROMPTS,
+      // The gallery the task form offers as a starting point: a prompt plus a
+      // recommended trigger configuration, per kind. See lib/ai/presets.ts.
+      presets: TASK_PRESETS,
       defaultTrigger: defaultTrigger(),
       autoPublishOptions: AUTO_PUBLISH,
       configured: await siteModelConfigured(),
@@ -308,6 +319,44 @@ router.post('/scheduled-pass', probeLimiter, async (_req: AuthRequest, res: Resp
 
 // ── The queue ───────────────────────────────────────────────────────────────
 
+/**
+ * What a moderation job screened, in the words the queue panel renders.
+ *
+ * The job row carries a comment *id*, which is the right key and no answer at
+ * all: "which comment did the model just rule on" is the first question a
+ * failed or flagged screening raises, and the id cannot answer it. Resolved in
+ * one query for the whole page, same as the admin comment list's enrichment.
+ * A comment that is gone entirely (hard-deleted, no replies to tombstone) is
+ * simply absent from the map — the panel says so from the subjectId it still
+ * has.
+ */
+async function moderationSubjects(ids: string[]): Promise<Map<string, {
+  author: string;
+  snippet: string;
+  articleTitle: string;
+  articleUrl: string;
+  deleted: boolean;
+  hidden: boolean;
+}>> {
+  const rows = await prisma.comment.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true, articleTitle: true, articleUrl: true, body: true,
+      deletedAt: true, hiddenAt: true,
+      user: { select: { username: true } },
+    },
+  });
+  return new Map(rows.map(c => [c.id, {
+    author: c.user.username,
+    // A tombstone has no body left to excerpt; the flags say what happened.
+    snippet: c.deletedAt ? '' : excerptOf(c.body, 160),
+    articleTitle: c.articleTitle,
+    articleUrl: c.articleUrl,
+    deleted: c.deletedAt !== null,
+    hidden: c.hiddenAt !== null,
+  }]));
+}
+
 router.get('/jobs', async (req: AuthRequest, res: Response): Promise<void> => {
   const { status, kind } = req.query as Record<string, string | undefined>;
   try {
@@ -321,16 +370,116 @@ router.get('/jobs', async (req: AuthRequest, res: Response): Promise<void> => {
       select: {
         id: true, status: true, trigger: true, articleUrl: true, subjectId: true,
         threadId: true, note: true, verdict: true, category: true, confidence: true,
+        rawResponse: true,
         attempts: true, createdAt: true, finishedAt: true,
         task: { select: { id: true, kind: true, label: true } },
       },
     });
+    const subjectIds = rows
+      .filter(r => r.task?.kind === 'moderate' && r.subjectId)
+      .map(r => r.subjectId);
+    const subjects = subjectIds.length > 0 ? await moderationSubjects([...new Set(subjectIds)]) : new Map();
     res.json({
-      jobs: rows.map(r => ({ ...r, createdAt: r.createdAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null })),
+      jobs: rows.map(r => ({
+        ...r,
+        createdAt: r.createdAt.toISOString(),
+        finishedAt: r.finishedAt?.toISOString() ?? null,
+        // Only a moderation job has a subject worth resolving; the others are
+        // about an article (articleUrl) or the window (relate), and the panel
+        // reads those off the fields already on the row.
+        subject: r.task?.kind === 'moderate' && r.subjectId
+          ? (subjects.get(r.subjectId) ?? null)
+          : null,
+      })),
       stats: await queueStats(),
     });
   } catch (err) {
     fail(res, err, 'List AI jobs error');
+  }
+});
+
+/** Re-running spends model time and rewrites a row; throttled per admin. */
+const rerunLimiter = perUserLimiter({
+  windowMs: 10 * 60_000,
+  max: 60,
+  message: 'Too many reruns — wait a moment.',
+});
+
+/**
+ * Re-run a job that failed or was skipped.
+ *
+ * Resets the row in place rather than enqueuing a copy: the queue's history is
+ * one row per unit of work, and the per-call record of what went wrong lives
+ * in SiteModelUsage either way. The attempts counter goes back to zero because
+ * the point of a rerun is usually "the endpoint is back" or "the prompt is
+ * fixed" — a fresh budget, not the remainder of the old one.
+ *
+ * Only failed and skipped jobs: a queued or running job is already being
+ * worked, and a *done* job's result is the thing on the panel — rerunning it
+ * would spend a generation to produce a second answer to a question that was
+ * already answered. The explore article button (`/tasks/:id/run`) remains the
+ * way to ask for another thread on purpose.
+ */
+router.post('/jobs/:id/rerun', rerunLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const job = await prisma.aiJob.findUnique({
+      where: { id: req.params.id },
+      select: {
+        id: true, status: true, note: true, taskId: true,
+        task: { select: { id: true, kind: true, label: true, enabled: true } },
+      },
+    });
+    if (!job) { res.status(404).json({ error: 'Not found' }); return; }
+    if (job.status === 'queued' || job.status === 'running') {
+      res.status(409).json({ error: 'That job is already in the queue.' }); return;
+    }
+    if (job.status === 'done') {
+      res.status(409).json({ error: 'That job finished — its result is in the list above.' }); return;
+    }
+    // claimNext only ever claims jobs of an *enabled* task, so rerunning one
+    // of a paused task would park the row in the queue forever. Say so instead.
+    if (!job.task?.enabled) {
+      res.status(409).json({ error: 'That task is paused. Resume it before re-running its jobs.' }); return;
+    }
+    if (!(await siteModelConfigured())) {
+      res.status(400).json({ error: 'No site model is configured. Add one in Admin → AI → Models.' }); return;
+    }
+
+    await prisma.$transaction(async tx => {
+      await tx.aiJob.update({
+        where: { id: job.id },
+        data: {
+          status: 'queued',
+          attempts: 0,
+          startedAt: null,
+          finishedAt: null,
+          // The previous attempt's story is history now — the row is a fresh
+          // unit of work, and keeping the old note beside the new one would
+          // have it describing whichever failure was written last.
+          note: '',
+          verdict: '',
+          category: '',
+          confidence: 0,
+          rawResponse: '',
+        },
+      });
+      await recordAdminAction(tx, {
+        actorId: req.userId!,
+        actorUsername: req.username ?? 'unknown',
+        action: ADMIN_ACTIONS.aiJobRerun,
+        targetType: 'aiJob',
+        targetId: job.id,
+        targetLabel: job.task?.label || job.task?.kind || 'AI job',
+        metadata: {
+          kind: job.task?.kind,
+          previousStatus: job.status,
+          previousNote: job.note.slice(0, 200),
+        },
+      });
+    });
+    res.status(202).json({ ok: true });
+  } catch (err) {
+    fail(res, err, 'Rerun AI job error');
   }
 });
 

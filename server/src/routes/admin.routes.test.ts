@@ -26,12 +26,13 @@ function signedIn(isAdmin = true) {
 
 const AT = new Date('2026-12-08T00:00:00Z');
 
-function commentRow(id: string) {
+function commentRow(id: string, over: Record<string, unknown> = {}) {
   return {
     id, articleTitle: 'A story', articleUrl: 'https://x.example/a', title: null,
     body: '<p>Body text</p>', visibility: 'public', parentId: null,
-    deletedAt: null, createdAt: AT, updatedAt: AT,
+    deletedAt: null, hiddenAt: null, hiddenReason: '', createdAt: AT, updatedAt: AT,
     user: { username: 'maren' }, _count: { replies: 1, revisions: 2 },
+    ...over,
   };
 }
 
@@ -47,6 +48,11 @@ beforeEach(() => {
   resetPrismaMock();
   clearTrustCache();
   signedIn();
+  // The comments list reads two enrichment tables per page (latest screening,
+  // open reports). groupBy's mock default is {} rather than [], so the ones
+  // these routes call are stubbed here rather than in every test.
+  prismaMock.aiJob.findMany.mockResolvedValue([]);
+  prismaMock.report.groupBy.mockResolvedValue([]);
 });
 
 describe('access', () => {
@@ -54,6 +60,176 @@ describe('access', () => {
     expect((await request(app).get('/api/v1/admin/comments')).status).toBe(401);
     signedIn(false);
     expect((await request(app).get('/api/v1/admin/comments').set(auth)).status).toBe(403);
+  });
+
+  it('covers the moderation writes with the same guard', async () => {
+    expect((await request(app).post('/api/v1/admin/comments/c1/hide').send({})).status).toBe(401);
+    expect((await request(app).post('/api/v1/admin/comments/c1/unhide').send({})).status).toBe(401);
+    expect((await request(app).post('/api/v1/admin/comments/c1/reply').send({ body: '<p>hi</p>' })).status).toBe(401);
+    signedIn(false);
+    expect((await request(app).post('/api/v1/admin/comments/c1/hide').set(auth).send({})).status).toBe(403);
+  });
+});
+
+describe('GET /api/v1/admin/comments enrichment', () => {
+  it('carries hidden state, the latest screening and open-report counts', async () => {
+    prismaMock.comment.findMany.mockResolvedValue([
+      commentRow('c1', { hiddenAt: AT, hiddenReason: 'spam: buy followers' }),
+      commentRow('c2'),
+    ]);
+    prismaMock.aiJob.findMany.mockResolvedValue([
+      {
+        subjectId: 'c1', status: 'done', verdict: 'hide', category: 'spam',
+        confidence: 0.9, note: 'buy followers', finishedAt: AT, createdAt: AT,
+      },
+    ]);
+    prismaMock.report.groupBy.mockResolvedValue([{ targetId: 'c2', _count: { _all: 2 } }]);
+    const { body } = await request(app).get('/api/v1/admin/comments').set(auth);
+    expect(body.comments[0]).toMatchObject({
+      id: 'c1', hidden: true, hiddenReason: 'spam: buy followers',
+    });
+    expect(body.comments[0].screening).toMatchObject({
+      status: 'done', verdict: 'hide', category: 'spam', reason: 'buy followers',
+    });
+    expect(body.comments[0].openReports).toBe(0);
+    // The row with no screening and no reports reads as null and zero, not
+    // undefined — the chips key off both.
+    expect(body.comments[1]).toMatchObject({ id: 'c2', hidden: false, screening: null, openReports: 2 });
+  });
+});
+
+describe('GET /api/v1/admin/comments/thread', () => {
+  it('marks hidden comments and counts open reports per node', async () => {
+    prismaMock.comment.findUnique.mockResolvedValue({ articleKey: 'k1' });
+    prismaMock.comment.findMany.mockResolvedValue([
+      commentRow('c1', { hiddenAt: AT, hiddenReason: 'spam: buy followers' }),
+    ]);
+    prismaMock.report.groupBy.mockResolvedValue([{ targetId: 'c1', _count: { _all: 1 } }]);
+    const { body } = await request(app).get('/api/v1/admin/comments/thread?commentId=c1').set(auth);
+    expect(body.comments[0]).toMatchObject({
+      id: 'c1', hidden: true, hiddenReason: 'spam: buy followers', openReports: 1,
+    });
+  });
+});
+
+describe('POST /api/v1/admin/comments/:id/hide', () => {
+  function audits(): Record<string, unknown>[] {
+    return prismaMock.adminAction.create.mock.calls.map(c => c[0].data);
+  }
+
+  it('hides a live comment, reversibly, and records it', async () => {
+    prismaMock.comment.findUnique.mockResolvedValue(commentRow('c1'));
+    const res = await request(app).post('/api/v1/admin/comments/c1/hide').set(auth).send({});
+    expect(res.status).toBe(200);
+    const [arg] = prismaMock.comment.update.mock.calls[0];
+    expect(arg.where).toEqual({ id: 'c1' });
+    expect(arg.data.hiddenAt).toBeInstanceOf(Date);
+    expect(arg.data.hiddenReason).toBe('hidden by @root');
+    // The same column an enforcing task writes, and never deletedAt — the
+    // tombstone stays the author's mark.
+    expect(arg.data.deletedAt).toBeUndefined();
+    expect(audits()[0]).toMatchObject({ action: 'comment.hide', targetType: 'comment', targetId: 'c1' });
+  });
+
+  it('carries the moderator’s reason, trimmed', async () => {
+    prismaMock.comment.findUnique.mockResolvedValue(commentRow('c1'));
+    await request(app).post('/api/v1/admin/comments/c1/hide').set(auth).send({ reason: '  out of line  ' });
+    expect(prismaMock.comment.update.mock.calls[0][0].data.hiddenReason).toBe('out of line');
+  });
+
+  it('refuses a deleted comment and one that is already hidden', async () => {
+    prismaMock.comment.findUnique.mockResolvedValue(commentRow('c1', { deletedAt: AT }));
+    expect((await request(app).post('/api/v1/admin/comments/c1/hide').set(auth).send({})).status).toBe(409);
+    prismaMock.comment.findUnique.mockResolvedValue(commentRow('c1', { hiddenAt: AT }));
+    expect((await request(app).post('/api/v1/admin/comments/c1/hide').set(auth).send({})).status).toBe(409);
+    expect(prismaMock.comment.update).not.toHaveBeenCalled();
+  });
+
+  it('404s when the comment is gone and rejects a non-string reason', async () => {
+    expect((await request(app).post('/api/v1/admin/comments/nope/hide').set(auth).send({})).status).toBe(404);
+    prismaMock.comment.findUnique.mockResolvedValue(commentRow('c1'));
+    expect((await request(app).post('/api/v1/admin/comments/c1/hide').set(auth).send({ reason: 42 })).status).toBe(400);
+  });
+});
+
+describe('POST /api/v1/admin/comments/:id/unhide', () => {
+  it('restores a hidden comment and records what it had said', async () => {
+    prismaMock.comment.findUnique.mockResolvedValue(
+      commentRow('c1', { hiddenAt: AT, hiddenReason: 'spam: buy followers' }),
+    );
+    const res = await request(app).post('/api/v1/admin/comments/c1/unhide').set(auth);
+    expect(res.status).toBe(200);
+    expect(prismaMock.comment.update.mock.calls[0][0].data).toEqual({ hiddenAt: null, hiddenReason: '' });
+    const audit = prismaMock.adminAction.create.mock.calls[0][0].data;
+    expect(audit).toMatchObject({ action: 'comment.unhide', targetType: 'comment', targetId: 'c1' });
+    // The override is the number the shadow-mode experiment is measured by,
+    // so the audit row keeps what the screen had said.
+    expect((audit.metadata as Record<string, unknown>).previousReason).toBe('spam: buy followers');
+  });
+
+  it('refuses a comment that is not hidden, and a deleted one', async () => {
+    prismaMock.comment.findUnique.mockResolvedValue(commentRow('c1'));
+    expect((await request(app).post('/api/v1/admin/comments/c1/unhide').set(auth)).status).toBe(409);
+    prismaMock.comment.findUnique.mockResolvedValue(commentRow('c1', { deletedAt: AT, hiddenAt: AT }));
+    expect((await request(app).post('/api/v1/admin/comments/c1/unhide').set(auth)).status).toBe(409);
+    expect(prismaMock.comment.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/v1/admin/comments/:id/reply', () => {
+  function parent(over: Record<string, unknown> = {}) {
+    return {
+      id: 'c1', articleKey: 'k1', articleUrl: 'https://x.example/a', articleTitle: 'A story',
+      visibility: 'friends', deletedAt: null, hiddenAt: null, userId: 'u-other', ...over,
+    };
+  }
+
+  it('posts as the admin, in the thread’s own tier, and notifies the author', async () => {
+    prismaMock.comment.findUnique.mockResolvedValue(parent());
+    prismaMock.comment.create.mockResolvedValue({ id: 'r1' });
+    const res = await request(app).post('/api/v1/admin/comments/c1/reply').set(auth)
+      .send({ body: '<p>Handled — thanks for flagging it.</p>' });
+    expect(res.status).toBe(201);
+    const [arg] = prismaMock.comment.create.mock.calls[0];
+    expect(arg.data).toMatchObject({
+      userId: ADMIN, parentId: 'c1', articleKey: 'k1',
+      articleUrl: 'https://x.example/a', articleTitle: 'A story',
+      // The thread's tier, not a choice: a friends thread stays friends.
+      visibility: 'friends',
+    });
+    expect(arg.data.body).toContain('Handled');
+    expect(prismaMock.notification.create.mock.calls[0][0].data).toMatchObject({
+      userId: 'u-other', type: 'comment_reply', actorId: ADMIN, commentId: 'r1',
+    });
+  });
+
+  it('sanitizes like any comment body', async () => {
+    prismaMock.comment.findUnique.mockResolvedValue(parent());
+    prismaMock.comment.create.mockResolvedValue({ id: 'r1' });
+    await request(app).post('/api/v1/admin/comments/c1/reply').set(auth)
+      .send({ body: '<p>ok</p><script>steal()</script>' });
+    const body = prismaMock.comment.create.mock.calls[0][0].data.body as string;
+    expect(body).toContain('ok');
+    expect(body).not.toContain('script');
+  });
+
+  it('refuses deleted and hidden parents — a reply under a hidden comment is an orphan', async () => {
+    prismaMock.comment.findUnique.mockResolvedValue(parent({ deletedAt: AT }));
+    expect((await request(app).post('/api/v1/admin/comments/c1/reply').set(auth).send({ body: '<p>hi</p>' })).status).toBe(409);
+    prismaMock.comment.findUnique.mockResolvedValue(parent({ hiddenAt: AT }));
+    expect((await request(app).post('/api/v1/admin/comments/c1/reply').set(auth).send({ body: '<p>hi</p>' })).status).toBe(409);
+    expect(prismaMock.comment.create).not.toHaveBeenCalled();
+  });
+
+  it('validates the body like the public comment route does', async () => {
+    prismaMock.comment.findUnique.mockResolvedValue(parent());
+    expect((await request(app).post('/api/v1/admin/comments/c1/reply').set(auth).send({ body: 42 })).status).toBe(400);
+    expect((await request(app).post('/api/v1/admin/comments/c1/reply').set(auth).send({ body: '<p><br></p>' })).status).toBe(400);
+    expect(prismaMock.comment.create).not.toHaveBeenCalled();
+  });
+
+  it('404s when the parent is gone', async () => {
+    expect((await request(app).post('/api/v1/admin/comments/nope/reply').set(auth).send({ body: '<p>hi</p>' })).status).toBe(404);
   });
 });
 

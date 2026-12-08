@@ -193,6 +193,8 @@ const COMMENT_FILTER_LABELS: Record<CommentFilter, string> = {
   private: 'Private',
   replies: 'Replies',
   edited: 'Edited',
+  aiFlagged: 'AI-flagged',
+  hidden: 'Hidden',
   deleted: 'Deleted',
 };
 
@@ -520,12 +522,17 @@ type RemovalOutcome = 'tombstoned' | 'removed' | null;
 // entirely on what it answers - and the report's snapshot can only hold the one
 // comment.
 
-function CommentThread({ commentId, url, highlightId, onViewProfile, onRemove }: {
+function CommentThread({ commentId, url, highlightId, reloadKey, onViewProfile, onRemove }: {
   // Either identifies the thread. `url` is the fallback for a report whose
   // comment has since been deleted, which is exactly when context matters most.
   commentId?: string;
   url?: string | null;
   highlightId?: string;
+  // Bumped by the caller after an action that changes the thread — a posted
+  // reply, a hide, a restore — so the view refetches instead of mirroring
+  // state it cannot know. Deletion still mirrors (see remove below); the rest
+  // of the thread is untouched by it.
+  reloadKey?: number;
   onViewProfile?: (username: string) => void;
   onRemove?: (id: string) => Promise<RemovalOutcome>;
 }) {
@@ -544,7 +551,8 @@ function CommentThread({ commentId, url, highlightId, onViewProfile, onRemove }:
       .then(d => { if (!cancelled) { setThread(d); setState('ready'); } })
       .catch(() => { if (!cancelled) setState('error'); });
     return () => { cancelled = true; };
-  }, [query]);
+    // reloadKey is in the deps on purpose: bumping it refetches.
+  }, [query, reloadKey]);
 
   async function remove(id: string) {
     if (!onRemove) return;
@@ -631,7 +639,29 @@ function ThreadNodes({ nodes, depth, highlightId, removingId, onViewProfile, onR
               <Handle username={n.author} onView={onViewProfile} />
               <VisibilityChip visibility={n.visibility} />
               {n.edits > 0 && <span className={styles.threadEdits}>{n.edits} edit{n.edits === 1 ? '' : 's'}</span>}
-              {n.id === highlightId && <span className={styles.threadReported}>reported</span>}
+              {/* A fact about the comment, not about which row was opened:
+                  open reports, counted server-side. This used to key off
+                  highlightId, which meant every comment an admin opened in the
+                  Comments tab claimed to be reported — the mark an operator
+                  reasonably read as "the AI filed this", which no code path
+                  in the app can do. The ring (threadHighlight) still marks the
+                  comment you came for. */}
+              {n.openReports > 0 && (
+                <span
+                  className={styles.threadReported}
+                  title={`${n.openReports} open report${n.openReports === 1 ? '' : 's'} name this comment`}
+                >
+                  reported{n.openReports > 1 ? ` ×${n.openReports}` : ''}
+                </span>
+              )}
+              {n.hidden && (
+                <span
+                  className={styles.threadHidden}
+                  title={n.hiddenReason || 'Hidden by moderation — restore it from the comment panel'}
+                >
+                  hidden
+                </span>
+              )}
               <span className={styles.threadWhen} title={new Date(n.createdAt).toLocaleString()}>
                 {relativeDate(n.createdAt)}
               </span>
@@ -1250,6 +1280,12 @@ export default function AdminPage({
   // is the whole outcome of adding a block rule, and silence would hide it.
   const [notice, setNotice] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  // The reply composer: which row has it open, what is typed, and the nonce
+  // that makes an open thread refetch after an action changes what it says —
+  // a posted reply, a hide, a restore. Deletion still mirrors in place.
+  const [replyForId, setReplyForId] = useState<string | null>(null);
+  const [replyBody, setReplyBody] = useState('');
+  const [threadNonce, setThreadNonce] = useState(0);
   const [query, setQuery] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -2055,6 +2091,43 @@ export default function AdminPage({
     }
   }
 
+  // Hide / restore — the reversible pair, and the restore is the approve.
+  // Same column an enforcing moderation task writes, so the two are one state
+  // with one way back. The row updates in place; the open thread refetches
+  // through the nonce, because a hidden comment otherwise reads as ordinary
+  // there until something reloads.
+  async function setCommentHidden(c: AdminComment, hidden: boolean) {
+    setBusyId(c.id);
+    try {
+      await apiPost(`/api/v1/admin/comments/${c.id}/${hidden ? 'hide' : 'unhide'}`, {});
+      setComments(prev => prev.map(x => (x.id === c.id
+        ? { ...x, hidden, hiddenReason: '' }
+        : x)));
+      setThreadNonce(n => n + 1);
+    } catch {
+      pushError(hidden ? 'Could not hide that comment' : 'Could not restore that comment');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  // A moderator's reply, posted as themselves into the thread's own tier. The
+  // server declines deleted and hidden parents, and the composer is closed on
+  // success — the thread refetch shows the reply where it was typed from.
+  async function sendReply(c: AdminComment) {
+    setBusyId(c.id);
+    try {
+      await apiPost(`/api/v1/admin/comments/${c.id}/reply`, { body: replyBody });
+      setReplyForId(null);
+      setReplyBody('');
+      setThreadNonce(n => n + 1);
+    } catch {
+      pushError('Could not post that reply');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function unpublishPost(p: AdminBlogPost) {
     setBusyId(p.id);
     try {
@@ -2801,6 +2874,11 @@ export default function AdminPage({
                     const toggle = () => {
                       setOpenCommentId(id => (id === c.id ? null : c.id));
                       setConfirmDeleteId(null);
+                      // The composer belongs to the row it was opened on;
+                      // moving to another row closes it rather than carrying
+                      // half-typed text into a different thread.
+                      setReplyForId(null);
+                      setReplyBody('');
                     };
                     return (
                       <Fragment key={c.id}>
@@ -2832,6 +2910,42 @@ export default function AdminPage({
                                 edited
                               </span>
                             )}
+                            {/* What the AI screen thought, when it thought
+                                something worth a mark: review and hide only —
+                                an allow is the boring majority, and a chip row
+                                full of it would teach everyone to ignore it. */}
+                            {c.screening && (c.screening.verdict === 'review' || c.screening.verdict === 'hide') && (
+                              <span
+                                className={`${styles.aiBadge} ${c.screening.verdict === 'hide' ? styles.aiHide : styles.aiReview}`}
+                                title={[
+                                  `AI screen: ${c.screening.verdict}`,
+                                  c.screening.category,
+                                  c.screening.confidence > 0 ? `${Math.round(c.screening.confidence * 100)}% confidence` : '',
+                                  c.screening.reason,
+                                ].filter(Boolean).join(' · ')}
+                              >
+                                AI: {c.screening.verdict}
+                              </span>
+                            )}
+                            {c.hidden && (
+                              <span
+                                className={styles.hiddenBadge}
+                                title={c.hiddenReason ? `Hidden — ${c.hiddenReason}` : 'Hidden by moderation'}
+                              >
+                                hidden
+                              </span>
+                            )}
+                            {/* The truthful count: open reports naming this
+                                comment, server-side. Not the highlight mark
+                                this tab used to borrow from the Reports tab. */}
+                            {c.openReports > 0 && (
+                              <span
+                                className={styles.reportedBadge}
+                                title={`${c.openReports} open report${c.openReports === 1 ? '' : 's'} name this comment`}
+                              >
+                                reported{c.openReports > 1 ? ` ×${c.openReports}` : ''}
+                              </span>
+                            )}
                           </td>
                           <td className={`${styles.emailCell} ${styles.dropNarrow}`} onClick={e => e.stopPropagation()}>
                             <a className={styles.link} href={c.articleUrl} target="_blank" rel="noreferrer noopener">
@@ -2856,6 +2970,35 @@ export default function AdminPage({
                                 { label: 'Visibility', value: <VisibilityChip visibility={c.visibility} /> },
                                 { label: 'Replies', value: c.replies },
                                 { label: 'Edits', value: c.edits },
+                                // The screen's whole answer in one line: the
+                                // verdict with its category and confidence, or
+                                // the failure when there is no verdict — both
+                                // are things a moderator deciding what to do
+                                // with this comment needs to have read.
+                                ...(c.screening ? [{
+                                  label: 'AI screen',
+                                  value: (
+                                    <span title={c.screening.reason || undefined}>
+                                      {c.screening.verdict
+                                        ? [
+                                            c.screening.verdict,
+                                            c.screening.category,
+                                            c.screening.confidence > 0 ? `${Math.round(c.screening.confidence * 100)}%` : '',
+                                            c.screening.reason,
+                                          ].filter(Boolean).join(' · ')
+                                        : `${c.screening.status} — ${c.screening.reason}`}
+                                      {' · '}{relativeDate(c.screening.at)}
+                                    </span>
+                                  ),
+                                }] : []),
+                                ...(c.hidden ? [{
+                                  label: 'Hidden',
+                                  value: <span title={c.hiddenReason || undefined}>{c.hiddenReason || 'by moderation'}</span>,
+                                }] : []),
+                                ...(c.openReports > 0 ? [{
+                                  label: 'Open reports',
+                                  value: `${c.openReports} — see the Reports tab`,
+                                }] : []),
                                 { label: 'Posted', value: new Date(c.createdAt).toLocaleString() },
                                 ...(c.updatedAt !== c.createdAt
                                   ? [{ label: 'Last edited', value: new Date(c.updatedAt).toLocaleString() }]
@@ -2863,40 +3006,119 @@ export default function AdminPage({
                               ]}
                               actions={c.deleted ? (
                                 <span className={styles.mutedText}>Already removed</span>
-                              ) : confirmDeleteId === c.id ? (
+                              ) : (
                                 <>
+                                  {/* The reversible pair, in the order the
+                                      decision runs: restore when hidden (the
+                                      approve), hide when not. No confirm on
+                                      either — both are undoable, and a confirm
+                                      dialog on the safe action conditions
+                                      people to click through the one on the
+                                      unsafe action. */}
+                                  {c.hidden ? (
+                                    <button
+                                      className={styles.adminToggle}
+                                      onClick={() => setCommentHidden(c, false)}
+                                      disabled={busyId === c.id}
+                                      title="Restore this comment — it goes back to everyone who could see it before, intact"
+                                    >
+                                      Restore
+                                    </button>
+                                  ) : (
+                                    <button
+                                      className={styles.adminToggle}
+                                      onClick={() => setCommentHidden(c, true)}
+                                      disabled={busyId === c.id}
+                                      title="Hide reversibly — readers stop seeing it, and you can restore it any time. Nothing is deleted."
+                                    >
+                                      Hide
+                                    </button>
+                                  )}
+                                  {confirmDeleteId === c.id ? (
+                                    <>
+                                      <button
+                                        className={`${styles.adminToggle} ${styles.deleteConfirmBtn}`}
+                                        onClick={() => deleteComment(c)}
+                                        disabled={busyId === c.id}
+                                      >
+                                        {c.replies > 0 ? 'Remove the text' : 'Delete for good'}
+                                      </button>
+                                      <button className={styles.adminToggle} onClick={() => setConfirmDeleteId(null)}>
+                                        Cancel
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <button
+                                      className={`${styles.adminToggle} ${styles.banBtn}`}
+                                      onClick={() => setConfirmDeleteId(c.id)}
+                                      disabled={busyId === c.id}
+                                      title={c.replies > 0
+                                        ? 'Remove the content; the thread below it is kept'
+                                        : 'Permanently delete this comment'}
+                                    >
+                                      Delete
+                                    </button>
+                                  )}
                                   <button
-                                    className={`${styles.adminToggle} ${styles.deleteConfirmBtn}`}
-                                    onClick={() => deleteComment(c)}
-                                    disabled={busyId === c.id}
+                                    className={styles.adminToggle}
+                                    onClick={() => setReplyForId(id => (id === c.id ? null : c.id))}
+                                    disabled={busyId === c.id || c.hidden}
+                                    title={c.hidden
+                                      ? 'Restore the comment before replying to it'
+                                      : `Reply to @${c.author} as @${currentUsername}`}
                                   >
-                                    {c.replies > 0 ? 'Remove the text' : 'Delete for good'}
-                                  </button>
-                                  <button className={styles.adminToggle} onClick={() => setConfirmDeleteId(null)}>
-                                    Cancel
+                                    {replyForId === c.id ? 'Close reply' : 'Reply'}
                                   </button>
                                 </>
-                              ) : (
-                                <button
-                                  className={`${styles.adminToggle} ${styles.banBtn}`}
-                                  onClick={() => setConfirmDeleteId(c.id)}
-                                  disabled={busyId === c.id}
-                                  title={c.replies > 0
-                                    ? 'Remove the content; the thread below it is kept'
-                                    : 'Permanently delete this comment'}
-                                >
-                                  Delete
-                                </button>
                               )}
                             >
+                              {/* The composer, above the thread it posts into.
+                                  Disabled on hidden comments because a reply
+                                  under a hidden parent reads as an orphan to
+                                  everyone else — the server refuses it too. */}
+                              {replyForId === c.id && !c.deleted && !c.hidden && (
+                                <div className={styles.replyBox}>
+                                  <textarea
+                                    className={styles.replyInput}
+                                    value={replyBody}
+                                    onChange={e => setReplyBody(e.target.value)}
+                                    rows={3}
+                                    maxLength={5000}
+                                    placeholder={`Reply to @${c.author}…`}
+                                  />
+                                  <div className={styles.replyActions}>
+                                    <button
+                                      className={`${styles.adminToggle} ${styles.replyPostBtn}`}
+                                      onClick={() => sendReply(c)}
+                                      disabled={busyId === c.id || !replyBody.trim()}
+                                    >
+                                      {busyId === c.id ? 'Posting…' : 'Post reply'}
+                                    </button>
+                                    <button
+                                      className={styles.adminToggle}
+                                      onClick={() => { setReplyForId(null); setReplyBody(''); }}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                  <span className={styles.replyHint}>
+                                    Posted as @{currentUsername} in the thread’s own visibility. The AI screen
+                                    and the explore triggers do not see it — a moderator’s word is not new
+                                    discussion.
+                                  </span>
+                                </div>
+                              )}
                               {/* Loaded with the panel, which is also why the
                                   panel is worth opening on a tombstone: what the
                                   removed comment was answering is often the whole
-                                  question. */}
+                                  question. The nonce refetches it after a hide,
+                                  a restore or a posted reply — the three things
+                                  done from here that change what the thread says. */}
                               <CommentThread
                                 commentId={c.id}
                                 url={c.articleUrl}
                                 highlightId={c.id}
+                                reloadKey={threadNonce}
                                 onViewProfile={onViewProfile}
                                 onRemove={removeThreadComment}
                               />

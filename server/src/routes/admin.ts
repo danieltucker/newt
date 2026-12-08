@@ -5,8 +5,12 @@ import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth';
 import logger from '../lib/logger';
 import { deleteCommentPreservingThread } from '../lib/commentDeletion';
 import { assembleThread } from '../lib/commentTree';
-import { canonicalArticleKey } from '../lib/comments';
+import {
+  canonicalArticleKey, sanitizeCommentHtml, isBlankHtml, commentTextLength,
+  MAX_COMMENT_BODY, MAX_COMMENT_TEXT,
+} from '../lib/comments';
 import { excerptOf } from '../lib/blog';
+import { perUserLimiter } from '../lib/rateLimit';
 import { recordAdminAction, ADMIN_ACTIONS, actionLabel, isDestructive } from '../lib/adminAudit';
 import { categoryLabel, isResolution, MAX_REPORT_NOTE } from '../lib/reports';
 import { ERROR_LOG_RETENTION_DAYS } from '../lib/errorLog';
@@ -283,6 +287,8 @@ router.get('/comments', async (req: AuthRequest, res: Response): Promise<void> =
         visibility: true,
         parentId: true,
         deletedAt: true,
+        hiddenAt: true,
+        hiddenReason: true,
         createdAt: true,
         updatedAt: true,
         user: { select: { username: true } },
@@ -290,23 +296,73 @@ router.get('/comments', async (req: AuthRequest, res: Response): Promise<void> =
       },
     });
     const page = rows.slice(0, DETAIL_LIMIT);
+
+    // Two enrichment queries for the whole page, because the three things a
+    // moderation row wants to know beyond its text all live in other tables:
+    // what the AI screen thought of it, and how many *open* reports name it.
+    // The report count is the truthful one — the Comments tab used to borrow
+    // the Reports tab's "reported" chip, which marked whichever comment was
+    // highlighted rather than whichever had been reported, so every comment
+    // an admin opened claimed to be reported.
+    const ids = page.map(c => c.id);
+    const [screenings, reports] = await Promise.all([
+      ids.length > 0 ? prisma.aiJob.findMany({
+        where: { subjectId: { in: ids }, task: { kind: 'moderate' } },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          subjectId: true, status: true, verdict: true, category: true,
+          confidence: true, note: true, finishedAt: true, createdAt: true,
+        },
+      }) : Promise.resolve([]),
+      ids.length > 0 ? prisma.report.groupBy({
+        by: ['targetId'],
+        where: { targetType: 'comment', targetId: { in: ids }, status: 'open' },
+        _count: { _all: true },
+      }) : Promise.resolve([]),
+    ]);
+
+    // Newest first, so the first row per comment is its latest screening.
+    // Failed screens are included: "the model never got a verdict on this
+    // one" is information a moderator needs, not noise to filter out.
+    const screeningBy = new Map<string, (typeof screenings)[number]>();
+    for (const s of screenings) {
+      if (!screeningBy.has(s.subjectId)) screeningBy.set(s.subjectId, s);
+    }
+    const reportedBy = new Map(reports.map(r => [r.targetId, r._count._all]));
+
     res.json({
-      comments: page.map(c => ({
-        id: c.id,
-        author: c.user.username,
-        articleTitle: c.articleTitle,
-        articleUrl: c.articleUrl,
-        title: c.title,
-        // Bodies are sanitized HTML; the table wants a short plain-text line
-        snippet: c.deletedAt ? '' : excerptOf(c.body, SNIPPET_CHARS),
-        visibility: c.visibility,
-        isReply: c.parentId !== null,
-        replies: c._count.replies,
-        edits: c._count.revisions,
-        deleted: c.deletedAt !== null,
-        createdAt: c.createdAt,
-        updatedAt: c.updatedAt,
-      })),
+      comments: page.map(c => {
+        const s = screeningBy.get(c.id);
+        return {
+          id: c.id,
+          author: c.user.username,
+          articleTitle: c.articleTitle,
+          articleUrl: c.articleUrl,
+          title: c.title,
+          // Bodies are sanitized HTML; the table wants a short plain-text line
+          snippet: c.deletedAt ? '' : excerptOf(c.body, SNIPPET_CHARS),
+          visibility: c.visibility,
+          isReply: c.parentId !== null,
+          replies: c._count.replies,
+          edits: c._count.revisions,
+          deleted: c.deletedAt !== null,
+          hidden: c.hiddenAt !== null,
+          hiddenReason: c.hiddenReason,
+          screening: s ? {
+            status: s.status,
+            verdict: s.verdict,
+            category: s.category,
+            confidence: s.confidence,
+            // The note is the screening's reason — or, on a failed run, its
+            // error. Either way it is the one line the screen has to say.
+            reason: s.note,
+            at: (s.finishedAt ?? s.createdAt).toISOString(),
+          } : null,
+          openReports: reportedBy.get(c.id) ?? 0,
+          createdAt: c.createdAt,
+          updatedAt: c.updatedAt,
+        };
+      }),
       nextCursor: rows.length > DETAIL_LIMIT ? page[page.length - 1].id : null,
     });
   } catch (err) {
@@ -414,11 +470,22 @@ router.get('/comments/thread', async (req: AuthRequest, res: Response): Promise<
       select: {
         id: true, parentId: true, title: true, body: true, visibility: true,
         articleTitle: true, articleUrl: true, deletedAt: true,
+        hiddenAt: true, hiddenReason: true,
         createdAt: true, updatedAt: true,
         user: { select: { username: true } },
         _count: { select: { revisions: true } },
       },
     });
+
+    // Which of these comments have open reports, so the thread's "reported"
+    // mark is a fact about the comment rather than a fact about which row the
+    // moderator clicked open. One grouped query for the whole thread.
+    const reported = rows.length > 0 ? await prisma.report.groupBy({
+      by: ['targetId'],
+      where: { targetType: 'comment', targetId: { in: rows.map(r => r.id) }, status: 'open' },
+      _count: { _all: true },
+    }) : [];
+    const reportedBy = new Map(reported.map(r => [r.targetId, r._count._all]));
 
     // A tombstone keeps its place in the tree but has no content left to show.
     // Unlike the reader's view it keeps its author here: who wrote the comment
@@ -431,6 +498,13 @@ router.get('/comments/thread', async (req: AuthRequest, res: Response): Promise<
       body: c.deletedAt ? '' : c.body,
       visibility: c.visibility,
       deleted: c.deletedAt !== null,
+      // Hidden by a moderation run — the model's or an admin's, one column,
+      // one state. The moderator's thread view is where that becomes visible
+      // with a reason attached, because a hidden comment is still *here* for
+      // an admin and reads as ordinary otherwise.
+      hidden: c.hiddenAt !== null,
+      hiddenReason: c.hiddenReason,
+      openReports: reportedBy.get(c.id) ?? 0,
       edits: c._count.revisions,
       createdAt: c.createdAt,
       updatedAt: c.updatedAt,
@@ -491,6 +565,217 @@ router.delete('/comments/:id', async (req: AuthRequest, res: Response): Promise<
     res.json({ ok: true, deleted: result !== 'removed' });
   } catch (err) {
     logger.error(err, 'Admin delete comment error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// ── Hide / restore / reply ───────────────────────────────────────────────────
+// The reversible pair and the moderator's own voice, alongside the delete
+// above. Hide sets the same column an enforcing moderation task sets
+// (Comment.hiddenAt), so a comment hidden by a person and one hidden by the
+// model are one state with one way back — and *restore* is the approve an
+// admin needs the moment they disagree with the screen, which until now meant
+// writing SQL. Nothing here may touch deletedAt: the tombstone stays the
+// author's irreversible mark, per the schema's comment on the column.
+
+/** Shared throttle for the three writes. Admin-only, but a write is a write. */
+const commentActionLimiter = perUserLimiter({
+  windowMs: 60_000,
+  max: 30,
+  message: 'Moderation actions are coming fast — take a moment.',
+});
+
+// POST /api/v1/admin/comments/:id/hide  { reason? }
+router.post('/comments/:id/hide', commentActionLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const { reason } = req.body as { reason?: unknown };
+  if (reason !== undefined && reason !== null && typeof reason !== 'string') {
+    res.status(400).json({ error: 'reason must be a string' });
+    return;
+  }
+  try {
+    // Read before acting, same bargain as the delete: afterwards the audit row
+    // is the only place this comment's context still exists.
+    const before = await prisma.comment.findUnique({
+      where: { id: req.params.id },
+      select: {
+        articleTitle: true, articleUrl: true, body: true, visibility: true,
+        hiddenAt: true, deletedAt: true,
+        user: { select: { username: true } },
+      },
+    });
+    if (!before) { res.status(404).json({ error: 'Not found' }); return; }
+    if (before.deletedAt) {
+      res.status(409).json({ error: 'That comment has been deleted — there is nothing left to hide.' });
+      return;
+    }
+    if (before.hiddenAt) {
+      res.status(409).json({ error: 'That comment is already hidden.' });
+      return;
+    }
+    const actorUsername = await actorName(req.userId!);
+    const text = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
+
+    await prisma.$transaction(async tx => {
+      await tx.comment.update({
+        where: { id: req.params.id },
+        data: { hiddenAt: new Date(), hiddenReason: text || `hidden by @${actorUsername}` },
+      });
+      await recordAdminAction(tx, {
+        actorId: req.userId!,
+        actorUsername,
+        action: ADMIN_ACTIONS.commentHide,
+        targetType: 'comment',
+        targetId: req.params.id,
+        targetLabel: `@${before.user.username} on ${before.articleTitle || before.articleUrl}`,
+        metadata: {
+          reason: text,
+          visibility: before.visibility,
+          snippet: excerptOf(before.body, SNIPPET_CHARS),
+        },
+      });
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    logger.error(err, 'Admin hide comment error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// POST /api/v1/admin/comments/:id/unhide — restore. The approve.
+router.post('/comments/:id/unhide', commentActionLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const before = await prisma.comment.findUnique({
+      where: { id: req.params.id },
+      select: {
+        articleTitle: true, articleUrl: true, body: true, visibility: true,
+        hiddenAt: true, hiddenReason: true, deletedAt: true,
+        user: { select: { username: true } },
+      },
+    });
+    if (!before) { res.status(404).json({ error: 'Not found' }); return; }
+    if (before.deletedAt) {
+      res.status(409).json({ error: 'That comment has been deleted — restoring does not bring deleted content back.' });
+      return;
+    }
+    if (!before.hiddenAt) {
+      res.status(409).json({ error: 'That comment is not hidden.' });
+      return;
+    }
+    const actorUsername = await actorName(req.userId!);
+
+    await prisma.$transaction(async tx => {
+      await tx.comment.update({
+        where: { id: req.params.id },
+        data: { hiddenAt: null, hiddenReason: '' },
+      });
+      await recordAdminAction(tx, {
+        actorId: req.userId!,
+        actorUsername,
+        action: ADMIN_ACTIONS.commentUnhide,
+        targetType: 'comment',
+        targetId: req.params.id,
+        targetLabel: `@${before.user.username} on ${before.articleTitle || before.articleUrl}`,
+        metadata: {
+          // What the screen — or an earlier admin — had said about it. The
+          // rate at which these overrides happen is the number the shadow-mode
+          // experiment in lib/ai/moderate.ts exists to produce.
+          previousReason: before.hiddenReason,
+          visibility: before.visibility,
+          snippet: excerptOf(before.body, SNIPPET_CHARS),
+        },
+      });
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    logger.error(err, 'Admin unhide comment error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// POST /api/v1/admin/comments/:id/reply  { body }
+//
+// A moderator answering in the thread, as themselves. The comment row is the
+// record — it is publicly attributable the moment it is public — so no audit
+// row: AdminAction is for what an admin did to *somebody else's* content, and
+// this is the admin writing their own.
+router.post('/comments/:id/reply', commentActionLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const { body } = req.body as { body?: unknown };
+  // The same gates the public comment route applies, minus the visibility
+  // ladder: the moderator is answering inside a thread they can already see,
+  // and the reply inherits the thread's tier rather than choosing one.
+  if (typeof body !== 'string' || body.length > MAX_COMMENT_BODY) {
+    res.status(400).json({ error: `body must be a string of ≤${MAX_COMMENT_BODY} characters` });
+    return;
+  }
+  if (isBlankHtml(body)) { res.status(400).json({ error: 'Reply is empty' }); return; }
+  if (commentTextLength(body) > MAX_COMMENT_TEXT) {
+    res.status(400).json({ error: `Reply is too long — keep it under ${MAX_COMMENT_TEXT.toLocaleString()} characters` });
+    return;
+  }
+  try {
+    const parent = await prisma.comment.findUnique({
+      where: { id: req.params.id },
+      select: {
+        id: true, articleKey: true, articleUrl: true, articleTitle: true,
+        visibility: true, deletedAt: true, hiddenAt: true, userId: true,
+      },
+    });
+    if (!parent) { res.status(404).json({ error: 'Not found' }); return; }
+    if (parent.deletedAt) {
+      res.status(409).json({ error: 'You can’t reply to a deleted comment' });
+      return;
+    }
+    if (parent.hiddenAt) {
+      // A reply under a hidden parent reads as an orphan to everyone else —
+      // the thread assembly lifts parentless replies to root level. Restore
+      // first, or the reply is floating over content nobody can see.
+      res.status(409).json({ error: 'That comment is hidden — restore it before replying to it.' });
+      return;
+    }
+
+    const created = await prisma.comment.create({
+      data: {
+        userId: req.userId!,
+        articleKey: parent.articleKey,
+        articleUrl: parent.articleUrl,
+        articleTitle: parent.articleTitle,
+        parentId: parent.id,
+        // The thread's own tier: a public thread gets a public reply, and a
+        // friends or private thread stays at that tier. A moderator speaking
+        // in a private thread is speaking into it, not about it.
+        visibility: parent.visibility,
+        body: sanitizeCommentHtml(body),
+      },
+      select: { id: true },
+    });
+
+    // The person being answered hears about it, same as any reply — unless the
+    // admin is answering themselves. Best-effort: a reply that lands but does
+    // not notify is still a reply.
+    if (parent.userId !== req.userId) {
+      await prisma.notification.create({
+        data: {
+          userId: parent.userId,
+          type: 'comment_reply',
+          actorId: req.userId!,
+          articleKey: parent.articleKey,
+          articleUrl: parent.articleUrl,
+          articleTitle: parent.articleTitle,
+          commentId: created.id,
+        },
+      }).catch(err => logger.warn(err, 'Moderation reply notification failed'));
+    }
+
+    // Deliberately no screenNewComment and no onCommentPosted. The screen
+    // exists to catch abuse from the community; a moderator's reply is neither
+    // community nor abuse-shaped, and screening it would be the instance
+    // moderating itself in a loop. The explore triggers count comments as a
+    // signal of discussion worth exploring, and a moderator's reply is not
+    // new discussion — letting it nudge a threshold would let moderation
+    // shape what gets generated.
+    res.status(201).json({ ok: true, id: created.id });
+  } catch (err) {
+    logger.error(err, 'Admin reply comment error');
     res.status(500).json({ error: 'Server error' });
   }
 });

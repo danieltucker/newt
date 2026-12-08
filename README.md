@@ -239,13 +239,22 @@ on by default, and the whole subsystem switches off with `AI_QUEUE=false`.
 - **Tasks** are a kind, a prompt, an endpoint and a trigger. Three kinds exist:
   `explore` writes a thread about an article, `moderate` scores comments, and
   `relate` finds the same story on two different sites and puts a "Related
-  coverage" line on both pages.
+  coverage" line on both pages. Creating one starts from a **preset** — a
+  prompt plus a recommended configuration for that kind (balanced, zero
+  tolerance, coverage chains, …) — and every field stays editable afterwards.
 - **The safety floor is appended after the admin's prompt.** An admin can steer a
   model; they cannot remove the floor.
 - **Moderation has no delete verdict and no ban.** The strongest automated action
   is hiding a comment — reversible, and deliberately not the author's own
   tombstone. `enforce` defaults to off, so shadow mode scores everything and acts
   on nothing while the verdicts accumulate.
+- **The same reversible pair is a human action.** In **Admin → Moderation →
+  Comments**: Hide and Restore beside Delete, plus a reply posted as the
+  moderator in the thread's own visibility. Restore is how you disagree with a
+  screen, and each row carries the latest AI verdict and its open-report count.
+- **The queue shows what each job returned** — which comment a screening ruled
+  on, the model's raw reply where the verdict is not a plain allow or the reply
+  could not be parsed — and failed or skipped jobs carry a Re-run.
 - **Generated threads are created private** and need an admin to publish them.
 - **One job at a time, globally.** A GPU serialises anyway, and two models on one
   card means an unload and reload on every alternation.

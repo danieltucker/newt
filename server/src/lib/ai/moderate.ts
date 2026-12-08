@@ -29,7 +29,7 @@ import { resolveSiteModel, recordUsage } from '../llm/siteModels';
 import { htmlToText } from '../llm/htmlText';
 import { systemPromptFor, readTrigger } from './tasks';
 import { MODERATE_PROMPT_DEFAULT, MODERATE_FORMAT, parseScreening } from './prompts';
-import { registerHandler, enqueue, enabledTasks } from './queue';
+import { registerHandler, enqueue, enabledTasks, JobError } from './queue';
 
 /** A verdict is one word and a sentence. It does not need room to think aloud. */
 const MODERATE_TOKENS = 800;
@@ -39,7 +39,7 @@ const MAX_COMMENT_CHARS = 4_000;
 export async function runModerateJob(job: {
   taskId: string;
   subjectId: string;
-}): Promise<{ note?: string; verdict?: string; category?: string; confidence?: number }> {
+}): Promise<{ note?: string; verdict?: string; category?: string; confidence?: number; rawResponse?: string }> {
   const task = await prisma.aiTask.findUnique({
     where: { id: job.taskId },
     select: { prompt: true, siteModelId: true, label: true, trigger: true },
@@ -97,7 +97,10 @@ export async function runModerateJob(job: {
   const screening = parseScreening(raw);
   // Deliberately a throw, not an "allow". An endpoint returning gibberish must
   // not be indistinguishable in the log from one that approved the comment.
-  if (!screening) throw new Error('the model did not return a readable verdict');
+  // The throw carries the raw reply with it: "did not return a readable
+  // verdict" is half the diagnosis, and what it returned instead is the other
+  // half — an admin fixing a prompt or an endpoint needs to see the text.
+  if (!screening) throw new JobError('the model did not return a readable verdict', raw);
 
   const { enforce } = readTrigger(task.trigger);
 
@@ -119,6 +122,11 @@ export async function runModerateJob(job: {
     note: enforce
       ? screening.reason
       : `[shadow, not enforced] ${screening.reason}`,
+    // The raw reply rides along where the verdict is not "allow": review and
+    // hide are the cases where an admin argues with the screen, and the stored
+    // reason is a one-line summary of it. Allow verdicts keep the table small —
+    // the common state is the boring one, and the reason in the note is enough.
+    rawResponse: screening.verdict === 'allow' ? undefined : raw,
   };
 }
 
