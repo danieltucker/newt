@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './RichEditor.module.css';
 import { getCaretPath, setCaretPath, CaretPath } from '../utils/caret';
@@ -882,7 +882,7 @@ function setImageWidth(img: HTMLImageElement, width: number) {
   img.setAttribute('height', String(Math.max(1, Math.round(w * aspectOf(img)))));
 }
 
-export default function RichEditor({
+function RichEditor({
   initialHtml, onChange, readOnly = false, onUploadImage, references, commentCounts,
   onEmbedsChange, findable = false, autoFocus = false, onFetchPageMeta,
 }: Props) {
@@ -4136,6 +4136,19 @@ export default function RichEditor({
     </>
   );
 }
+
+// Memoized because every host of this editor re-renders while someone types,
+// and none of that re-rendering has anything to do with the editor: the blog
+// composer bumps a revision counter per keystroke so its Save button can read
+// the body, and the comment composer sets a character count per keystroke. The
+// editor is uncontrolled - it reads `initialHtml` once, on mount, and never
+// again - so a parent re-render used to reconcile the entire toolbar, bubble
+// and menu tree on every character typed, for nothing. Every prop its hosts
+// pass is either a primitive, a module function, or a useCallback/useMemo that
+// keeps its identity across those re-renders, so the shallow compare below
+// skips the editor exactly when nothing it reads has changed - and re-renders
+// it when `commentCounts` or `references` genuinely move.
+export default memo(RichEditor);
 
 // ── Reference picker ────────────────────────────────────────────────────
 // Search what there is to cite and choose one. The size chosen here is only the
