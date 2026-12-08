@@ -71,7 +71,11 @@ columns that line up down the page, about twenty-six articles to a screen. Cards
 is a dense grid, magazine a wider one with feature cards spanning two tracks.
 Both grids draw an article's cover art when it has one. Unread is a 3px accent
 bar in the gutter rather than a tinted card, which is what stays legible at list
-heights.
+heights. On a phone, where both grids collapse to a single column, magazine
+turns into a pager instead: one card to a screen with the edges of the cards
+above and below peeking past it, and a swipe that advances exactly one card. A
+focused view of the river rather than an endless one - Cards keeps scrolling
+freely for when a column is what you want.
 
 Each card carries a **Save** pill that says how many *people* have kept the
 article, a comment count, and a caret with Ask, Repost and Share behind it.
