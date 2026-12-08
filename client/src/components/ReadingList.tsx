@@ -41,8 +41,14 @@ const LAYOUT_OPTIONS = [
 // its place as a greyed-out placeholder until the next load - so there is no
 // longer anything for a view transition to animate here.
 
-// ── Magazine layout variants (saved articles have no artwork, so the mix
-// comes from big text features and full-note briefs) ──
+// ── Magazine layout variants ──
+// The feed's rules, over the saved row's own fields. The snippet is the
+// article's lead, captured at save time, so the same mix falls out of the
+// same shape of data: wide features for the long reads and the favorites,
+// full-text briefs for the short complete ones, text cards for what has no
+// artwork. Notes used to drive the brief rule; they are the reader's own
+// words now (the reader modal still shows a legacy note), and a card's body
+// is the article's, not the reader's.
 type MagVariant = 'feature' | 'brief' | 'standard' | 'text';
 
 // Cheap stable hash so a card keeps its look across refreshes
@@ -52,26 +58,39 @@ function hashId(id: string): number {
   return Math.abs(h);
 }
 
-function magazineVariants(items: ReadingListItem[]): MagVariant[] {
+function magazineVariants(
+  items: ReadingListItem[],
+  isFavorite?: (item: ReadingListItem) => boolean,
+): MagVariant[] {
   let sinceFeature = 4; // lets the first feature lead the page
   return items.map(item => {
     const readTime = parseInt(item.readTime, 10) || 0;
-    const notesLen = item.notes?.length ?? 0;
-    const hasImage = !!item.imageUrl;
-    // Short notes on an art-less item run in full as a brief
-    if (!hasImage && notesLen > 0 && notesLen <= 200 && readTime <= 2) {
+    const snippet = item.snippet ?? '';
+    const snippetLen = snippet.length;
+    // The snippet is essentially the whole piece - run it in full. The save
+    // captures it truncated with a trailing ellipsis when there was more, so
+    // an ellipsis means there is more to read and it is NOT a brief. (Same
+    // rule as the feed's; see magazineVariants in FeedPanel.)
+    const complete = snippetLen > 0 && !/(…|\.\.\.)\s*$/.test(snippet);
+    if (complete && snippetLen <= 220 && readTime <= 2) {
       sinceFeature++;
       return 'brief';
     }
-    // Features fill a wide banner, so they need artwork
-    const featureWorthy = hasImage && (readTime >= 4 || notesLen >= 240 || hashId(item.id) % 3 === 0);
-    if (featureWorthy && sinceFeature >= 4) {
+    const favorite = isFavorite?.(item) === true;
+    // Long reads and meaty summaries always qualify; the hash fallback keeps
+    // features appearing on shelves of uniformly short items. A favorite
+    // site's article always qualifies, and needs only half the spacing:
+    // favorites get more of the page, the same rule the feed gives them.
+    const featureWorthy = !!item.imageUrl &&
+      (favorite || readTime >= 4 || snippetLen >= 240 || hashId(item.id) % 3 === 0);
+    if (featureWorthy && sinceFeature >= (favorite ? 2 : 4)) {
       sinceFeature = 0;
       return 'feature';
     }
     sinceFeature++;
     // Anything with a cover shows it; art-less items become text cards
-    return hasImage ? 'standard' : 'text';
+    if (!item.imageUrl) return 'text';
+    return hashId(item.id) % 4 === 0 ? 'text' : 'standard';
   });
 }
 
@@ -266,6 +285,14 @@ interface Props {
    *  leaves the source as plain text, which is what it was. */
   onOpenSite?: (domain: string) => void;
   /**
+   * The favorite sites' domains, so the magazine view can give a favorite's
+   * saved article the same feature spacing the feed gives it. The saved row
+   * carries the article's URL, not the subscription it arrived through, so
+   * this is matched on the host - the parent derives it from the site list
+   * (see favoriteDomains in NewTabPage).
+   */
+  favoriteDomains?: Set<string>;
+  /**
    * Re-read the list and its shelves from the server. Called as the room opens.
    *
    * The new tab is a page you leave sitting there for hours, and the list moves
@@ -443,10 +470,19 @@ function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFi
   const showImage = !!item.imageUrl &&
     (variant === undefined || variant === 'feature' || variant === 'standard');
 
+  // The article's lead, magazine only - the same rule as the feed's card:
+  // feature, text and brief run the snippet, and the dense layouts show the
+  // headline and nothing else. (The feed's cards view used to pad short
+  // titles out with it, which left the two views near-identical; this list
+  // never had the padding, and now neither does the feed.)
+  const showSnippet = !!item.snippet &&
+    (variant === 'feature' || variant === 'brief' || variant === 'text');
+
   const wrapClass = [
     styles.cardWrap,
     variant === 'feature' ? styles.featureWrap : '',
     variant === 'brief' ? styles.briefWrap : '',
+    variant === 'text' ? styles.textWrap : '',
     item.inLibrary ? styles.libraryCard : '',
     isGhost ? styles.ghost : '',
     visited && !isGhost ? styles.visitedCard : '',
@@ -548,6 +584,9 @@ function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFi
           </div>
         )}
         <div className={styles.title}>{item.title}</div>
+        {showSnippet && (
+          <p className={styles.snippet}>{item.snippet}</p>
+        )}
       </a>
 
       {/* The corner × is back, and it is not the one v1.28.0 removed. That one
@@ -684,7 +723,7 @@ function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFi
   );
 }
 
-function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, onAddToLibrary, readingFolders = [], onMoveToFolder, onOpenLibrary, articleOpenMode, onOpenArticle, layout = 'magazine', onLayoutChange, commentPrefs, onViewProfile, onAsk, favoriteTags = [], onToggleFavoriteTag, onSetFavoriteTags, onCreateFolder, onOpenSite, onRefresh }: Props) {
+function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, onAddToLibrary, readingFolders = [], onMoveToFolder, onOpenLibrary, articleOpenMode, onOpenArticle, layout = 'magazine', onLayoutChange, commentPrefs, onViewProfile, onAsk, favoriteTags = [], onToggleFavoriteTag, onSetFavoriteTags, onCreateFolder, onOpenSite, favoriteDomains, onRefresh }: Props) {
   // The list is a room you go into now, not a drawer under the feed. See
   // ReadingListLauncher for why.
   const [open, setOpen] = useState(false);
@@ -997,10 +1036,19 @@ function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, 
     : layout === 'magazine' ? styles.gridMagazine
     : styles.grid;
 
+  // Is this saved article from a favorite site? The row knows the article's
+  // host; the parent knows which hosts are favorites (see favoriteDomains).
+  const isFavoriteItem = useCallback((item: ReadingListItem) => {
+    if (!favoriteDomains || favoriteDomains.size === 0) return false;
+    return favoriteDomains.has(siteDomainOf(item.url));
+  }, [favoriteDomains]);
+
   // Over `rows`, not `filtered` - a ghost still occupies its slot, so leaving it
   // out here would shift every variant below it and reshuffle the page layout,
   // which is exactly what holding the slot is meant to prevent.
-  const variants = layout === 'magazine' ? magazineVariants(rows.map(r => r.item)) : null;
+  const variants = layout === 'magazine'
+    ? magazineVariants(rows.map(r => r.item), isFavoriteItem)
+    : null;
 
   // Auto-fetch page title when URL settles
   useEffect(() => {
@@ -1045,6 +1093,10 @@ function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, 
         readTime: '',
         tag: finalTags.join(','),
         imageUrl: fetchedImage,
+        // Nothing to capture: the page-metadata fetch returns a title and an
+        // image, not the article's text. Empty is the column's default, and
+        // the archive backfill is what fills rows like this one later.
+        snippet: '',
       });
       // An article is only saved to a place once, so this may have found the
       // copy already there. Say so and stay open: clearing the form and closing

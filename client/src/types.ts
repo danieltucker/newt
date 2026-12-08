@@ -73,6 +73,14 @@ export interface FeedArticle {
   fetchedAt: string;
   readTime: number | null;
   snippet: string | null;
+  /**
+   * More of the piece, for the magazine's favorite-site rule: when the site
+   * is a favorite and `snippet` was truncated, the server re-extracts the
+   * lead from the stored content at a longer budget. Null or absent
+   * everywhere else - the 200-char snippet stays the default, this is the
+   * extra a feature card may spend words on.
+   */
+  longSnippet?: string | null;
   imageUrl: string | null;
   categories: string[];
   read?: boolean;
@@ -86,6 +94,14 @@ export interface ReadingListItem {
   readTime: string;
   tag: string;
   notes: string;
+  /**
+   * The article's lead, captured at save time (the longest form the saving
+   * card had - a favorite site's longer excerpt when there was one), so the
+   * magazine view here can show snippets like the feed's. Empty for manual
+   * adds, which have no feed text to capture, and for rows saved before the
+   * column existed until the archive backfill fills them.
+   */
+  snippet: string;
   imageUrl: string;
   /** Moved out of the active reading list and onto a Library shelf. */
   inLibrary: boolean;

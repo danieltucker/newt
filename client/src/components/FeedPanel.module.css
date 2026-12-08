@@ -557,6 +557,16 @@
   overflow: visible;
 }
 
+/* A favorite site's article with more of itself (longSnippet - the server
+   only sends it when the site is a favorite and the snippet was cut): the
+   extra words get more room than the standard clamp, in the text card and
+   the wide feature alike. Placed after every standard clamp so the equal-
+   specificity race is won by order. Phones keep the three-line clamp their
+   media query sets - the pager gives one card a screen, and a screenful of
+   snippet is not the ask. */
+.gridMagazine .snippetLong { -webkit-line-clamp: 6; }
+.featureWrap .snippetLong { -webkit-line-clamp: 5; }
+
 /* A two-column feature can't fit once the grid drops to one column.
 
    This number must stay equal to the one on the phone block far below, which

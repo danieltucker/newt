@@ -17,6 +17,7 @@ const item = (over: Partial<ReadingListItem> = {}): ReadingListItem => ({
   readTime: '6 min',
   tag: '',
   notes: '',
+  snippet: '',
   imageUrl: 'https://cdn.example.com/hero.jpg',
   inLibrary: false,
   folderId: null,

@@ -4,11 +4,15 @@ A visual RSS reader (formerly a new-tab / bookmark dashboard). npm-workspaces
 monorepo: `client/` (React 18 + Vite + CSS Modules) and `server/` (Express 4 +
 Prisma 7 + PostgreSQL 17). Hosted at newt.page, self-hostable via Docker Compose.
 
-**v2.0 shipped** (PR #31; `release/v2.0.0` merged back to `master`, which is the
-trunk again). [docs/v2-plan.md](docs/v2-plan.md) is that milestone's completed
-plan - its **Decision log** is still the record of why things are the way they
-are, so read it before changing anything it covers. Keep this paragraph honest
-when cutting a release: `/release` checks it.
+**v2.1.0 shipped** after v2.0 (PR #31; `release/v2.0.0` merged back to
+`master`, which is the trunk again): the feed's three views were synced (cards
+thin, magazine thicker for favorites, the reading list's magazine is the feed's
+magazine), the app's footer moved to Settings, and the version check reads the
+tag's own tree, not just the working tree's. [docs/v2-plan.md](docs/v2-plan.md)
+is the v2.0 milestone's completed plan - its **Decision log** is still the
+record of why things are the way they are, so read it before changing anything
+it covers. Keep this paragraph honest when cutting a release: `/release`
+checks it.
 
 ## Workflows
 

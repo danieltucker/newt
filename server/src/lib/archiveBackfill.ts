@@ -4,19 +4,23 @@ import { canonicalArticleKey } from './comments';
 
 // ── One-time repair for the article archive (migration 20260820120000) ───────
 //
-// Both steps live here rather than in the SQL migration for the reason set out
+// These steps live here rather than in the SQL migration for the reason set out
 // at length in that migration and in exploredPaths.ts: they depend on
 // TypeScript the migration cannot call, or on an aggregation that has to see
 // the whole river. Reimplementing canonicalArticleKey in SQL would produce keys
-// that disagree with the ones every other table uses.
+// that disagree with the ones every other table uses. The snippet backfill
+// (v2.1) is here for the same reason plus one of its own: it matches on
+// archive rows that may not exist yet, and a boot that seeds the archive right
+// after is exactly when those rows arrive.
 //
-// Both are safe to run on every boot. The reading-list backfill filters on
+// All are safe to run on every boot. The reading-list backfill filters on
 // `articleKey: null`, which is indexed and empty once it has run; the archive
-// seed is guarded on the archive being empty, which is true exactly once.
+// seed is guarded on the archive being empty, which is true exactly once; the
+// snippet backfill drains whatever the archive can still match.
 //
-// scripts/backfillArticleKeys.ts and scripts/seedArchiveFromFeedItems.ts are
-// thin wrappers over these two, for running them by hand against a database
-// whose server is not booting.
+// scripts/backfillArticleKeys.ts, scripts/seedArchiveFromFeedItems.ts and
+// scripts/backfillReadingListSnippets.ts are thin wrappers over these, for
+// running them by hand against a database whose server is not booting.
 
 const CHUNK = 500;
 
@@ -79,6 +83,76 @@ export async function backfillReadingListArticleKeys(
   }
 
   return { scanned, written, skipped };
+}
+
+export interface BackfillSnippetsResult { scanned: number; written: number; unmatched: number }
+
+/**
+ * Fill ReadingListItem.snippet for rows saved before the column existed, from
+ * the article archive - the same lead the feed shows, already extracted at
+ * ingest, so no extraction rule is reimplemented here.
+ *
+ * Safe to run on every boot, like the others in this file: a row that gets a
+ * snippet leaves the `snippet: ''` filter, and rows whose article is no longer
+ * in the archive (or never was - the archive's own retention decides that) are
+ * held aside by id for the rest of the run, so the loop drains. The held-aside
+ * set is bounded by the table and dies with the process; a later boot rescans
+ * them, which costs a chunk query and proves nothing has changed.
+ *
+ * Runs after the articleKey backfill on purpose: a row without a key cannot
+ * be matched to the archive at all, and the key backfill is what fills those.
+ */
+export async function backfillReadingListSnippets(
+  opts: { dry?: boolean } = {},
+): Promise<BackfillSnippetsResult> {
+  const { dry = false } = opts;
+  let scanned = 0;
+  let written = 0;
+  let unmatched = 0;
+
+  const unmatchedIds: string[] = [];
+  for (;;) {
+    const rows = await prisma.readingListItem.findMany({
+      where: {
+        snippet: '',
+        articleKey: { not: null },
+        ...(unmatchedIds.length ? { id: { notIn: unmatchedIds } } : {}),
+      },
+      select: { id: true, articleKey: true },
+      orderBy: { id: 'asc' },
+      take: CHUNK,
+    });
+    if (rows.length === 0) break;
+    scanned += rows.length;
+
+    // One archive lookup per chunk rather than per row: the keys are already
+    // gathered, and only rows whose archive entry actually carries a snippet
+    // are worth a write.
+    const keys = rows.map(r => r.articleKey!).filter(Boolean);
+    const archives = await prisma.articleArchive.findMany({
+      where: {
+        articleKey: { in: keys },
+        AND: [{ snippet: { not: null } }, { snippet: { not: '' } }],
+      },
+      select: { articleKey: true, snippet: true },
+    });
+    const byKey = new Map(archives.map(a => [a.articleKey, a.snippet as string]));
+
+    for (const row of rows) {
+      const snippet = row.articleKey ? byKey.get(row.articleKey) : undefined;
+      if (!snippet) { unmatchedIds.push(row.id); unmatched++; continue; }
+      if (!dry) {
+        await prisma.readingListItem.update({ where: { id: row.id }, data: { snippet } });
+      }
+      written++;
+    }
+
+    // A dry run writes nothing, so nothing leaves the filter and the same
+    // chunk would come back forever - one pass is all it can honestly report.
+    if (dry) break;
+  }
+
+  return { scanned, written, unmatched };
 }
 
 export interface SeedArchiveResult {
@@ -182,11 +256,13 @@ export async function seedArchiveFromFeedItems(
 }
 
 /**
- * Run both, once, at boot. Failure is logged and otherwise ignored - the app is
- * fully functional without either. An unfilled articleKey reads as "unknown" to
- * the retention sweep, which keeps the row; an unseeded archive just means
- * search and Explore reach back only as far as live ingest has recorded.
- * Neither is a reason to refuse to start.
+ * Run all of them, once, at boot. Failure is logged and otherwise ignored -
+ * the app is fully functional without any of them. An unfilled articleKey
+ * reads as "unknown" to the retention sweep, which keeps the row; an unseeded
+ * archive just means search and Explore reach back only as far as live ingest
+ * has recorded; an unfilled snippet means a card saved before the column
+ * existed shows its title until the next boot. None is a reason to refuse to
+ * start.
  */
 export async function backfillArticleArchive(): Promise<void> {
   try {
@@ -199,6 +275,19 @@ export async function backfillArticleArchive(): Promise<void> {
     }
   } catch (err) {
     logger.error({ err }, 'Reading-list articleKey backfill failed');
+  }
+
+  // After the keys: a row without one cannot be matched to the archive.
+  try {
+    const snippets = await backfillReadingListSnippets();
+    if (snippets.written || snippets.unmatched) {
+      logger.info(
+        { scanned: snippets.scanned, written: snippets.written, unmatched: snippets.unmatched },
+        'Backfilled reading-list snippets from the archive',
+      );
+    }
+  } catch (err) {
+    logger.error({ err }, 'Reading-list snippet backfill failed');
   }
 
   try {

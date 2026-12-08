@@ -684,13 +684,16 @@
   gap: 12px;
 }
 
-/* ── Magazine layout - editorial grid; saved articles have no artwork, so
-   features are big text cards and briefs run their notes in full ── */
+/* ── Magazine layout - the feed's editorial grid, synced in v2.1.0: the same
+   250px columns, the same dense pack, the same feature span and type sizes,
+   so a saved article and the feed card it came from lay out alike. Saved
+   articles do have artwork and now carry their lead, so the mix is the feed's
+   mix: wide features, full-text briefs, image and text cards. ── */
 .gridMagazine {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   grid-auto-flow: dense;
-  gap: 12px;
+  gap: 16px;
 }
 
 .gridMagazine .card {
@@ -701,10 +704,22 @@
 .gridMagazine .title {
   font-size: 17px;
   letter-spacing: -0.01em;
+  /* The clamp machinery, scoped to the magazine so the cards and list
+     layouts - which truncate their headlines their own ways - are untouched. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  -webkit-line-clamp: 4;
 }
 
-.gridMagazine .notes {
-  -webkit-line-clamp: 4;
+.gridMagazine .snippet {
+  font-size: 13px;
+  -webkit-line-clamp: 3;
+}
+
+/* Text card - no artwork, so give the words more room */
+.textWrap .snippet {
+  -webkit-line-clamp: 6;
 }
 
 /* Feature - spans two columns with headline-sized type */
@@ -715,26 +730,27 @@
 .featureWrap .title {
   font-size: 21px;
   line-height: 1.25;
+  -webkit-line-clamp: 3;
 }
 
-.featureWrap .notes {
-  font-size: 13px;
-  -webkit-line-clamp: 6;
-}
-
-/* Brief - short notes run in full under an accent rule */
+/* Brief - the snippet is the whole piece: run it in full under an accent rule */
 .briefWrap {
   border-top: 2px solid color-mix(in oklab, var(--accent) 45%, transparent);
 }
 
-.briefWrap .notes {
+.briefWrap .snippet {
   display: block;
   -webkit-line-clamp: unset;
   overflow: visible;
 }
 
-/* A two-column feature can't fit once the grid drops to one column */
-@media (max-width: 600px) {
+/* A two-column feature can't fit once the grid drops to one column. This
+   number must stay equal to the one on the phone block below, which is where
+   .gridMagazine becomes `grid-template-columns: 1fr` - a span-2 item in a
+   one-column grid makes a 0px track that swallows whole cards (the feed
+   learned this the hard way; see the note in FeedPanel.module.css). It was
+   600px against that rule's 620px, which is the same hole at the same size. */
+@media (max-width: 620px) {
   .featureWrap { grid-column: auto; }
 }
 
@@ -801,9 +817,13 @@
   padding: 4px 0 4px 10px;
 }
 
+/* The snippet is never rendered in the list layout (see showSnippet in
+   ReadingCard); this is the feed's belt-and-braces rule, kept in step with
+   the feed's own `.gridList .snippet`. It used to name `.notes`, the
+   reader's words, which the card stopped drawing in v2.1.0. */
 .gridList .hero,
 .gridList .tagRow,
-.gridList .notes { display: none; }
+.gridList .snippet { display: none; }
 
 .gridList .title {
   min-width: 0;
@@ -1032,12 +1052,19 @@
 }
 
 
-.notes {
+/* The article's lead - the feed's .snippet shape, so a saved article and the
+   feed card it came from read alike. Only the magazine variants render it
+   (see showSnippet in ReadingCard); the base clamp is the feed's, and the
+   magazine rules above set the ones that actually apply. */
+.snippet {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
   font-size: 12px;
   color: var(--muted);
-  line-height: 1.5;
+  opacity: 0.7;
+  line-height: 1.45;
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -1124,7 +1151,11 @@
   .gridList .title,
   .gridMagazine .title { font-size: 18px; }
 
-  .notes { font-size: 14.5px; }
+  /* Both selectors, because .gridMagazine .snippet outranks a bare .snippet
+     and would otherwise keep the desktop size on the one screen that needs
+     it most. Same pairing the feed's phone block uses. */
+  .snippet,
+  .gridMagazine .snippet { font-size: 14.5px; opacity: 0.85; }
   .meta { font-size: 13px; }
   .sourceFavicon { width: 16px; height: 16px; }
 

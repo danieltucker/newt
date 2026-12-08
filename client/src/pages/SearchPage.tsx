@@ -67,6 +67,14 @@ export interface SaveFields {
   categories: string[];
   readTime: number | null;
   imageUrl: string | null;
+  /**
+   * The article's lead, when the surface that saved it has one, so the saved
+   * row's magazine view can show it like the feed's. Optional because not
+   * every result carries feed text (a post's lead is its own body, and a
+   * bookmark has none) - absent saves an empty snippet, which is what the
+   * column defaulted to before saves started carrying one.
+   */
+  snippet?: string | null;
 }
 
 interface Props {
@@ -310,6 +318,7 @@ export default function SearchPage({
       article: {
         url: a.url, title: a.title, source: a.source,
         categories: a.categories, readTime: null, imageUrl: a.imageUrl,
+        snippet: a.snippet,
       },
     };
   }), [results.articles, onOpenArticle]);
@@ -334,6 +343,7 @@ export default function SearchPage({
       url: p.href, title: p.title,
       source: p.author ? `@${p.author.username}` : '',
       categories: p.tags, readTime: null, imageUrl: p.imageUrl || null,
+      snippet: p.snippet || null,
     },
   })), [results.posts, navigate]);
 
@@ -402,6 +412,7 @@ export default function SearchPage({
         article: {
           url: a.url, title: a.title, source: a.source,
           categories: tagsOf(a), readTime: null, imageUrl: a.imageUrl || null,
+          snippet: a.snippet,
         },
       };
     });

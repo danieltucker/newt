@@ -134,6 +134,9 @@ export function useReadingList(accessToken: string | null) {
       readTime: item.readTime,
       tag: item.tag,
       imageUrl: item.imageUrl,
+      // The lead comes back with it: a restored row should show the same
+      // snippet it had before it was deleted, not an empty one.
+      snippet: item.snippet,
       notes: item.notes,
       savedAt: item.savedAt,
       folderId: item.folderId,

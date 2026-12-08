@@ -3,7 +3,7 @@ import prisma from '../lib/prisma';
 import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth';
 import { ensureFeeds, refreshStaleFeeds } from '../lib/feedRefresh';
 import { feedUnreadCounts, siteUnreadCounts } from '../lib/unread';
-import { canonicalFeedKey } from '../lib/feedUtils';
+import { canonicalFeedKey, extractSnippet } from '../lib/feedUtils';
 import {
   normalizeFeedUrl, vouchedFeedKeys, resolveSiteFeed, siteHostOf, siteAddressOf, isHexColor, mapWithConcurrency,
 } from '../lib/siteAddress';
@@ -683,7 +683,10 @@ function hostOf(url: string): string {
  * stable.
  *
  * Only the columns the response actually uses are selected. `content` is the
- * big one and is never returned here.
+ * big one and is never returned here - and never selected here either: the
+ * favorite-site longSnippet rule in the /articles handler fetches it in a
+ * second, targeted query for the rows that need it, because selecting it on
+ * every page was 7.3MB of the 11.7MB the old query moved.
  */
 interface StoryRow {
   id: string;
@@ -904,6 +907,18 @@ router.get('/search', searchLimiter, async (req: AuthRequest, res: Response): Pr
   }
 });
 
+// A snippet ending in an ellipsis is one extractSnippet cut off: there is more
+// of the piece behind it. Both forms, because the mark can arrive from the
+// feed's own text as well as from our own cut.
+const TRUNCATED_SNIPPET = /(…|\.\.\.)\s*$/;
+
+// How much of the piece a favorite site's article gets in the magazine. The
+// stored snippet is fixed at the 200-char ingest budget; the stored content is
+// the whole piece, and this is the budget the longer lead is re-extracted
+// under - enough for a paragraph or two of feature copy, short enough that a
+// screenful of cards stays a screenful of cards.
+const LONG_SNIPPET_CHARS = 600;
+
 router.get('/articles', async (req: AuthRequest, res: Response): Promise<void> => {
   const offset     = Math.max(0, parseInt(req.query.offset as string || '0') || 0);
   const limit      = Math.min(200, Math.max(1, parseInt(req.query.limit as string || '10') || 10));
@@ -952,6 +967,38 @@ router.get('/articles', async (req: AuthRequest, res: Response): Promise<void> =
     });
     const readIds = new Set(reads.map(r => r.itemId));
 
+    // The favorite-site rule, given words to spend: "favorites get more of
+    // the page" has always meant more room, and when the piece has more in
+    // it than the 200-char snippet shows, the magazine can spend that room
+    // on the words. Only for favorites, only when the snippet was cut, and
+    // re-extracted with the same rules as the ingest one (extractSnippet) -
+    // never a second truncation that could drift from it. Null everywhere
+    // else, so the client's fallback to `snippet` is the whole default.
+    //
+    // A second, targeted query rather than a column on the page query: the
+    // page's never-selects-content rule is a performance one (the bodies
+    // were 7.3MB of the old query's 11.7MB - see the storyPage note), and
+    // only the handful of rows on a page that are favorites with a cut
+    // snippet ever need the bodies. A page with no favorite needing more
+    // costs nothing at all.
+    const longOf = new Map<string, string | null>();
+    const longCandidateIds = items
+      .filter(i => {
+        const feed = feedById.get(i.feedId);
+        const sub = feed ? subByKey.get(canonicalFeedKey(feed.fetchUrl)) : undefined;
+        return !!sub?.favorite && !!i.snippet && TRUNCATED_SNIPPET.test(i.snippet);
+      })
+      .map(i => i.id);
+    if (longCandidateIds.length > 0) {
+      const contents = await prisma.feedItem.findMany({
+        where: { id: { in: longCandidateIds } },
+        select: { id: true, content: true },
+      });
+      for (const row of contents) {
+        longOf.set(row.id, row.content ? extractSnippet(row.content, LONG_SNIPPET_CHARS) : null);
+      }
+    }
+
     const articles = items.map(i => {
       const feed = feedById.get(i.feedId);
       const sub = feed ? subByKey.get(canonicalFeedKey(feed.fetchUrl)) : undefined;
@@ -973,6 +1020,7 @@ router.get('/articles', async (req: AuthRequest, res: Response): Promise<void> =
         fetchedAt: i.fetchedAt,
         readTime: i.readTime,
         snippet: i.snippet,
+        longSnippet: longOf.get(i.id) ?? null,
         imageUrl: i.imageUrl,
         categories: i.categories,
       };
