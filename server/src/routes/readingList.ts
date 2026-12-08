@@ -132,11 +132,18 @@ async function findCopyIn(userId: string, folderId: string | null, url: string) 
 }
 
 router.post('/', async (req: AuthRequest, res: Response): Promise<void> => {
-  const { url, title, source, readTime, tag, imageUrl, notes, savedAt } = req.body;
+  const { url, title, source, readTime, tag, imageUrl, notes, savedAt, snippet } = req.body;
   if (!url || !title) { res.status(400).json({ error: 'url and title required' }); return; }
   if (typeof url !== 'string' || url.length > 2048) { res.status(400).json({ error: 'url must be ≤2048 characters' }); return; }
   if (typeof title !== 'string' || title.length > 500) { res.status(400).json({ error: 'title must be ≤500 characters' }); return; }
   if (source !== undefined && typeof source === 'string' && source.length > 200) { res.status(400).json({ error: 'source must be ≤200 characters' }); return; }
+  // The article's lead, captured from whichever card saved it - the feed sends
+  // the longest form it had (a favorite's longer excerpt included). Bounded
+  // well above what the feed can send (~600) and far below notes: this is a
+  // display snippet, never a place to smuggle a copy of the article.
+  if (snippet !== undefined && (typeof snippet !== 'string' || snippet.length > 1000)) {
+    res.status(400).json({ error: 'snippet must be a string ≤1,000 characters' }); return;
+  }
   const image = validImageUrl(imageUrl);
   if (image === null) { res.status(400).json({ error: 'imageUrl must be an http(s) URL ≤2048 characters' }); return; }
   if (notes !== undefined && (typeof notes !== 'string' || notes.length > 50000)) {
@@ -230,6 +237,7 @@ router.post('/', async (req: AuthRequest, res: Response): Promise<void> => {
       imageUrl: image,
       folderId,
       inLibrary,
+      ...(snippet !== undefined ? { snippet } : {}),
       ...(notes !== undefined ? { notes } : {}),
       ...(saved ? { savedAt: saved } : {}),
     },

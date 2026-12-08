@@ -1,7 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useMemo, lazy, Suspense } from 'react';
 import styles from './NewTabPage.module.css';
 import ShellBar, { RAIL_NARROW } from '../components/ShellBar';
-import SiteFooter from '../components/SiteFooter';
 import BackToTop from '../components/BackToTop';
 import { toggleFavorite } from '../utils/favoriteTags';
 import SearchBar from '../components/SearchBar';
@@ -78,7 +77,7 @@ const FEATURE_FALLBACK = null;
 import { parseArticlePath } from '../utils/articleUrl';
 import { blogPathFor, blogRefOfUrl } from '../utils/blogUrl';
 import { profilePathFor } from '../utils/profileUrl';
-import { sitePathFor } from '../utils/siteUrl';
+import { sitePathFor, siteDomainOf } from '../utils/siteUrl';
 import { askArticlePath, askQuestionPath, askReferencePath } from '../utils/askUrl';
 import { canonicalArticleKey } from '../utils/articleKey';
 import { articleEmbed } from '../utils/noteEmbed';
@@ -238,6 +237,20 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     createFolder: createFeedFolder, updateFolder: updateFeedFolder, removeFolder: removeFeedFolder,
     reorderFolders: reorderFeedFolders,
   } = useFeeds(accessToken);
+  // The favorite sites' domains, for the reading list's magazine view: a saved
+  // article from a favorite site gets the same feature spacing the feed gives
+  // it. Matched on the host because a saved row carries the article's URL, not
+  // the subscription it arrived through - the feed knows the subscription by
+  // id; the list only knows where the piece lives.
+  const favoriteDomains = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of subscriptions) {
+      if (!s.favorite) continue;
+      const d = siteDomainOf(s.url);
+      if (d) set.add(d);
+    }
+    return set;
+  }, [subscriptions]);
   const [showFeedManager, setShowFeedManager] = useState(false);
   // Stable identities for the river's props. FeedPanel is memoized, and these
   // two were inline closures - a new function on every shell re-render, which
@@ -402,6 +415,12 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 readTime: a.readTime != null ? `${a.readTime} min` : '',
                 tag: a.categories.map(c => c.trim().toLowerCase()).filter(Boolean).join(','),
                 imageUrl: a.imageUrl ?? '',
+                // The lead rides along so the saved row's magazine view has
+                // something to show. The card sent the longest form it had;
+                // a surface without feed text sends nothing and the row
+                // keeps the column's empty default until the backfill or a
+                // later save fills it.
+                snippet: a.snippet ?? '',
               };
               // Both committed paths fill the card's Save button in first
               // and talk to the server after. They used to wait for the
@@ -548,6 +567,10 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
       readTime: '',
       tag: '',
       imageUrl: meta.image || '',
+      // No lead to capture: the page metadata fetch returns a title and an
+      // image, not the article's text. Empty is the column's default, and
+      // the archive backfill is what fills rows like this one later.
+      snippet: '',
     });
   }, [page, saveItem]);
 
@@ -1233,6 +1256,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 favoriteTags={favoriteTags}
                 onToggleFavoriteTag={handleToggleFavoriteTag}
                 onSetFavoriteTags={handleSetFavoriteTags}
+                favoriteDomains={favoriteDomains}
               />
             </div>
             {/* What's new from your favorite sites, above the river. Renders
@@ -1289,9 +1313,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
 
       </div>
 
-      {/* Outside .content so the footer's hairline spans the page rather than
-          stopping at the body column's 32px gutters. */}
-      <SiteFooter />
       </div>
 
       {/* Fixed to the viewport, so it belongs outside .page's flow. Stacks above
@@ -1418,7 +1439,10 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           initialTag={savingArticle.categories.join(',')}
           initialReadTime={savingArticle.readTime != null ? `${savingArticle.readTime} min` : ''}
           onSave={async data => {
-            await saveItem(data);
+            // The dialog edits the title, source, tags and read time; the
+            // lead is not one of them, so it rides along from the article
+            // the dialog was opened on rather than through the form.
+            await saveItem({ ...data, snippet: savingArticle.snippet ?? '' });
             savingArticle.markSaved();
             setSavingArticle(null);
             if (bookmarkletModeRef.current && window.opener) window.close();

@@ -112,6 +112,47 @@
   line-height: 1.45;
 }
 
+/* ── About (Advanced) — where the app footer's info went ── */
+.aboutBrand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.aboutMark {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+.aboutPlace { color: var(--text); }
+
+.aboutLink {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.aboutLink:hover { text-decoration: underline; }
+
+/* The version, as a quiet pill rather than a link that looks like one: it
+   answers "what am I running" and offers the source, in that order. */
+.aboutVersion {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 10px;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.aboutVersion:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 /* ── Favorite tags ── */
 .favTagList {
   display: flex;

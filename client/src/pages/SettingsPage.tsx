@@ -12,6 +12,8 @@ import {
 } from '../utils/profileLinks';
 import { uploadImage, ACCEPTED_IMAGE_TYPES } from '../utils/imageUpload';
 import AiSettingsPanel, { type LlmBinding } from '../components/AiSettingsPanel';
+import NewtMark from '../components/NewtMark';
+import { REPO_URL } from '../utils/repo';
 import {
   SETTINGS_SECTIONS, SETTINGS_GROUPS, groupForSection, sectionsInGroup,
   settingsPathFor, type SettingsSection, type SettingsGroup,
@@ -1525,6 +1527,48 @@ export default function SettingsPage({
             {section === 'advanced' && <PersonalFeedPanel />}
 
             {section === 'advanced' && <BookmarkletsPanel />}
+
+            {/* Where the footer used to say it. The footer came off the app's
+                own pages in v2.1.0: on a phone it sat below the feed, and
+                scrolling the page background - not a card - brought it into
+                view with nothing to read above it. The things it carried (who
+                made this, who hosts it, what version is running) belong here
+                instead, where they can be looked up rather than scrolled into.
+                The marketing pages and the sign-in screens kept theirs; this
+                block is for the surfaces that lost it. */}
+            {section === 'advanced' && (
+              <div className={styles.sectionBlock} data-setting="about">
+                <div className={styles.row}>
+                  <div className={styles.aboutBrand}>
+                    <NewtMark className={styles.aboutMark} />
+                    <div>
+                      <div className={styles.rowLabel}>About Newt</div>
+                      <div className={styles.rowHint}>
+                        Designed in <span className={styles.aboutPlace}>Bellingham</span>
+                        {' · '}hosted by{' '}
+                        <a
+                          className={styles.aboutLink}
+                          href="https://bellinghamhosting.com"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          bellinghamhosting.com
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                  <a
+                    className={styles.aboutVersion}
+                    href={REPO_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="View the source on GitHub"
+                  >
+                    v{__APP_VERSION__}
+                  </a>
+                </div>
+              </div>
+            )}
 
           </div>
         </div>

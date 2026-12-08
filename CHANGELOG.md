@@ -2,6 +2,61 @@
 
 Notable changes to Newt, newest first.
 
+## v2.1.0 - The views stop looking alike, and the footer stops scrolling into you
+
+**2026-12-08**
+
+**The footer is off the app's pages, and what it said moved to Settings →
+Advanced.** On a phone it sat below the feed, and scrolling the page background -
+not a card - brought it into view with nothing to read above it, taking space it
+had no business taking. Who made Newt, who hosts it, and what version you are
+running are in Settings now, where they can be looked up rather than scrolled
+into. The marketing pages and the sign-in screens kept theirs; a footer on a
+page you arrived to read is a colophon, and a footer below a river you are
+swimming in is an obstacle.
+
+**Cards got thinner and magazine got thicker, and the two stopped looking
+alike.** The cards view used to pad short headlines out with the article's
+lead, which left it and the magazine view one font size apart. Cards are for
+scanning headlines and the buttons under them now - title, byline, actions,
+nothing else. Magazine keeps the words, and spends more of them on the sites
+you favorite: when a favorite's piece has more in it than the snippet showed,
+the magazine shows more of it, re-extracted from the article's own stored text
+under the same rules the feed always cut snippets by. The extra words are
+fetched only for the favorites that need them, so a page without any costs
+nothing.
+
+**The reading list's magazine view is the feed's magazine view now.** Same
+grid - 250px columns, dense packing, two-wide features - and the same snippets
+on the cards. Saved articles carry their lead now: it is captured at save
+time, in the longest form the card had, and a favorite's longer excerpt comes
+along with it. Articles saved before this release get theirs from the article
+archive on the next server start (or by hand, `scripts/backfillReadingListSnippets.ts`);
+an article added by URL has no feed text to capture and stays title-only,
+which is what it always showed.
+
+**Magazine on a phone became a pager.** One card to a screen, one swipe per
+card, the edges of the neighbours peeking past - the shape of reading a
+magazine rather than a river. Deliberately the feed only: search, site pages
+and the reading list are finite lists that end, and that is where scrolling is
+honest.
+
+**The list view stopped misplacing its columns.** The hero artwork was taking
+the headline's column and shifting every column after it one to the right. A
+row is data, not a picture, and the art is gone from the list.
+
+**Typing on a phone stopped stalling.** Keyboard-inset publishes settle before
+the editor repaints, and the editor and the river are memoized, so a notes
+autosave no longer re-renders a screenful of cards in the middle of a word.
+
+**The version check now reads the tag, not just the tree.** The bump commit
+and the working tree always agreed; what drifted was the tag, cut on a commit
+that predates the release it names - v2.0.0's tag points at a tree that still
+said 1.28.1. `check-versions` verifies a tag's own package files now, so a tag
+on the wrong commit fails CI instead of shipping. Alongside it: the wired app
+is smoked against a real Postgres in CI, the typing budgets are pinned, and
+the mechanical security-model invariants run on every PR.
+
 ## v2.0.0 - Newt is a visual RSS reader: you follow sites, not keep bookmarks
 
 **2026-12-07**

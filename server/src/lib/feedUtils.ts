@@ -88,7 +88,18 @@ export interface FeedItem {
   categories: string[];
 }
 
-function extractSnippet(raw: string, maxChars = 200): string | null {
+/**
+ * The article's lead as plain text, cut at a word boundary under `maxChars`
+ * and marked with a trailing ellipsis when there was more to cut.
+ *
+ * Exported because the feed route re-extracts it at a longer budget for
+ * favorite sites' articles (the magazine's "more of the page" rule): the
+ * stored `snippet` is fixed at the 200-char ingest budget, but the stored
+ * `content` is the whole piece, and the same extraction over it is the
+ * honest way to get "more" - not a second truncation rule that could drift
+ * from this one.
+ */
+export function extractSnippet(raw: string, maxChars = 200): string | null {
   const text = stripHtml(cleanContent(raw)).replace(/\s+/g, ' ').trim();
   if (!text || text.length < 20) return null;
   if (text.length <= maxChars) return text;

@@ -14,9 +14,14 @@
 //
 //   node scripts/check-versions.mjs
 //
-// It also reports, without failing, whether a git tag for the version exists -
-// an untagged release is normal mid-development and only /release knows whether
-// the tag is due.
+// It also checks the tag, twice over. Whether a git tag for the version
+// exists is reported without failing - an untagged release is normal
+// mid-development and only /release knows whether the tag is due. But when the
+// tag does exist, its own tree is read and its package files must say the same
+// version: a tag can be cut on the wrong commit, and every check above waves
+// that through, because they read the working tree. v2.0.0 was tagged on a
+// commit that predates the release it names, and its tree still said 1.28.1 -
+// the app said one version while the tag said another, and nothing caught it.
 
 import { readFileSync } from 'fs';
 import { execFileSync } from 'child_process';
@@ -67,14 +72,39 @@ if (versions.size > 1) {
 }
 
 // Tag existence is informational: mid-development the bump commit exists
-// before the tag does, and that is /release's job to close.
+// before the tag does, and that is /release's job to close. But a tag that
+// does exist is checked, not just found - see the header for why (v2.0.0's
+// tag named a tree that said 1.28.1, and "the tag exists" waved it through).
 const current = sources.find(s => s.version)?.version;
 if (current && !failed) {
+  let tagExists = true;
   try {
     execFileSync('git', ['rev-parse', '--verify', `v${current}`], { cwd: root, stdio: 'ignore' });
-    console.log(`✓ all ${sources.length} sources agree on v${current}, and tag v${current} exists`);
   } catch {
+    tagExists = false;
+  }
+
+  if (!tagExists) {
     console.log(`✓ all ${sources.length} sources agree on v${current} (tag v${current} not created yet - normal before /release)`);
+  } else {
+    try {
+      // The tag's own tree, not the working tree's: what a checkout of the
+      // release would say when it is deployed from it.
+      const tagged = ['client/package.json', 'server/package.json'].map(file => {
+        const out = execFileSync('git', ['show', `v${current}:${file}`], { cwd: root, encoding: 'utf8' });
+        return JSON.parse(out).version;
+      });
+      const wrong = tagged.find(v => v !== current);
+      if (wrong) {
+        console.log(`✗ tag v${current} exists but its tree says v${wrong} - it was cut on the wrong commit; re-cut it from the release commit`);
+        failed = true;
+      } else {
+        console.log(`✓ all ${sources.length} sources agree on v${current}, and tag v${current} exists and agrees`);
+      }
+    } catch (err) {
+      console.log(`✗ tag v${current} exists but its tree could not be read: ${err.message}`);
+      failed = true;
+    }
   }
 } else if (!failed) {
   console.log('✓ versions consistent');

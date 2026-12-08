@@ -1425,6 +1425,13 @@ model ReadingListItem {
   readTime   String
   tag        String
   notes      String         @default("")
+  // The article's lead, captured at save time - the longest form the saving
+  // card had, so a favorite site's longer excerpt is what gets kept. The
+  // magazine view shows it like the feed's; empty for manual adds (a URL
+  // typed in has no feed text to capture) and for rows saved before this
+  // column existed, which backfillReadingListSnippets() fills from the
+  // article archive at boot.
+  snippet    String         @default("")
   imageUrl   String         @default("")
   // Moved out of the active reading list and into the Library. Was named
   // `archived` until the Library replaced the archive drawer.

@@ -285,3 +285,48 @@ describe('archiving instead of deleting', () => {
     expect(res.status).toBe(401);
   });
 });
+
+// The article's lead, captured at save time. The magazine view shows it like
+// the feed's, so the row has to carry it - the feed sends the longest form the
+// card had, and a saver with no feed text (a URL typed in, the newt button)
+// sends nothing and keeps the column's empty default.
+describe('the saved article’s lead', () => {
+  it('stores the snippet the saving card sent', async () => {
+    prismaMock.readingListItem.findMany.mockResolvedValue([]);
+    prismaMock.readingListItem.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      expect(data.snippet).toBe('The first two hundred characters of a long piece…');
+      return saved({ id: 'new' });
+    });
+
+    const res = await request(app).post('/api/v1/reading-list')
+      .set(auth).send({ url: URL_A, title: 'A piece', snippet: 'The first two hundred characters of a long piece…' });
+
+    expect(res.status).toBe(201);
+  });
+
+  it('leaves the column at its default when the saver had no text to capture', async () => {
+    prismaMock.readingListItem.findMany.mockResolvedValue([]);
+    prismaMock.readingListItem.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      // Not written at all: the column's default is the empty string, and a
+      // row that never had a lead should not carry one it invented.
+      expect(data.snippet).toBeUndefined();
+      return saved({ id: 'new' });
+    });
+
+    const res = await request(app).post('/api/v1/reading-list')
+      .set(auth).send({ url: URL_A, title: 'A piece' });
+
+    expect(res.status).toBe(201);
+  });
+
+  // A display snippet, never a place to smuggle a copy of the article: the
+  // feed can send at most ~600 characters, so anything past 1,000 is not one.
+  it('refuses a snippet that is a body, not a lead', async () => {
+    const res = await request(app).post('/api/v1/reading-list')
+      .set(auth).send({ url: URL_A, title: 'A piece', snippet: 'x'.repeat(1001) });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/snippet/);
+    expect(prismaMock.readingListItem.create).not.toHaveBeenCalled();
+  });
+});

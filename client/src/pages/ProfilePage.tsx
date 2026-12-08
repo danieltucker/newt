@@ -13,7 +13,7 @@ import { blogPathFor } from '../utils/blogUrl';
 import { POST_VIS_META } from '../components/VisibilityMeta';
 import PostBody from '../components/PostBody';
 import PostTags from '../components/PostTags';
-import SiteFooter from '../components/SiteFooter';
+
 import FollowBlogButton from '../components/FollowBlogButton';
 import FriendsPanel from '../components/FriendsPanel';
 import LibraryPanel from '../components/LibraryPanel';
@@ -110,17 +110,9 @@ function Avatar({ user }: { user: Pick<ProfileUser, 'avatar' | 'displayName'> })
 // Standalone, this page owns the viewport: full-height background and its own
 // padding. Embedded in the app shell, all of that is already on screen, so only
 // the centred column remains.
-// The footer rides along here rather than in the body: this runs for the
-// loading and error states too, and every one of them is a page that ends.
-// Embedded, the shell already has a footer of its own further down.
 function Shell({ embedded, children }: { embedded?: boolean; children: ReactNode }) {
   const inner = <div className={styles.wrap}>{children}</div>;
-  return embedded ? inner : (
-    <div className={styles.page}>
-      {inner}
-      <SiteFooter />
-    </div>
-  );
+  return embedded ? inner : <div className={styles.page}>{inner}</div>;
 }
 
 export default function ProfilePage({ username, accessToken, currentUsername, navigate, embedded, library, onOpenArticle, onOpenThread, initialTab, initialTag, onEditProfile }: Props) {

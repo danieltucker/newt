@@ -89,7 +89,7 @@ interface Props {
       `markSaved` as soon as the save is committed to - not when it lands - and
       `restore` if it turns out not to have. See handleSave. */
   onSaveArticle: (
-    a: { id: string; url: string; title: string; source: string; categories: string[]; readTime: number | null; imageUrl: string | null },
+    a: { id: string; url: string; title: string; source: string; categories: string[]; readTime: number | null; imageUrl: string | null; snippet: string | null },
     card: { markSaved: () => void; restore: () => void },
     dest?: { folderId: string | null },
   ) => void;
@@ -247,7 +247,13 @@ export function magazineVariants(articles: FeedArticle[]): MagVariant[] {
     // A favorite site's article with artwork always qualifies, and needs only
     // half the spacing: favorites get more of the page (v2), without every
     // card in a favorites-only view turning into a feature.
-    const featureWorthy = !!a.imageUrl &&
+    //
+    // A favorite's article with more of itself to show (longSnippet - the
+    // server only sends it when the site is a favorite and the snippet was
+    // cut) qualifies without artwork too: the extra words are the feature,
+    // and requiring a picture would hide the very content the rule exists to
+    // give room to.
+    const featureWorthy = (!!a.longSnippet || !!a.imageUrl) &&
       (a.favorite === true || readTime >= 4 || snippetLen >= 240 || hashId(a.id) % 3 === 0);
     if (featureWorthy && sinceFeature >= (a.favorite ? 2 : 4)) {
       sinceFeature = 0;
@@ -950,7 +956,10 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     // somewhere else and this press only added a second one.
     const was = isSaved(a.link);
     onSaveArticle(
-      { id: a.id, url: a.link, title: a.title, source: a.source, categories: a.categories, readTime: a.readTime, imageUrl: a.imageUrl },
+      // The snippet rides along: the saved row's magazine view shows article
+      // text like the feed's, and the card is where the text first exists.
+      // The longest form the card had - a favorite's longer excerpt included.
+      { id: a.id, url: a.link, title: a.title, source: a.source, categories: a.categories, readTime: a.readTime, imageUrl: a.imageUrl, snippet: a.longSnippet ?? a.snippet },
       {
         // The save count moves with the button, and only when this press
         // actually adds the viewer to it: filing an article they had already
@@ -1485,11 +1494,18 @@ export function ArticleCard({ article, variant, isNew, read, saved, cardRef, onS
   // brief runs its whole snippet under an accent rule where a banner would push
   // the piece itself below the fold.
   const showImage = !!article.imageUrl && variant !== 'text' && variant !== 'brief';
-  // Magazine text variants always run their snippet; elsewhere keep the
-  // original heuristic of only padding out short titles
-  const showSnippet = !!article.snippet && (
-    variant === 'feature' || variant === 'brief' || variant === 'text' || article.title.length < 60
-  );
+  // Magazine only. The cards view used to pad short titles out with the
+  // snippet, which left it and the magazine view near-identical - the one
+  // difference was how much room the headline got. Cards are for scanning
+  // headlines and the controls under them; the words belong to the magazine,
+  // whose layout has the room for them. The list never showed them at all -
+  // its stylesheet has always hidden the paragraph.
+  const showSnippet = !!article.snippet &&
+    (variant === 'feature' || variant === 'brief' || variant === 'text');
+  // The favorite-site rule: more of the piece, when the server sent one. It
+  // only arrives alongside a truncated snippet, so a complete one is never
+  // replaced, and every other card falls through to `snippet`.
+  const bodySnippet = article.longSnippet ?? article.snippet;
   const wrapClass = [
     styles.cardWrap,
     isNew ? styles.unread : '',
@@ -1560,7 +1576,9 @@ export function ArticleCard({ article, variant, isNew, read, saved, cardRef, onS
           {article.title}
         </a>
         {showSnippet && (
-          <p className={styles.snippet}>{article.snippet}</p>
+          <p className={`${styles.snippet} ${article.longSnippet ? styles.snippetLong : ''}`}>
+            {bodySnippet}
+          </p>
         )}
         {/* How long it takes, and what everyone else did with it. Both are
             facts about the article rather than things the card can do, which is

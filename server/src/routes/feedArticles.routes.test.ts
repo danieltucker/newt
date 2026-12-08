@@ -263,3 +263,77 @@ describe('feed scope — the Favorites filter', () => {
     expect(res.body.articles[0]).toMatchObject({ subscriptionId: 'sub-a', favorite: true });
   });
 });
+
+/**
+ * The favorite-site rule, given words to spend: a favorite's article whose
+ * snippet was cut gets more of the piece, re-extracted from the stored
+ * content at a longer budget (LONG_SNIPPET_CHARS). These assert *who* gets
+ * one and what it costs to ask - the extraction itself is extractSnippet's,
+ * tested in feedUtils.test.ts.
+ */
+describe('GET /feeds/articles — the favorite longSnippet', () => {
+  const FAV_SUB = { id: 'sub-a', url: 'https://a.example/feed', name: 'A', feedFolderId: null, favorite: true };
+  // A snippet cut at the ingest budget: the trailing ellipsis is what says
+  // there is more behind it.
+  const CUT = 'The first two hundred characters of a long piece, cut off mid-thought…';
+  // Under the longer budget once stripped, so the extraction comes back
+  // complete rather than cut a second time.
+  const LONG_BODY = `<p>${'Word '.repeat(100)}ending.</p>`;
+
+  function page(items: Record<string, unknown>[], sub: Record<string, unknown> = FAV_SUB) {
+    prismaMock.feedSubscription.findMany.mockResolvedValue([sub]);
+    prismaMock.$queryRaw.mockImplementation((strings: TemplateStringsArray) => {
+      const sql = strings.join(' ');
+      if (/DISTINCT ON/.test(sql)) return Promise.resolve(items);
+      return Promise.resolve([{ total: BigInt(items.length), unread: BigInt(items.length) }]);
+    });
+  }
+
+  const baseItem = {
+    id: 'i1', feedId: 'feed-a', title: 'Headline', link: 'https://a.example/1',
+    pubDate: new Date('2026-08-01'), fetchedAt: new Date('2026-08-02'),
+    firstSeenAt: new Date('2026-08-01'), readTime: 6, snippet: CUT,
+    imageUrl: null, categories: ['tech'],
+  };
+
+  it('re-extracts more of the piece for a favorite whose snippet was cut', async () => {
+    page([baseItem]);
+    prismaMock.feedItem.findMany.mockResolvedValue([{ id: 'i1', content: LONG_BODY }]);
+    const res = await request(app).get('/api/v1/feeds/articles').set(auth).expect(200);
+    const a = res.body.articles[0];
+    expect(a.longSnippet).toBeTruthy();
+    expect(a.longSnippet.length).toBeGreaterThan(CUT.length);
+    // The whole lead, not another cut.
+    expect(a.longSnippet.endsWith('…')).toBe(false);
+    // The bodies are fetched for exactly the rows that need them, by id.
+    expect(prismaMock.feedItem.findMany.mock.calls.at(-1)![0].where)
+      .toMatchObject({ id: { in: ['i1'] } });
+  });
+
+  // A complete snippet has no "more" to give, and the page pays nothing for
+  // asking: no favorites on it means no content query at all.
+  it('asks no favorite for more when the snippet was never cut', async () => {
+    page([{ ...baseItem, snippet: 'A complete short lead with nothing cut.' }]);
+    const res = await request(app).get('/api/v1/feeds/articles').set(auth).expect(200);
+    expect(res.body.articles[0].longSnippet).toBeNull();
+    expect(prismaMock.feedItem.findMany).not.toHaveBeenCalled();
+  });
+
+  it('leaves a non-favorite on the plain snippet', async () => {
+    page([baseItem], { id: 'sub-b', url: 'https://a.example/feed', name: 'A', feedFolderId: null, favorite: false });
+    const res = await request(app).get('/api/v1/feeds/articles').set(auth).expect(200);
+    expect(res.body.articles[0].longSnippet).toBeNull();
+    expect(prismaMock.feedItem.findMany).not.toHaveBeenCalled();
+  });
+
+  // The archive's retention decides what it keeps; a favorite's article whose
+  // content has since gone falls back to the snippet it already has, which is
+  // what every card showed before this rule existed.
+  it('falls back to the snippet when the stored content is gone', async () => {
+    page([baseItem]);
+    prismaMock.feedItem.findMany.mockResolvedValue([{ id: 'i1', content: null }]);
+    const res = await request(app).get('/api/v1/feeds/articles').set(auth).expect(200);
+    expect(res.body.articles[0].longSnippet).toBeNull();
+    expect(res.body.articles[0].snippet).toBe(CUT);
+  });
+});

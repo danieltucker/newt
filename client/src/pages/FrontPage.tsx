@@ -7,7 +7,6 @@ import LayoutSwitch from '../components/LayoutSwitch';
 import AccountPrompt, { AccountAction } from '../components/AccountPrompt';
 import AboutModal from '../components/AboutModal';
 import NewtMark from '../components/NewtMark';
-import SiteFooter from '../components/SiteFooter';
 import { useCommentCounts } from '../hooks/useCommentCounts';
 import { profilePathFor } from '../utils/profileUrl';
 import { faviconUrl } from '../utils/color';
@@ -231,8 +230,6 @@ export default function FrontPage({ navigate }: Props) {
           </div>
         )}
       </main>
-
-      <SiteFooter />
 
       {reading && (
         <ArticleDetailModal
