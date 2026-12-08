@@ -7,7 +7,7 @@ import { toggleFavorite } from '../utils/favoriteTags';
 import SearchBar from '../components/SearchBar';
 import SiteSidebar, { FavoritesGrid, SiteActions } from '../components/SiteSidebar';
 import ShellRail from '../components/ShellRail';
-import ReadingList from '../components/ReadingList';
+import ReadingList, { type ReadingListLayout } from '../components/ReadingList';
 import AddSiteModal from '../components/AddSiteModal';
 import NewFolderModal from '../components/NewFolderModal';
 import EditSiteModal from '../components/EditSiteModal';
@@ -19,7 +19,7 @@ import { ADMIN_PATH, adminPathFor, type AdminTab } from '../utils/adminUrl';
 import ImportOpmlModal from '../components/ImportOpmlModal';
 import ArticleModal from '../components/ArticleModal';
 import Console from '../components/Console';
-import FeedPanel from '../components/FeedPanel';
+import FeedPanel, { type RssLayout } from '../components/FeedPanel';
 import FavoritesBand from '../components/FavoritesBand';
 import FeedManagerModal from '../components/FeedManagerModal';
 import FeedOnboarding from '../components/FeedOnboarding';
@@ -200,12 +200,29 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     updateSetting({ theme: t });
   }
 
+  // The tag list below is keyed on content, not identity, and both it and the
+  // toggle read it rather than `settings.favoriteTags` directly. Every settings
+  // write - and a notes autosave is one, repeatedly while someone writes -
+  // replaces the whole settings object from a fresh JSON reply, so the array
+  // inside it is new every time even when the tags have not changed. A callback
+  // or a memoized child depending on that array's identity therefore saw every
+  // save as a change and re-rendered the river for nothing. Keyed on the joined
+  // contents, the identity only moves when the tags actually do.
+  const favoriteTagsKey = (settings.favoriteTags ?? []).join('\u0000');
+  const favoriteTags = useMemo(
+    () => settings.favoriteTags ?? [],
+    // Keyed on content on purpose - see above. `settings.favoriteTags` itself is
+    // only read to build the fresh array when the key says it changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [favoriteTagsKey],
+  );
+
   // Star or unstar a tag from wherever it's shown. The toggle rules - including
   // what unstarring a tag covered by a broader favorite does - live in
   // utils/favoriteTags, so every surface behaves the same.
   const handleToggleFavoriteTag = useCallback((tag: string) => {
-    updateSetting({ favoriteTags: toggleFavorite(settings.favoriteTags ?? [], tag) });
-  }, [settings.favoriteTags, updateSetting]);
+    updateSetting({ favoriteTags: toggleFavorite(favoriteTags, tag) });
+  }, [favoriteTags, updateSetting]);
 
   const handleSetFavoriteTags = useCallback((favoriteTags: string[]) => {
     updateSetting({ favoriteTags });
@@ -222,6 +239,23 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     reorderFolders: reorderFeedFolders,
   } = useFeeds(accessToken);
   const [showFeedManager, setShowFeedManager] = useState(false);
+  // Stable identities for the river's props. FeedPanel is memoized, and these
+  // two were inline closures - a new function on every shell re-render, which
+  // includes every notes autosave landing (see the note on favoriteTags above).
+  // A memoized child only skips when every prop is referentially equal.
+  const handleManageFeeds = useCallback(() => setShowFeedManager(true), []);
+  const handleFeedLayoutChange = useCallback(
+    (l: RssLayout) => { void updateSetting({ rssLayout: l }); },
+    [updateSetting],
+  );
+  const handleReadingLayoutChange = useCallback(
+    (l: ReadingListLayout) => { void updateSetting({ readingListLayout: l }); },
+    [updateSetting],
+  );
+  const handleOpenLibrary = useCallback(
+    () => navigate(`${profilePathFor(username)}?tab=library`),
+    [navigate, username],
+  );
   const rssOn = settings.rssEnabled !== false;
 
   // The picker is a first-run thing, so it only asks the server for suggestions
@@ -1067,7 +1101,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onAsk={openAsk}
                 // The Topic filter stars the same words the feed's does, into
                 // the same list - a favourite is one thing, not one per page.
-                favoriteTags={settings.favoriteTags ?? []}
+                favoriteTags={favoriteTags}
                 onToggleFavoriteTag={handleToggleFavoriteTag}
               />
             )}
@@ -1185,18 +1219,18 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 readingFolders={readingFolders}
                 onCreateFolder={handleCreateReadingFolder}
                 onMoveToFolder={moveToFolder}
-                onOpenLibrary={() => navigate(`${profilePathFor(username)}?tab=library`)}
+                onOpenLibrary={handleOpenLibrary}
                 articleOpenMode={(() => {
                 const m = settings.readingListOpenMode ?? settings.articleOpenMode;
                 return m === 'reader' ? 'iframe' : m;
               })()}
                 onOpenArticle={setArticleUrl}
                 layout={settings.readingListLayout ?? 'magazine'}
-                onLayoutChange={l => updateSetting({ readingListLayout: l })}
+                onLayoutChange={handleReadingLayoutChange}
                 commentPrefs={commentPrefs}
                 onViewProfile={onViewProfile}
                 onOpenSite={goSite}
-                favoriteTags={settings.favoriteTags ?? []}
+                favoriteTags={favoriteTags}
                 onToggleFavoriteTag={handleToggleFavoriteTag}
                 onSetFavoriteTags={handleSetFavoriteTags}
               />
@@ -1218,7 +1252,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onAsk={openAsk}
                 feedFolders={feedFolders}
                 subscriptions={subscriptions}
-                onManageFeeds={() => setShowFeedManager(true)}
+                onManageFeeds={handleManageFeeds}
                 savedKeys={savedArticleKeys}
                 onUnsaveArticle={handleUnsaveArticle}
                 onSaveArticle={handleSaveArticle}
@@ -1227,13 +1261,13 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 refreshKey={feedRefreshKey}
                 pageSize={settings.rssFeedPageSize ?? 10}
                 layout={settings.rssLayout ?? 'magazine'}
-                onLayoutChange={l => updateSetting({ rssLayout: l })}
+                onLayoutChange={handleFeedLayoutChange}
                 markReadOnScroll={settings.markReadOnScroll !== false}
                 onUnreadCountsChange={applyUnreadCounts}
                 commentPrefs={commentPrefs}
                 onViewProfile={onViewProfile}
                 onOpenSite={goSite}
-                favoriteTags={settings.favoriteTags ?? []}
+                favoriteTags={favoriteTags}
                 onToggleFavoriteTag={handleToggleFavoriteTag}
                 onToggleFavoriteSite={setFavorite}
               />

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
 import styles from './ReadingList.module.css';
 import { ReadingListItem, ReadingFolder, CommentPrefs } from '../types';
 import { parseDomain } from '../utils/color';
@@ -643,7 +643,7 @@ function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFi
   );
 }
 
-export default function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, onAddToLibrary, readingFolders = [], onMoveToFolder, onOpenLibrary, articleOpenMode, onOpenArticle, layout = 'magazine', onLayoutChange, commentPrefs, onViewProfile, onAsk, favoriteTags = [], onToggleFavoriteTag, onSetFavoriteTags, onCreateFolder, onOpenSite, onRefresh }: Props) {
+function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, onAddToLibrary, readingFolders = [], onMoveToFolder, onOpenLibrary, articleOpenMode, onOpenArticle, layout = 'magazine', onLayoutChange, commentPrefs, onViewProfile, onAsk, favoriteTags = [], onToggleFavoriteTag, onSetFavoriteTags, onCreateFolder, onOpenSite, onRefresh }: Props) {
   // The list is a room you go into now, not a drawer under the feed. See
   // ReadingListLauncher for why.
   const [open, setOpen] = useState(false);
@@ -1388,3 +1388,10 @@ export default function ReadingList({ items, onSave, onUpdate, onDelete, onResto
     </>
   );
 }
+
+// Memoized for the same reason as FeedPanel: the shell re-renders on every
+// settings write - including every notes autosave landing while someone types -
+// and reconciling the whole reading list for a write that changed nothing in it
+// is main-thread time the person typing is paying for. Its host now passes
+// referentially stable props across those re-renders.
+export default memo(ReadingList);

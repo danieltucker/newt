@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { apiFetch } from '../services/api';
 import { canonicalArticleKey } from '../utils/articleKey';
 import { FeedArticle, CommentPrefs, ReadingFolder, FeedFolder, FeedSubscription } from '../types';
@@ -250,7 +250,7 @@ export function magazineVariants(articles: FeedArticle[]): MagVariant[] {
 // on this set, and a fresh empty one every render would re-run it every render.
 const NO_SAVED_KEYS: Set<string> = new Set();
 
-export default function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, layout = 'magazine', onLayoutChange, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, onOpenSite, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite }: Props) {
+function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, layout = 'magazine', onLayoutChange, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, onOpenSite, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite }: Props) {
   const [readIds, setReadIds]           = useState<Set<string>>(new Set());
   const [articles, setArticles]         = useState<FeedArticle[]>([]);
   const [total, setTotal]               = useState(0);
@@ -1632,3 +1632,14 @@ export function ArticleCard({ article, variant, isNew, read, saved, cardRef, onS
     </div>
   );
 }
+
+// Memoized: the shell above re-renders whenever any of its state moves - and a
+// notes autosave landing does exactly that, repeatedly while someone writes.
+// The river is the biggest tree in the app (a screenful of cards is thousands
+// of nodes), and reconciling all of it for a settings write that changed
+// nothing in the feed was a main-thread stall measured in hundreds of
+// milliseconds on a phone - right in the middle of whatever the person was
+// typing. Every prop its host passes is now referentially stable across those
+// re-renders (see the notes in NewTabPage), so the shallow compare skips the
+// whole panel until the feed itself actually changes.
+export default memo(FeedPanel);
