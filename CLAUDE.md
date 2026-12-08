@@ -112,6 +112,14 @@ locally; when the two disagree, trust CI and find out why.
   `npm run shots`), not captured by hand.
 - Branch per feature off `master` (the trunk - release branches are cut from it
   and merged back). Never commit directly to `master`.
+- **Git history is the operator's.** The agent prepares the branch and the
+  working tree, makes the change and runs the checks, then hands back the exact
+  commands to run - the commit with its message, the push, the PR - instead of
+  executing them. Branch creation and `switch` stay with the agent, because the
+  work needs somewhere to live; `commit`, `push`, `tag` and pull requests are
+  the operator's to run, unless they name that one command in the moment.
+  `/feature` and `/release` hand back the same way: a list of commands, not a
+  push.
 - **Changes that touch the security model get a review pass, not just tests.**
   If a diff touches `server/src/middleware/auth.ts`, `lib/safeFetch.ts`,
   `lib/isSafeUrl.ts`, `lib/blocks.ts`, `lib/commentVisibility.ts`,

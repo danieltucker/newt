@@ -1183,3 +1183,84 @@
 @media (hover: none) {
   .favSiteBtn { opacity: 1; }
 }
+
+/* ── Focus mode: one card to a screen (phones only) ──
+   On a phone the magazine layout collapsed into the same single column of
+   cards as the Cards layout - the two views were indistinguishable, and the
+   layout switch was offering a choice between the same thing twice. Here
+   Magazine gets an identity of its own: a vertical scroll-snap pager, one
+   card filling the screen with the edges of the cards above and below
+   peeking past it, and a swipe advancing exactly one card. A focused view
+   instead of an endless column - the shape of reading a magazine, not a
+   river. The Cards and List layouts keep scrolling freely, so the three
+   views are three ways to read: dense rows, a scrolling column, and this.
+
+   The mechanism is scroll snap, not gesture code: the grid is the scroll
+   container and each card is a snap point, so swiping, wheel, keyboard and
+   inertial scrolling all arrive for free and behave like the platform's own.
+
+   The media query is the CSS half of FOCUS_MODE_MEDIA in FeedPanel.tsx and
+   must stay equal to it - the class is only added when that query matches,
+   but these rules only land where this one does. Landscape phones are out:
+   a few hundred pixels of height cannot hold a card plus a peek of the next
+   one, and they keep the plain single column. */
+@media (max-width: 620px) and (min-height: 540px) {
+  .gridPaged {
+    /* The chrome above the pager, measured from the top of the viewport:
+       the shell bar (its height is published as --shellbar-h), the 8px the
+       filter bar keeps below it, the filter bar itself stuck under that
+       (its row measures --ctl-h, plus the frame's padding and border), and
+       the 14px margin between the bar and the grid. Together that is the
+       80px here; the pager takes what is left, so at the resting scroll
+       position its bottom edge sits at the fold. */
+    --paged-h: calc(100dvh - var(--shellbar-h, 56px) - 80px);
+    height: var(--paged-h);
+    overflow-y: auto;
+    scroll-snap-type: y mandatory;
+  }
+
+  /* The snap unit: 85% of the pager, centered, so a slice of the card above
+     and below stays visible - the pager's promise that there is more to read
+     without showing all of it. `always` is the anti-doom-scroll half: a fast
+     flick cannot skip ahead, it lands on the very next card. */
+  .gridPaged .cardWrap {
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+    height: calc(var(--paged-h) * 0.85);
+  }
+
+  /* Every card has to fit its snap unit - nothing here scrolls inside a
+     card. The artwork is the variable part: it flex-fills whatever height
+     the words leave over, and crops to fit. The overflow rule is the
+     backstop for the case the flex arithmetic cannot reach (a title at the
+     clamp on the shortest screens), clipping rather than letting content
+     bleed past the card's rounded corner. */
+  .gridPaged .card { overflow: hidden; }
+
+  .gridPaged .heroLink {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .gridPaged .hero {
+    height: 100%;
+    aspect-ratio: auto;
+  }
+
+  /* The brief variant runs its whole snippet, which is exactly what a fixed
+     snap unit cannot hold. In focus mode it clamps like every other card -
+     the reader who wants the full brief opens it, which is one tap away. */
+  .gridPaged .briefWrap .snippet {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+/* The shortest phones in portrait: the title gives a line back so the card
+   and its peek fit without the artwork being squeezed to a strip. */
+@media (max-width: 620px) and (min-height: 540px) and (max-height: 700px) {
+  .gridPaged .title,
+  .gridPaged .featureWrap .title { -webkit-line-clamp: 2; }
+}

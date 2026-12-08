@@ -1242,6 +1242,17 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 sites={subscriptions}
                 refreshKey={feedRefreshKey}
                 onUnreadCountsChange={applyUnreadCounts}
+                /* The same save wiring the river below gets: one handler, one
+                   saved-key set, so a save pressed in the band and a save
+                   pressed in the feed are the same save. */
+                savedKeys={savedArticleKeys}
+                onSaveArticle={handleSaveArticle}
+                onUnsaveArticle={handleUnsaveArticle}
+                readingFolders={readingFolders}
+                onCreateFolder={handleCreateReadingFolder}
+                commentPrefs={commentPrefs}
+                onAsk={openAsk}
+                onViewProfile={onViewProfile}
               />
             )}
             {/* No longer gated on the active folder having feeds: the feed is
