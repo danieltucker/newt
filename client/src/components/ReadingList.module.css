@@ -585,15 +585,58 @@
 }
 
 /* The cluster of window-style buttons that used to be pinned to this card's
-   top-right went in v1.28.0, along with the last button left in it. That was
-   the × that archived, and the pill at the foot of the card archives now - one
-   card offering the same outcome in two places, one of them a 26px icon that
-   only appeared on hover, was a coin toss over which one you were meant to
-   press. What went with it: .cardActions, .actionBtn, .deleteBtn, the track the
-   list layout held open for them, and the top padding .noHero used to reserve
-   on an art-less card so the buttons had somewhere to float that was not on top
-   of the headline. The feed's cards never carried the cluster, so nothing here
-   has to stay in step with FeedPanel.module.css on this point. */
+   top-right went in v1.28.0: the × that lived there archived, and the pill at
+   the foot of the card archives too - one card offering the same outcome in
+   two places was a coin toss over which one you were meant to press. What went
+   with it: .cardActions, .actionBtn, .deleteBtn, the track the list layout held
+   open for them, and the top padding .noHero used to reserve on an art-less
+   card so the buttons had somewhere to float that was not on top of the
+   headline. The feed's cards never carried the cluster, so nothing here has to
+   stay in step with FeedPanel.module.css on this point.
+
+   The corner is occupied again by a single × - but one that dismisses for real
+   (deletes, with Undo) rather than archives, so the coin toss is gone: the two
+   controls now answer different questions. See the note in ReadingCard. */
+.dismissBtn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  /* Under the ghost overlay's 3: a placeholder is the article's farewell, not
+     somewhere to press × again. */
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  /* Opaque enough to stay readable over artwork and over a headline on an
+     art-less card - the corner it floats in is the same one the old cluster
+     used. */
+  background: color-mix(in oklab, var(--surface) 88%, transparent);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.dismissBtn:hover {
+  /* Dismissal is destructive next to the filing the pill below does, so the
+     hover says the destructive colour - the same --danger the Unsave row in
+     the Save menu commits with. */
+  color: var(--danger);
+  background: var(--surface2);
+}
+
+.dismissBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Drawn, not hover-gated: the control it replaces was as much a 26px icon
+   that only appeared on hover as it was a duplicate of the pill, and a control
+   people have to discover by accident is a control that does not get used. */
 
 /* The literal label, at the end of the meta line. The fade alone is a
    comparison - it only says "visited" if there's an unvisited card next to it -
@@ -843,6 +886,16 @@
   padding: 16px 16px 0;
   text-decoration: none;
   cursor: pointer;
+}
+
+/* The corner the × floats in, kept clear. On a card with artwork the corner
+   is the art's, and a chip over it reads fine; on an art-less card the same
+   corner is the top of the headline, so the card's own right edge is held
+   back by the width of the button plus its margin. This is the corner
+   reservation .noHero used to make as top padding for the old hover-only
+   cluster - the same question, answered for one button instead of three. */
+.noHero .card {
+  padding-right: 42px;
 }
 
 /* Cover image - bleeds to the card edges above the text */

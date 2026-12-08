@@ -139,6 +139,17 @@ function PlusIcon() {
   );
 }
 
+// The corner ×. The same glyph the Unsave row in the Save menu carries - the
+// two are the same action - drawn as lines rather than the character so it
+// renders the same everywhere.
+function DismissIcon() {
+  return (
+    <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+      <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
+    </svg>
+  );
+}
+
 function ClockIcon() {
   return (
     <svg className={styles.timeIcon} width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -157,7 +168,7 @@ function ClockIcon() {
 // 'archived' and 'deleted' look alike and are not: archiving files the article
 // onto the Archived shelf and the row survives, which is what keeps its save
 // count up, while un-saving really does delete it. The card's pill does the
-// first; the second is reachable only from that pill's menu.
+// first; the second is the corner × and the last row of that pill's menu.
 //
 // 'unarchived' is the same move backwards, from the Archived shelf onto the
 // pile. It leaves a placeholder for the same reason the others do - the card is
@@ -213,7 +224,9 @@ interface Props {
   onUpdate: (id: string, patch: Partial<Pick<ReadingListItem, 'title' | 'tag' | 'notes'>>) => Promise<void>;
   /**
    * Un-save: deletes the row, and takes the article's save count down with it.
-   * Reached from the Save menu only - the card's own remove control archives.
+   * Reached from the card's corner × and from the last row of the Save menu -
+   * the two are the same action. The card's Archive pill is not: it files,
+   * it does not delete.
    */
   onDelete: (id: string) => void;
   /** Undo of onDelete. The row is already gone, so this re-creates it. */
@@ -390,7 +403,8 @@ interface CardProps {
   /** Take it back off Archived and onto the pile. The pill's label does this
    *  while the card is on the Archived shelf, where archiving is a no-op. */
   onUnarchive: (id: string) => void;
-  /** Take the save back for real. Offered in the Save menu, not on the card. */
+  /** Take the save back for real - what the corner × does, and the last row
+      of the Save menu. The same action from either. */
   onUnsave?: () => void;
   onUndo: (id: string) => void;
   articleOpenMode?: 'new-tab' | 'same-tab' | 'iframe';
@@ -536,6 +550,31 @@ function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFi
         <div className={styles.title}>{item.title}</div>
       </a>
 
+      {/* The corner × is back, and it is not the one v1.28.0 removed. That one
+          archived - the same outcome as the pill at the foot of the card, one
+          card offering it twice - which is why it went. This one dismisses for
+          real: the row is deleted and the save count comes down with it, the
+          article leaving the list without being filed anywhere. The Unsave row
+          in the Save menu does the same thing; this is that action given the
+          corner it always lived in, with the reason for it now different from
+          the pill's rather than identical.
+
+          It commits on one press like every other departure here, because it
+          leaves the same placeholder-and-Undo behind. Outside the card's <a> -
+          a button must not nest inside a link - and hidden on a ghost: the
+          placeholder already says where the article went. */}
+      {onUnsave && !isGhost && (
+        <button
+          type="button"
+          className={styles.dismissBtn}
+          title="Dismiss from the reading list"
+          aria-label={`Dismiss “${item.title}” from the reading list`}
+          onClick={e => { e.preventDefault(); e.stopPropagation(); onUnsave(); }}
+        >
+          <DismissIcon />
+        </button>
+      )}
+
       <div className={styles.cardFooter}>
         <div className={styles.meta}>
           <img
@@ -612,9 +651,11 @@ function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFi
             is a saved article. Un-saving is still in the menu, and it still
             deletes; archiving does not.
 
-            It also replaced the × in the card's top corner, which archived too.
-            One card, two controls, one outcome was a coin toss over which one
-            you were meant to press. */}
+            The × in the card's top corner used to live beside this pill and
+            archived too - one card, two controls, one outcome, a coin toss over
+            which one you were meant to press, which is why v1.28.0 removed it.
+            It is back, above, with an outcome of its own: dismiss deletes, this
+            pill files. Two controls again, but no longer the same press. */}
         {/* `canUnsave` rather than `saved`: every card in this list is a saved
             article, but the pill is not a save button, so its own state says
             nothing about whether there is a save to take back. */}

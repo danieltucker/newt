@@ -28,7 +28,13 @@
   gap: 12px;
 }
 
+/* The card surface: the cover-and-title link on top, the action strip below.
+   The strip lives beside the link rather than inside it - the card is one <a>,
+   and a button nested in a link is not interactive content - which is also
+   why the box styles moved here from the anchor. It is what the action strip's
+   container queries are asked of, like the feed's and the reading list's cards. */
 .card {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -36,7 +42,6 @@
   border-radius: 14px;
   border: 1px solid color-mix(in oklab, var(--tile-tint) 26%, var(--border));
   background: color-mix(in oklab, var(--tile-tint) 6%, var(--surface));
-  text-decoration: none;
   color: inherit;
   transition: transform 0.22s var(--ease-settle), border-color 0.16s ease, box-shadow 0.22s ease;
 }
@@ -47,9 +52,17 @@
   box-shadow: var(--lift-shadow);
 }
 
-.card:focus-visible {
+.cardLink {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-decoration: none;
+  color: inherit;
+}
+
+.cardLink:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -101,6 +114,51 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The card's action strip: Discuss on the left, Save on the right, behind a
+   hairline - the same pair, in the same order, as the feed's and the reading
+   list's cards. Two equal halves for the same reason theirs are: one pill
+   orphaned under the other is the shape a mistake makes.
+
+   The narrowing steps are the feed's, kept in step with the identical blocks
+   in FeedPanel.module.css and ReadingList.module.css - the same pills on a
+   card of the same widths have to fold at the same widths, or the band and
+   the river below it disagree about where a card gets too narrow. */
+.commentRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 6px;
+  margin: 0 12px 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+@container (max-width: 380px) {
+  .commentRow { --pill-label-extra: none; }
+}
+
+@container (max-width: 275px) {
+  .commentRow {
+    grid-template-columns: 1fr;
+    --pill-label-extra: inline;
+  }
+}
+
+/* A thumb gets bigger pills - more padding and a point of type - so both steps
+   arrive about 40px earlier. */
+@media (hover: none) {
+  @container (max-width: 425px) {
+    .commentRow { --pill-label-extra: none; }
+  }
+
+  @container (max-width: 315px) {
+    .commentRow {
+      grid-template-columns: 1fr;
+      --pill-label-extra: inline;
+    }
+  }
 }
 
 @media (max-width: 1100px) {
