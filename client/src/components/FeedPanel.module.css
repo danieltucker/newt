@@ -418,9 +418,15 @@
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
+/* The hero goes with them, and it has to be found here rather than left to the
+   row's geometry: an un-ordered grid item is placed first, so the artwork took
+   the title's track and slid every other column one to the right - the headline
+   into the source column, the byline into the actions column. A row is data,
+   not a picture; SearchPage and ReadingList hide their heroes the same way. */
 .gridList .cats,
 .gridList .snippet,
-.gridList .readTime { display: none; }
+.gridList .readTime,
+.gridList .heroLink { display: none; }
 
 .gridList .title {
   min-width: 0;
