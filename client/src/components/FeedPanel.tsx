@@ -17,6 +17,7 @@ import LayoutSwitch, { ListIcon, CardsIcon, MagazineIcon } from './LayoutSwitch'
 import FeedFilterBar, { FilterGroup } from './FeedFilterBar';
 import TagChip from './TagChip';
 import SaveButton from './SaveButton';
+import CloseButton from './CloseButton';
 // The Save menu's destinations, out in utils since the search results offer the
 // same button - see the note there.
 import { destinationsFor, READING_LIST_DEST } from '../utils/saveDestinations';
@@ -128,6 +129,24 @@ interface Props {
       a topic in the filter bar. The feed has no whole-list editor of its own
       any more; the Topic list is where you curate favourites now. */
   onToggleFavoriteTag?: (tag: string) => void;
+  /**
+   * The phone dock's … sheet is open. On a phone the filter bar is hidden at
+   * the top of the feed and its contents live in the sheet instead, one
+   * thumb-reach away behind the dock's … - see MobileDock in NewTabPage. The
+   * bar and the sheet are the same control in two places, never two controls:
+   * one state, one set of groups, drawn once at a time.
+   */
+  mobileFiltersOpen?: boolean;
+  /** Dismiss the sheet - backdrop tap or its own close control. */
+  onMobileFiltersClose?: () => void;
+  /**
+   * How far the reader has moved from the top of the page, window or pager:
+   * on a phone in focus mode the cards scroll inside the pager's own port
+   * and the window barely moves at all, so neither scroll alone answers the
+   * question. The phone dock's reading-list button is keyed to this - it
+   * animates in once its launcher in the page has scrolled away.
+   */
+  onScrollAway?: (away: boolean) => void;
 }
 
 function relativeDate(s: string | null): string {
@@ -269,7 +288,7 @@ export function magazineVariants(articles: FeedArticle[]): MagVariant[] {
 // on this set, and a fresh empty one every render would re-run it every render.
 const NO_SAVED_KEYS: Set<string> = new Set();
 
-function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, layout = 'magazine', onLayoutChange, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, onOpenSite, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite }: Props) {
+function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, layout = 'magazine', onLayoutChange, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, onOpenSite, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite, mobileFiltersOpen = false, onMobileFiltersClose, onScrollAway }: Props) {
   const [readIds, setReadIds]           = useState<Set<string>>(new Set());
   const [articles, setArticles]         = useState<FeedArticle[]>([]);
   const [total, setTotal]               = useState(0);
@@ -839,6 +858,36 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     };
   }, [markReadOnScroll, sweepRead, focusMode, articles]);
 
+  // How far the reader has moved from the top of the page: the window and
+  // the pager's port, because on a phone in focus mode the port is what
+  // moves the cards and the window barely moves at all - an "are we still
+  // at the top" that watches only one of them always answers wrong on a
+  // phone. The phone dock's reading-list button is keyed to this; see
+  // onScrollAway in NewTabPage.
+  useEffect(() => {
+    let queued = false;
+    const update = () => {
+      queued = false;
+      const away = window.scrollY > 40 || (focusMode && (gridRef.current?.scrollTop ?? 0) > 80);
+      onScrollAway?.(away);
+    };
+    const onScroll = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    // The port only exists once the first page has loaded - `articles` is in
+    // the deps for the same reason the read sweep above carries it.
+    const port = focusMode ? gridRef.current : null;
+    port?.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      port?.removeEventListener('scroll', onScroll);
+    };
+  }, [focusMode, onScrollAway, articles]);
+
   // Don't lose queued ids to a tab close or a category switch
   useEffect(() => {
     const onHide = () => { if (document.visibilityState === 'hidden') flushRef.current(); };
@@ -1162,9 +1211,9 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   // feeds" has to be reachable precisely when the feed is empty, which is when
   // it is hardest to find. FeedFilterBar returns null on an empty bar unless it
   // has actions, which is what keeps that true.
-  const controlBar = (
+  const filterBar = (sticky: boolean) => (
     <FeedFilterBar
-      sticky
+      sticky={sticky}
       groups={filterGroups}
       // Read state is only tracked when read-on-scroll is on, so without it
       // there is no such thing as unread here to filter to - and nothing to
@@ -1198,6 +1247,43 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
       }
     />
   );
+
+  // The bar at the top of the feed. On a phone it is hidden (see .topFilters
+  // in the stylesheet) and the same bar lives in the dock's sheet below -
+  // one control, two places, so the filter state is never two states.
+  const controlBar = (
+    <div className={styles.topFilters}>{filterBar(true)}</div>
+  );
+
+  // The phone dock's sheet: the feed's whole filter bar - Favorites, Folder,
+  // Site, Topic, the Unread chip, Manage feeds, the layout switch - one tap
+  // from the thumb, above the dock it was opened from.
+  const mobileFilters = mobileFiltersOpen ? (
+    <div className={styles.filterSheetBackdrop} onClick={onMobileFiltersClose}>
+      <div
+        className={styles.filterSheet}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Feed filters"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className={styles.filterSheetHead}>
+          <span className={styles.filterSheetTitle}>Filters</span>
+          <CloseButton onClick={onMobileFiltersClose ?? (() => undefined)} label="Close filters" />
+        </div>
+        {filterBar(false)}
+      </div>
+    </div>
+  ) : null;
+
+  // The sheet is a full overlay, and it makes the same bargain every other
+  // one in the app makes: the page behind it does not scroll while it is up.
+  useEffect(() => {
+    if (!mobileFiltersOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [mobileFiltersOpen]);
 
   // What has landed since this page was drawn, and the only thing that puts it
   // on screen. Nothing arrives unasked - see the arrivals block above.
@@ -1235,6 +1321,7 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   if (loading) return (
     <div className={styles.wrap}>
       {controlBar}
+      {mobileFilters}
       <div className={styles.status}><span className={styles.spinner} /> Fetching feeds…</div>
     </div>
   );
@@ -1242,6 +1329,7 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   if (error) return (
     <div className={styles.wrap}>
       {controlBar}
+      {mobileFilters}
       <div className={styles.statusError}>{error}</div>
     </div>
   );
@@ -1251,6 +1339,7 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   if (subscriptions.length === 0) return (
     <div className={styles.wrap}>
       {controlBar}
+      {mobileFilters}
       <div className={styles.emptyPitch}>
         <div className={styles.emptyTitle}>Your feed is empty</div>
         <div className={styles.emptyText}>
@@ -1265,6 +1354,7 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   if (articles.length === 0) return (
     <div className={styles.wrap}>
       {controlBar}
+      {mobileFilters}
       {/* Worth showing here above all: "nothing yet" plus a count of what has
           since arrived is the one empty state with an answer in it. */}
       {newBanner}
@@ -1318,6 +1408,7 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   return (
     <div className={styles.wrap}>
       {controlBar}
+      {mobileFilters}
       {newBanner}
       {floatingRefresh}
 
@@ -1553,38 +1644,44 @@ export function ArticleCard({ article, variant, isNew, read, saved, cardRef, onS
             />
           </a>
         )}
-        {article.categories.length > 0 && (
-          <div className={styles.cats}>
-            {article.categories.slice(0, 3).map(c => {
-              const covering = onToggleFavoriteTag ? coveringFavorites(favoriteTags, c) : [];
-              return onToggleFavoriteTag ? (
-                <TagChip
-                  key={c}
-                  tag={c}
-                  starred={covering.length > 0}
-                  coveredBy={covering[0]}
-                  onToggle={onToggleFavoriteTag}
-                  className={styles.cat}
-                />
-              ) : (
-                <span key={c} className={styles.cat}>{c}</span>
-              );
-            })}
-          </div>
-        )}
-        <a href={article.link} target="_blank" rel="noopener noreferrer" className={styles.title} {...openLink}>
-          {article.title}
-        </a>
-        {showSnippet && (
-          <p className={`${styles.snippet} ${article.longSnippet ? styles.snippetLong : ''}`}>
-            {bodySnippet}
-          </p>
-        )}
-        {/* How long it takes, and what everyone else did with it. Both are
-            facts about the article rather than things the card can do, which is
-            why the save count reads here and not as a badge on the Save pill -
-            see saveCountLabel for why the small numbers stay unprinted. */}
-        {readLine && <span className={styles.readTime}>{readLine}</span>}
+        {/* The card's words as one box. Everywhere it dissolves (display:
+            contents) and its children stay direct flex items of the card, so
+            this changes nothing outside the focus mode below - see the
+            stylesheet for what it becomes there. */}
+        <div className={styles.cardWords}>
+          {article.categories.length > 0 && (
+            <div className={styles.cats}>
+              {article.categories.slice(0, 3).map(c => {
+                const covering = onToggleFavoriteTag ? coveringFavorites(favoriteTags, c) : [];
+                return onToggleFavoriteTag ? (
+                  <TagChip
+                    key={c}
+                    tag={c}
+                    starred={covering.length > 0}
+                    coveredBy={covering[0]}
+                    onToggle={onToggleFavoriteTag}
+                    className={styles.cat}
+                  />
+                ) : (
+                  <span key={c} className={styles.cat}>{c}</span>
+                );
+              })}
+            </div>
+          )}
+          <a href={article.link} target="_blank" rel="noopener noreferrer" className={styles.title} {...openLink}>
+            {article.title}
+          </a>
+          {showSnippet && (
+            <p className={`${styles.snippet} ${article.longSnippet ? styles.snippetLong : ''}`}>
+              {bodySnippet}
+            </p>
+          )}
+          {/* How long it takes, and what everyone else did with it. Both are
+              facts about the article rather than things the card can do, which is
+              why the save count reads here and not as a badge on the Save pill -
+              see saveCountLabel for why the small numbers stay unprinted. */}
+          {readLine && <span className={styles.readTime}>{readLine}</span>}
+        </div>
         <div className={styles.cardBottom}>
           <div className={`${styles.meta} ${article.favorite ? styles.metaFavorite : ''}`}>
             {onToggleFavoriteSite && article.subscriptionId ? (

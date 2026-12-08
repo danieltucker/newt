@@ -1,0 +1,114 @@
+/* The phone dock - the app's bottom bar.
+   Painted off the same paper as the shell bar and the floating buttons: a
+   translucent surface with the same blur, a hairline on its top edge, and
+   controls that are the same pills the filter bar and the cards already
+   wear. It is a dock, not a footer: nothing here is prose, and nothing here
+   scrolls - the whole point is that it is always exactly where the thumb is. */
+
+/* The dock's height, published for everything that has to sit above or
+   beside it: the filter sheet's bottom edge, BackToTop's offset, the pager's
+   math, the page's bottom padding. One number, read in four places. */
+:global(:root) {
+  --dock-h: 60px;
+}
+
+.dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-page-float);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding:
+    8px
+    max(14px, env(safe-area-inset-right, 0px))
+    calc(8px + env(safe-area-inset-bottom, 0px))
+    max(14px, env(safe-area-inset-left, 0px));
+  background: color-mix(in oklab, var(--surface) 90%, transparent);
+  backdrop-filter: blur(16px) saturate(1.6);
+  border-top: 1px solid var(--border);
+}
+
+/* Desktop never sees this: NewTabPage renders the corner button instead, and
+   this rule is the backstop for a resize that leaves the dock mounted. */
+@media (min-width: 621px) {
+  .dock { display: none; }
+}
+
+.item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--text);
+  font-family: 'Hanken Grotesk', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.item:hover { border-color: color-mix(in oklab, var(--accent) 40%, transparent); }
+
+.item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The reading-list button, arriving. It is in the dock's flow the whole time
+   and collapses to nothing when it is not: width and padding animate with
+   the opacity, so the newt button beside it slides over rather than jumping. */
+.listBtn {
+  opacity: 0;
+  transform: translateY(10px) scale(0.9);
+  max-width: 0;
+  padding-inline: 0;
+  border-color: transparent;
+  overflow: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.22s ease,
+    transform 0.22s ease,
+    max-width 0.22s ease,
+    padding 0.22s ease;
+}
+
+.listIn {
+  opacity: 1;
+  transform: none;
+  max-width: 110px;
+  padding-inline: 13px;
+  border-color: var(--border);
+  pointer-events: auto;
+}
+
+.listCount {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.spacer { flex: 1; }
+
+/* The … that holds the filter bar. It wears its open state: while the sheet
+   is up, the button is lit, because pressing it again is how the sheet
+   closes. */
+.moreBtn { padding: 0; }
+
+.moreOn {
+  background: color-mix(in oklab, var(--accent) 14%, var(--surface2));
+  border-color: color-mix(in oklab, var(--accent) 40%, transparent);
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listBtn { transition: opacity 0.22s ease; }
+  .listIn { transform: none; }
+}

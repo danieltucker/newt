@@ -657,6 +657,13 @@
 }
 
 /* ── Card ── */
+/* The card's words as one box - a pure container. Everywhere it dissolves
+   (display: contents) and its children stay direct flex items of the card,
+   so no card lays out differently because of it. In the focus mode below it
+   stops dissolving and becomes the region that gives way when a card's words
+   need more room than the snap unit can hold. */
+.cardWords { display: contents; }
+
 .card {
   display: flex;
   flex-direction: column;
@@ -1005,6 +1012,12 @@
    and everything in the card had to shrink to fit it. A single column gives the
    headline the whole screen, which is what makes the type below usable. */
 @media (max-width: 620px) {
+  /* The bar at the top of the feed is gone on a phone: its contents live in
+     the dock's sheet (see mobileFilters in FeedPanel.tsx), one thumb-reach
+     away instead of a thumb-stretch away. The pager's math above drops it
+     from the chrome, and the cards take the room. */
+  .topFilters { display: none; }
+
   .grid { columns: 1; column-width: auto; }
 
   .gridMagazine {
@@ -1216,17 +1229,33 @@
    one, and they keep the plain single column. */
 @media (max-width: 620px) and (min-height: 540px) {
   .gridPaged {
-    /* The chrome above the pager, measured from the top of the viewport:
-       the shell bar (its height is published as --shellbar-h), the 8px the
-       filter bar keeps below it, the filter bar itself stuck under that
-       (its row measures --ctl-h, plus the frame's padding and border), and
-       the 14px margin between the bar and the grid. Together that is the
-       80px here; the pager takes what is left, so at the resting scroll
-       position its bottom edge sits at the fold. */
-    --paged-h: calc(100dvh - var(--shellbar-h, 56px) - 80px);
+    /* The chrome around the pager, measured from the viewport: the shell bar
+       above (its height is published as --shellbar-h), the 14px margin below
+       it, and the phone dock at the bottom (--dock-h, published by
+       MobileDock, plus the safe area under it). The filter bar that used to
+       sit between shell bar and grid moved into the dock's sheet in v2.1.0,
+       so it no longer takes space from the cards. The pager takes what is
+       left, so at the resting scroll position its bottom edge sits above the
+       dock. */
+    --paged-h: calc(100dvh - var(--shellbar-h, 56px) - 14px - var(--dock-h, 60px) - env(safe-area-inset-bottom, 0px));
     height: var(--paged-h);
     overflow-y: auto;
     scroll-snap-type: y mandatory;
+  }
+
+  /* The words are the region that gives way. The snap unit is a fixed height,
+     and a card whose words need more than the flex arithmetic can find used to
+     clip its headline mid-glyph - the card's overflow backstop doing the
+     clipping, through the middle of a letter. The words box shrinks like any
+     flex item and then scrolls instead of clipping: same card, same swipe,
+     and the title is never cut in half. The gap matches .gridMagazine .card's,
+     because focus mode only exists in the magazine layout. */
+  .gridPaged .cardWords {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    overflow-y: auto;
   }
 
   /* The snap unit: 85% of the pager, centered, so a slice of the card above
@@ -1257,15 +1286,6 @@
     aspect-ratio: auto;
   }
 
-  /* The brief variant runs its whole snippet, which is exactly what a fixed
-     snap unit cannot hold. In focus mode it clamps like every other card -
-     the reader who wants the full brief opens it, which is one tap away. */
-  .gridPaged .briefWrap .snippet {
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
 }
 
 /* The shortest phones in portrait: the title gives a line back so the card
@@ -1273,4 +1293,49 @@
 @media (max-width: 620px) and (min-height: 540px) and (max-height: 700px) {
   .gridPaged .title,
   .gridPaged .featureWrap .title { -webkit-line-clamp: 2; }
+}
+
+/* ── The phone dock's sheet: the feed's filter bar, one thumb-reach away ──
+   The dock (MobileDock) publishes its height as --dock-h; the sheet sits
+   directly on top of it, so the … that opened it stays in view and stays
+   pressable - pressing it again closes the sheet, the same toggle. The
+   backdrop dims everything except the dock: the dock is a later sibling at
+   the same z-index, so it paints above the backdrop un-dimmed, and the sheet
+   rises out of the gap between the two. */
+@media (max-width: 620px) {
+  .filterSheetBackdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-page-float);
+    background: color-mix(in oklab, var(--bg) 55%, transparent);
+    backdrop-filter: blur(2px);
+  }
+
+  .filterSheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--dock-h, 60px) + env(safe-area-inset-bottom, 0px));
+    max-height: 70dvh;
+    overflow-y: auto;
+    background: var(--surface2);
+    border-top: 1px solid var(--border);
+    border-radius: 16px 16px 0 0;
+    padding: 14px 16px 18px;
+    box-shadow: 0 -12px 32px color-mix(in oklab, var(--shadow) 45%, transparent);
+  }
+
+  .filterSheetHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .filterSheetTitle {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+  }
 }
