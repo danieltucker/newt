@@ -16,6 +16,13 @@ The audit doesn't change code. It produces a report. Dependency fixes are the
 exception: they're mechanical and may be applied in part A, but on a branch and
 only after showing the plan.
 
+Run `node scripts/check-security.mjs` before starting. The mechanically
+decidable invariants - the SSRF gate, router auth guards, unsafe raw-SQL forms,
+HTML-sink counts, migration destructiveness, env-var wiring - are enforced by
+that script in CI now, so a pass there means part B can spend its attention on
+judgment. If the script's allowlists grew on this diff (a new public router, a
+new sink, a fetch that skips the gate), review that growth as a finding.
+
 ## A. Dependencies
 
 1. `npm audit` (and `npm audit --json` for paths). Dependabot reads the same

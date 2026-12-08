@@ -22,8 +22,11 @@ The task: $ARGUMENTS
 
 ## 2. Branch
 
-- Start from the release branch (`v2`), not `master`: `git switch v2 && git switch -c feat/<short-name>`.
-- Check `git status` first. Don't carry someone else's uncommitted changes onto the new branch.
+- Start from an up-to-date `master` - the trunk (release branches are cut from
+  it and merged back; there is no standing `v2` anymore):
+  `git switch master && git pull --ff-only && git switch -c feat/<short-name>`.
+- Check `git status` first. Don't carry someone else's uncommitted changes onto
+  the new branch.
 
 ## 3. Say the design before writing it
 
@@ -66,7 +69,25 @@ going further.
   failure predates your change, prove that (for example on `git stash` or a
   worktree at the base) and say so.
 
-## 6. Document
+## 6. Review your own diff
+
+Read `git diff master...HEAD` the way a stranger would - you wrote it, so you
+know what it means; the reviewer won't. Look for the leftovers: debug output,
+half-finished renames, a test that asserts less than it claims, a comment that
+explains the change instead of the code.
+
+- **Security blast radius:** if the diff touches `server/src/middleware/auth.ts`,
+  `lib/safeFetch.ts`, `lib/isSafeUrl.ts`, `lib/blocks.ts`,
+  `lib/commentVisibility.ts`, `lib/rateLimit.ts`, `lib/trust.ts`,
+  `lib/htmlEscape.ts` or `client/security-headers.conf`, `/security-audit diff`
+  is **required**, and its report goes in the PR description. This is the rule
+  in CLAUDE.md; CI enforces only the mechanical half.
+- If `scripts/check-security.mjs`'s allowlists grew because of this change
+  (a new public router, a new HTML sink, a new fetch that skips the gate), that
+  growth is part of the diff to justify - in the report or the PR, not in
+  silence.
+
+## 7. Document
 
 - Tick the checkbox(es) in `docs/v2-plan.md`. Add a row to the **Decision log**
   for any choice a future reader would ask about.
@@ -76,7 +97,7 @@ going further.
   plan and the decision log.
 - New env var: add it to both compose files, `.env.example` and the README table.
 
-## 7. Hand back
+## 8. Hand back
 
 Summarize what changed, the files, how it was verified (paste the check
 results), and anything left undone or deferred. Offer to commit. The commit
