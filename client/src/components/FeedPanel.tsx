@@ -8,7 +8,7 @@ import { profilePathFor } from '../utils/profileUrl';
 import { sitePathFor } from '../utils/siteUrl';
 import { useCommentCounts } from '../hooks/useCommentCounts';
 import { useSaveCounts } from '../hooks/useSaveCounts';
-import { useMediaQuery } from '../hooks/useMediaQuery';
+
 import { articleEmbed } from '../utils/noteEmbed';
 import { startRepost } from '../utils/composerSeed';
 import { CommentBar } from './CommentsPanel';
@@ -57,17 +57,19 @@ const NEW_CHECK_MS = 3 * 60 * 1000;
 // starts being the thing you want.
 const PAGE_STALE_MS = 15 * 60 * 1000;
 
-// The viewport that gets the magazine's focus mode: phone-width, which is
-// where the grid collapses to a single column, and tall enough that one card
-// fits a screen with the edges of its neighbours peeking past it. Landscape
-// phones fall out of it and keep the plain column - a few hundred pixels of
-// height cannot hold a card plus a peek of the next one, and a pager that
-// clips its own cards is worse than no pager.
-//
-// The CSS half of this gate is the `.gridPaged` block in FeedPanel.module.css,
-// and its media query must stay equal to this string: the class is only added
-// when this matches, but the styles only land where the query does.
-const FOCUS_MODE_MEDIA = '(max-width: 620px) and (min-height: 540px)';
+// ── The phone magazine pager is gone (v2.2.0) ──
+// Magazine on a phone used to be a pager: one card to a screen, one swipe per
+// card, a fixed snap unit each. The fixed unit was the whole problem. A card
+// whose words needed more room than the unit gave was clipped by whatever the
+// flex arithmetic left - a headline cut through the middle of a letter,
+// reported from a phone twice, and every patch moved the clipping somewhere
+// else (a scrollable words region, a yielding hero) rather than removing it.
+// A container with a height it must not exceed and content it must fit has no
+// honest answer; the honest answer is a container with no height of its own.
+// Magazine on a phone is one column of natural-height cards now - the same
+// magazine grid as every other screen, collapsed to one track - and nothing
+// on a card is ever cut. Do not reintroduce a snap unit without solving
+// that, not for anyone.
 
 interface Props {
   /** The reader's own categories, offered as one of the filters. */
@@ -326,25 +328,10 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   // tiles in the rail rather than counting only what happens to be loaded.
   const [unreadTotal, setUnreadTotal] = useState(0);
 
-  // ── Focus mode ──
-  // On a phone the magazine layout used to collapse into the same single
-  // column of cards as the Cards layout - the two views were
-  // indistinguishable, and the layout switch was offering a choice between
-  // the same thing twice. Focus mode gives Magazine an identity of its own
-  // here: the grid becomes a vertical scroll-snap pager, one card to a
-  // screen with the edges of the cards above and below peeking past it, and
-  // a swipe advances exactly one card. A focused view instead of an
-  // endless column - the shape of reading a magazine, not a river.
-  //
-  // Deliberately the feed only. Search, site pages and the reading list are
-  // finite lists that end, which is where scrolling is honest; the river is
-  // the surface that runs out and keeps going.
-  const isPhoneViewport = useMediaQuery(FOCUS_MODE_MEDIA);
-  const focusMode = layout === 'magazine' && isPhoneViewport;
-  // The pager is a scroll container of its own in focus mode, and three
-  // things below need to reach it: the read sweep, the infinite-scroll
-  // observer, and "back to the top" on a reload.
-  const gridRef = useRef<HTMLDivElement | null>(null);
+  // No pager on a phone any more - see the note at the top of this file.
+  // Everything that used to have to reach the pager's scrollport (the read
+  // sweep, the infinite-scroll observer, "back to the top") reaches the
+  // window again, which is the only scrollport there is.
 
   // ── Arrivals ──
   // The feed does not restock itself while you're reading it. Anything that
@@ -596,11 +583,6 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   const reloadFromTop = useCallback(() => {
     seenRef.current = new Set();
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    // Focus mode: the pager is a scrollport of its own, and "back to the top"
-    // has to mean both scrollports or the reader lands mid-magazine on a feed
-    // that just redrew from its first card. scrollTo on an element that does
-    // not scroll is a no-op, so this is safe in every layout.
-    gridRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     load(0, []);
   }, [load]);
 
@@ -812,21 +794,16 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   // sits, so anything whose bottom is above it has been passed.
   const sweepRead = useCallback(() => {
     const justRead: string[] = [];
-    let cutoff = 0;
-    if (focusMode && gridRef.current) {
-      const g = gridRef.current.getBoundingClientRect();
-      cutoff = g.top + g.height / 2;
-    }
     for (const [id, el] of cardEls.current) {
       const rect = el.getBoundingClientRect();
       // A detached or display:none card measures 0x0 at the origin; treat it as
       // nothing rather than as "scrolled past".
       if (rect.height === 0 && rect.width === 0) continue;
-      if (rect.bottom > cutoff) { seenRef.current.add(id); continue; }
+      if (rect.bottom > 0) { seenRef.current.add(id); continue; }
       if (seenRef.current.has(id) && !readIdsRef.current.has(id)) justRead.push(id);
     }
     markRead(justRead);
-  }, [markRead, focusMode]);
+  }, [markRead]);
 
   useEffect(() => {
     if (!markReadOnScroll) return;
@@ -841,35 +818,25 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     sweepRead();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll, { passive: true });
-    // Focus mode: the cards move inside the grid's own scrollport, not the
-    // window's. The sweep is rect-based, so it works against that too - it
-    // just has to hear about that scrollport's scrolls. `articles` is in the
-    // deps for two reasons: the grid does not exist while the first page is
-    // loading, and the ref only lands with it; and newly appended pages need
-    // seeding too, or the first card of a page fetched while you were already
-    // scrolled down would be above the fold on its very first sweep and get
-    // skipped for never having been "seen".
-    const scroller = focusMode ? gridRef.current : null;
-    scroller?.addEventListener('scroll', onScroll, { passive: true });
+    // `articles` is in the deps so newly appended pages get seeded too, or
+    // the first card of a page fetched while you were already scrolled down
+    // would be above the fold on its very first sweep and get skipped for
+    // never having been "seen".
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
-      scroller?.removeEventListener('scroll', onScroll);
     };
-  }, [markReadOnScroll, sweepRead, focusMode, articles]);
+  }, [markReadOnScroll, sweepRead, articles]);
 
-  // How far the reader has moved from the top of the page: the window and
-  // the pager's port, because on a phone in focus mode the port is what
-  // moves the cards and the window barely moves at all - an "are we still
-  // at the top" that watches only one of them always answers wrong on a
-  // phone. The phone dock's reading-list button is keyed to this; see
-  // onScrollAway in NewTabPage.
+  // How far the reader has moved from the top of the page. The window is the
+  // only scrollport there is now that the phone pager is gone, so it is the
+  // only thing worth watching. The phone dock's reading-list button is keyed
+  // to this; see onScrollAway in NewTabPage.
   useEffect(() => {
     let queued = false;
     const update = () => {
       queued = false;
-      const away = window.scrollY > 40 || (focusMode && (gridRef.current?.scrollTop ?? 0) > 80);
-      onScrollAway?.(away);
+      onScrollAway?.(window.scrollY > 40);
     };
     const onScroll = () => {
       if (queued) return;
@@ -878,15 +845,10 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     };
     update();
     window.addEventListener('scroll', onScroll, { passive: true });
-    // The port only exists once the first page has loaded - `articles` is in
-    // the deps for the same reason the read sweep above carries it.
-    const port = focusMode ? gridRef.current : null;
-    port?.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
-      port?.removeEventListener('scroll', onScroll);
     };
-  }, [focusMode, onScrollAway, articles]);
+  }, [onScrollAway]);
 
   // Don't lose queued ids to a tab close or a category switch
   useEffect(() => {
@@ -911,15 +873,12 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   useEffect(() => {
     const el = sentinelRef.current;
     if (!el || !hasMore || loading) return;
-    // Focus mode renders the sentinel inside the pager (see below), where the
-    // window's viewport is the wrong root - the pager's own bottom edge is
-    // what the sentinel approaches, so the grid observes it instead.
     const obs = new IntersectionObserver(entries => {
       if (entries[0].isIntersecting && !loadingMore) load(articles.length, articles);
-    }, { root: focusMode ? gridRef.current : null, rootMargin: '300px' });
+    }, { rootMargin: '300px' });
     obs.observe(el);
     return () => obs.disconnect();
-  }, [hasMore, loading, loadingMore, articles, load, focusMode]);
+  }, [hasMore, loading, loadingMore, articles, load]);
 
   // One list of links, counted two ways: both hooks batch a screenful into a
   // single request, so they take the same memo rather than each rebuilding it.
@@ -1376,14 +1335,12 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   );
 
   const gridClass = layout === 'list' ? styles.gridList
-    : layout === 'magazine'
-      ? (focusMode ? `${styles.gridMagazine} ${styles.gridPaged}` : styles.gridMagazine)
-      : styles.grid;
+    : layout === 'magazine' ? styles.gridMagazine
+    : styles.grid;
 
-  // The pager's tail lives inside its own scrollport in focus mode - the
-  // sentinel and the manual button have to be descendants of the scroller for
-  // the observer above to root against it - and in the page's flow everywhere
-  // else, exactly where they have always been.
+  // In the page's flow, below the grid, exactly where it has always been:
+  // the sentinel and the manual button sit under the last card and the
+  // observer watches them against the window.
   const loadMoreBlock = hasMore ? (
     <>
       <div ref={sentinelRef} aria-hidden />
@@ -1412,7 +1369,7 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
       {newBanner}
       {floatingRefresh}
 
-      <div className={gridClass} ref={gridRef}>
+      <div className={gridClass}>
         {displayed.length === 0 ? (
           <div className={styles.status} style={{ opacity: 0.45 }}>
             {unreadOnly ? 'Nothing unread here - everything on this page has been read.'
@@ -1447,9 +1404,8 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
             onToggleFavoriteSite={toggleFavoriteSite}
           />
         ))}
-        {focusMode && loadMoreBlock}
       </div>
-      {!focusMode && loadMoreBlock}
+      {loadMoreBlock}
 
       {reading && (
         <ArticleDetailModal
@@ -1644,44 +1600,38 @@ export function ArticleCard({ article, variant, isNew, read, saved, cardRef, onS
             />
           </a>
         )}
-        {/* The card's words as one box. Everywhere it dissolves (display:
-            contents) and its children stay direct flex items of the card, so
-            this changes nothing outside the focus mode below - see the
-            stylesheet for what it becomes there. */}
-        <div className={styles.cardWords}>
-          {article.categories.length > 0 && (
-            <div className={styles.cats}>
-              {article.categories.slice(0, 3).map(c => {
-                const covering = onToggleFavoriteTag ? coveringFavorites(favoriteTags, c) : [];
-                return onToggleFavoriteTag ? (
-                  <TagChip
-                    key={c}
-                    tag={c}
-                    starred={covering.length > 0}
-                    coveredBy={covering[0]}
-                    onToggle={onToggleFavoriteTag}
-                    className={styles.cat}
-                  />
-                ) : (
-                  <span key={c} className={styles.cat}>{c}</span>
-                );
-              })}
-            </div>
-          )}
-          <a href={article.link} target="_blank" rel="noopener noreferrer" className={styles.title} {...openLink}>
-            {article.title}
-          </a>
-          {showSnippet && (
-            <p className={`${styles.snippet} ${article.longSnippet ? styles.snippetLong : ''}`}>
-              {bodySnippet}
-            </p>
-          )}
-          {/* How long it takes, and what everyone else did with it. Both are
-              facts about the article rather than things the card can do, which is
-              why the save count reads here and not as a badge on the Save pill -
-              see saveCountLabel for why the small numbers stay unprinted. */}
-          {readLine && <span className={styles.readTime}>{readLine}</span>}
-        </div>
+        {article.categories.length > 0 && (
+          <div className={styles.cats}>
+            {article.categories.slice(0, 3).map(c => {
+              const covering = onToggleFavoriteTag ? coveringFavorites(favoriteTags, c) : [];
+              return onToggleFavoriteTag ? (
+                <TagChip
+                  key={c}
+                  tag={c}
+                  starred={covering.length > 0}
+                  coveredBy={covering[0]}
+                  onToggle={onToggleFavoriteTag}
+                  className={styles.cat}
+                />
+              ) : (
+                <span key={c} className={styles.cat}>{c}</span>
+              );
+            })}
+          </div>
+        )}
+        <a href={article.link} target="_blank" rel="noopener noreferrer" className={styles.title} {...openLink}>
+          {article.title}
+        </a>
+        {showSnippet && (
+          <p className={`${styles.snippet} ${article.longSnippet ? styles.snippetLong : ''}`}>
+            {bodySnippet}
+          </p>
+        )}
+        {/* How long it takes, and what everyone else did with it. Both are
+            facts about the article rather than things the card can do, which is
+            why the save count reads here and not as a badge on the Save pill -
+            see saveCountLabel for why the small numbers stay unprinted. */}
+        {readLine && <span className={styles.readTime}>{readLine}</span>}
         <div className={styles.cardBottom}>
           <div className={`${styles.meta} ${article.favorite ? styles.metaFavorite : ''}`}>
             {onToggleFavoriteSite && article.subscriptionId ? (

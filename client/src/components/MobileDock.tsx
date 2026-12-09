@@ -63,12 +63,10 @@ export default function MobileDock({ rlCount, rlIn, onOpenReadingList, filtersOp
         tabIndex={rlIn ? 0 : -1}
       >
         <StackIcon />
-        <span className={styles.listCount}>{rlCount}</span>
+        {rlCount > 0 && <span className={styles.listCount}>{rlCount}</span>}
       </button>
 
       {newt}
-
-      <span className={styles.spacer} aria-hidden />
 
       {showFilters && (
         <button

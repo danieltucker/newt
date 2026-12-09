@@ -657,12 +657,6 @@
 }
 
 /* ── Card ── */
-/* The card's words as one box - a pure container. Everywhere it dissolves
-   (display: contents) and its children stay direct flex items of the card,
-   so no card lays out differently because of it. In the focus mode below it
-   stops dissolving and becomes the region that gives way when a card's words
-   need more room than the snap unit can hold. */
-.cardWords { display: contents; }
 
 .card {
   display: flex;
@@ -1207,93 +1201,15 @@
   .favSiteBtn { opacity: 1; }
 }
 
-/* ── Focus mode: one card to a screen (phones only) ──
-   On a phone the magazine layout collapsed into the same single column of
-   cards as the Cards layout - the two views were indistinguishable, and the
-   layout switch was offering a choice between the same thing twice. Here
-   Magazine gets an identity of its own: a vertical scroll-snap pager, one
-   card filling the screen with the edges of the cards above and below
-   peeking past it, and a swipe advancing exactly one card. A focused view
-   instead of an endless column - the shape of reading a magazine, not a
-   river. The Cards and List layouts keep scrolling freely, so the three
-   views are three ways to read: dense rows, a scrolling column, and this.
-
-   The mechanism is scroll snap, not gesture code: the grid is the scroll
-   container and each card is a snap point, so swiping, wheel, keyboard and
-   inertial scrolling all arrive for free and behave like the platform's own.
-
-   The media query is the CSS half of FOCUS_MODE_MEDIA in FeedPanel.tsx and
-   must stay equal to it - the class is only added when that query matches,
-   but these rules only land where this one does. Landscape phones are out:
-   a few hundred pixels of height cannot hold a card plus a peek of the next
-   one, and they keep the plain single column. */
-@media (max-width: 620px) and (min-height: 540px) {
-  .gridPaged {
-    /* The chrome around the pager, measured from the viewport: the shell bar
-       above (its height is published as --shellbar-h), the 14px margin below
-       it, and the phone dock at the bottom (--dock-h, published by
-       MobileDock, plus the safe area under it). The filter bar that used to
-       sit between shell bar and grid moved into the dock's sheet in v2.1.0,
-       so it no longer takes space from the cards. The pager takes what is
-       left, so at the resting scroll position its bottom edge sits above the
-       dock. */
-    --paged-h: calc(100dvh - var(--shellbar-h, 56px) - 14px - var(--dock-h, 60px) - env(safe-area-inset-bottom, 0px));
-    height: var(--paged-h);
-    overflow-y: auto;
-    scroll-snap-type: y mandatory;
-  }
-
-  /* The words are the region that gives way. The snap unit is a fixed height,
-     and a card whose words need more than the flex arithmetic can find used to
-     clip its headline mid-glyph - the card's overflow backstop doing the
-     clipping, through the middle of a letter. The words box shrinks like any
-     flex item and then scrolls instead of clipping: same card, same swipe,
-     and the title is never cut in half. The gap matches .gridMagazine .card's,
-     because focus mode only exists in the magazine layout. */
-  .gridPaged .cardWords {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    min-height: 0;
-    overflow-y: auto;
-  }
-
-  /* The snap unit: 85% of the pager, centered, so a slice of the card above
-     and below stays visible - the pager's promise that there is more to read
-     without showing all of it. `always` is the anti-doom-scroll half: a fast
-     flick cannot skip ahead, it lands on the very next card. */
-  .gridPaged .cardWrap {
-    scroll-snap-align: center;
-    scroll-snap-stop: always;
-    height: calc(var(--paged-h) * 0.85);
-  }
-
-  /* Every card has to fit its snap unit - nothing here scrolls inside a
-     card. The artwork is the variable part: it flex-fills whatever height
-     the words leave over, and crops to fit. The overflow rule is the
-     backstop for the case the flex arithmetic cannot reach (a title at the
-     clamp on the shortest screens), clipping rather than letting content
-     bleed past the card's rounded corner. */
-  .gridPaged .card { overflow: hidden; }
-
-  .gridPaged .heroLink {
-    flex: 1 1 auto;
-    min-height: 0;
-  }
-
-  .gridPaged .hero {
-    height: 100%;
-    aspect-ratio: auto;
-  }
-
-}
-
-/* The shortest phones in portrait: the title gives a line back so the card
-   and its peek fit without the artwork being squeezed to a strip. */
-@media (max-width: 620px) and (min-height: 540px) and (max-height: 700px) {
-  .gridPaged .title,
-  .gridPaged .featureWrap .title { -webkit-line-clamp: 2; }
-}
+/* ── The phone magazine pager is gone (v2.2.0) ──
+   This block used to hold the focus-mode pager: a fixed snap unit per card,
+   one card to a screen. The fixed unit could not hold every card, and what did
+   not fit was clipped - a headline cut through the middle of a letter, reported
+   from a phone twice. Magazine on a phone is the magazine grid collapsed to one
+   column now: natural-height cards, the same clamps as every other screen, and
+   nothing to clip. See the note at the top of FeedPanel.tsx before reintroducing
+   a snap unit.
+ */
 
 /* ── The phone dock's sheet: the feed's filter bar, one thumb-reach away ──
    The dock (MobileDock) publishes its height as --dock-h; the sheet sits

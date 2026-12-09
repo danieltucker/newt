@@ -299,6 +299,13 @@ interface Props {
    */
   openRequest?: number;
   /**
+   * Tells the page when the room opens and closes. The phone dock hides
+   * itself while the room is up: two reading lists on screen at once - the
+   * room and the dock's button to it - is one too many, and the dock
+   * floating over a full overlay is how that looked.
+   */
+  onOpenChange?: (open: boolean) => void;
+  /**
    * Re-read the list and its shelves from the server. Called as the room opens.
    *
    * The new tab is a page you leave sitting there for hours, and the list moves
@@ -729,7 +736,7 @@ function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFi
   );
 }
 
-function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, onAddToLibrary, readingFolders = [], onMoveToFolder, onOpenLibrary, articleOpenMode, onOpenArticle, layout = 'magazine', onLayoutChange, commentPrefs, onViewProfile, onAsk, favoriteTags = [], onToggleFavoriteTag, onSetFavoriteTags, onCreateFolder, onOpenSite, favoriteDomains, openRequest, onRefresh }: Props) {
+function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, onAddToLibrary, readingFolders = [], onMoveToFolder, onOpenLibrary, articleOpenMode, onOpenArticle, layout = 'magazine', onLayoutChange, commentPrefs, onViewProfile, onAsk, favoriteTags = [], onToggleFavoriteTag, onSetFavoriteTags, onCreateFolder, onOpenSite, favoriteDomains, openRequest, onOpenChange, onRefresh }: Props) {
   // The list is a room you go into now, not a drawer under the feed. See
   // ReadingListLauncher for why.
   const [open, setOpen] = useState(false);
@@ -738,6 +745,12 @@ function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, 
   useEffect(() => {
     if (openRequest) setOpen(true);
   }, [openRequest]);
+
+  // And the page hears about it either way, so the dock can get out of the
+  // room's way while it is up.
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [open, onOpenChange]);
   const [shelfKey, setShelfKey] = useState<ShelfKey>(PILE);
   // Cards that have left the list but are still drawn where they were. Local
   // and deliberately not persisted: a reload is what clears them, which is also
