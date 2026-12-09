@@ -16,7 +16,7 @@
   },
   "devDependencies": {
     "concurrently": "^8.2.2",
-    "playwright": "^1.61.1"
+    "playwright": "^1.65.2"
   },
   "allowScripts": {
     "prisma@7.10.1": true,
