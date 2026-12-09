@@ -4,13 +4,16 @@ A visual RSS reader (formerly a new-tab / bookmark dashboard). npm-workspaces
 monorepo: `client/` (React 18 + Vite + CSS Modules) and `server/` (Express 4 +
 Prisma 7 + PostgreSQL 17). Hosted at newt.page, self-hostable via Docker Compose.
 
-**v2.2.0 shipped** after v2.1.0: the phone got a bottom dock (newt button and
-the filter bar's … always there, the reading list animating into it once its
-launcher scrolls away), and the magazine pager's cards scroll their words
-instead of clipping them. Before that, v2.1.0 (PR #44): the feed's three views
-were synced (cards thin, magazine thicker for favorites, the reading list's
-magazine is the feed's magazine), the app's footer moved to Settings, and the
-version check reads the tag's own tree, not just the working tree's.
+**v2.2.1 shipped** after v2.2.0: the phone's magazine pager is gone - one
+column of natural-height cards, nothing clipped - the dock became an island in
+the shell bar's paper, and it hides while the reading list room is up.
+v2.2.0 before that: the phone got a bottom dock (newt button and the filter
+bar's … always there, the reading list animating into it once its launcher
+scrolls away), and the magazine pager's cards scroll their words instead of
+clipping them. Before that, v2.1.0 (PR #44): the feed's three views were synced
+(cards thin, magazine thicker for favorites, the reading list's magazine is the
+feed's magazine), the app's footer moved to Settings, and the version check
+reads the tag's own tree, not just the working tree's.
 [docs/v2-plan.md](docs/v2-plan.md)
 is the v2.0 milestone's completed plan - its **Decision log** is still the
 record of why things are the way they are, so read it before changing anything

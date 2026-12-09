@@ -1,34 +1,44 @@
 /* The phone dock - the app's bottom bar.
-   Painted off the same paper as the shell bar and the floating buttons: a
-   translucent surface with the same blur, a hairline on its top edge, and
-   controls that are the same pills the filter bar and the cards already
-   wear. It is a dock, not a footer: nothing here is prose, and nothing here
-   scrolls - the whole point is that it is always exactly where the thumb is. */
+   Painted off the same paper as the shell bar at the top of the page: the
+   same two-step translucent surface, the same blur, the same hairline - a
+   dock that reads as the bar's twin at the other end of the screen rather
+   than as a third surface of its own. It floats inset from the edges with
+   rounded corners, the shape an iOS dock has, and its buttons wear the
+   shell bar's icon-button paper exactly: no fill at rest, the same wash on
+   hover, the same corner radius. The row is centred, not spread to the
+   edges - a dock is an island, not a footer. */
 
 /* The dock's height, published for everything that has to sit above or
-   beside it: the filter sheet's bottom edge, BackToTop's offset, the pager's
-   math, the page's bottom padding. One number, read in four places. */
+   beside it: the filter sheet's bottom edge, BackToTop's offset, the page's
+   bottom padding. One number, read in three places: the control height the
+   shell bar's buttons use (40px on a phone), two 9px of padding, and the
+   hairline. */
 :global(:root) {
   --dock-h: 60px;
 }
 
 .dock {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 10px;
+  right: 10px;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   z-index: var(--z-page-float);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding:
-    8px
-    max(14px, env(safe-area-inset-right, 0px))
-    calc(8px + env(safe-area-inset-bottom, 0px))
-    max(14px, env(safe-area-inset-left, 0px));
-  background: color-mix(in oklab, var(--surface) 90%, transparent);
+  justify-content: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: 20px;
+  /* The shell bar's own gradient and blur, read straight off its rules so
+     the two stay in step by copying rather than by a variable nobody
+     remembers to update. */
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--surface) 78%, transparent),
+    color-mix(in oklab, var(--surface) 58%, transparent)
+  );
   backdrop-filter: blur(16px) saturate(1.6);
-  border-top: 1px solid var(--border);
 }
 
 /* Desktop never sees this: NewTabPage renders the corner button instead, and
@@ -37,26 +47,29 @@
   .dock { display: none; }
 }
 
+/* The shell bar's .iconBtn, copied: square to --ctl-h, a hairline that is
+   invisible at rest and drawn on hover, no fill of its own. */
 .item {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 44px;
-  min-width: 44px;
-  padding: 0 13px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface2);
-  color: var(--text);
-  font-family: 'Hanken Grotesk', sans-serif;
-  font-size: 13px;
-  font-weight: 600;
+  width: var(--ctl-h);
+  height: var(--ctl-h);
+  border: 1px solid transparent;
+  border-radius: var(--ctl-r);
+  background: none;
+  color: var(--muted);
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 
-.item:hover { border-color: color-mix(in oklab, var(--accent) 40%, transparent); }
+.item:hover,
+.moreOn {
+  background: var(--surface2);
+  border-color: var(--border);
+  color: var(--text);
+}
 
 .item:focus-visible {
   outline: 2px solid var(--accent);
@@ -64,48 +77,54 @@
 }
 
 /* The reading-list button, arriving. It is in the dock's flow the whole time
-   and collapses to nothing when it is not: width and padding animate with
-   the opacity, so the newt button beside it slides over rather than jumping. */
+   and collapses to nothing when it is not: width and opacity animate with a
+   little scale, so the neighbours slide over rather than jump. */
 .listBtn {
   opacity: 0;
   transform: translateY(10px) scale(0.9);
   max-width: 0;
-  padding-inline: 0;
   border-color: transparent;
   overflow: hidden;
   pointer-events: none;
   transition:
     opacity 0.22s ease,
     transform 0.22s ease,
-    max-width 0.22s ease,
-    padding 0.22s ease;
+    max-width 0.22s ease;
 }
 
 .listIn {
   opacity: 1;
   transform: none;
-  max-width: 110px;
-  padding-inline: 13px;
-  border-color: var(--border);
+  max-width: var(--ctl-h);
   pointer-events: auto;
 }
 
+/* The pile's count, on the bell's badge: same accent pill, same corner, top
+   right of the control it counts. Zero draws no badge - an empty list is a
+   clean button, not a button with a 0 on it. */
 .listCount {
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
 }
 
-.spacer { flex: 1; }
-
-/* The … that holds the filter bar. It wears its open state: while the sheet
-   is up, the button is lit, because pressing it again is how the sheet
-   closes. */
+/* The … that holds the filter bar wears its open state: while the sheet is
+   up the button is lit, because pressing it again is how the sheet closes. */
 .moreBtn { padding: 0; }
 
 .moreOn {
-  background: color-mix(in oklab, var(--accent) 14%, var(--surface2));
-  border-color: color-mix(in oklab, var(--accent) 40%, transparent);
   color: var(--accent);
+  border-color: color-mix(in oklab, var(--accent) 40%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -304,6 +304,9 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // window or pager" - see its onScrollAway note.
   const [feedScrolledAway, setFeedScrolledAway] = useState(false);
   const onScrollAway = useCallback((away: boolean) => setFeedScrolledAway(away), []);
+  // The reading list room is up: the dock hides itself while it is, so the
+  // screen never carries both the room and the button that opens it.
+  const [rlRoomOpen, setRlRoomOpen] = useState(false);
   // The dock's badge: the same pile the launcher in the page counts.
   const pileCount = useMemo(() => readingList.filter(i => !i.inLibrary).length, [readingList]);
   // Shelves, so an article filed from the reading list can be dropped straight
@@ -1296,6 +1299,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onSetFavoriteTags={handleSetFavoriteTags}
                 favoriteDomains={favoriteDomains}
                 openRequest={rlOpenRequest}
+                onOpenChange={setRlRoomOpen}
               />
             </div>
             {/* What's new from your favorite sites, above the river. Renders
@@ -1358,8 +1362,10 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
       </div>
 
       {/* Fixed to the viewport, so it belongs outside .page's flow. Stacks above
-          the notes launcher below. */}
-      <BackToTop />
+          the notes launcher below. Not while the reading list room is up: the
+          room covers the page, and a scroll-to-top floating over an overlay
+          that locks the scroll is a control for a gesture the page cannot do. */}
+      {!rlRoomOpen && <BackToTop />}
 
       {/* The newt button - the round "n" in a bottom corner. Hidden while the
           notes console is up, which covers the corner it sits in.
@@ -1372,15 +1378,17 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           holds the filter bar, both phone-only; with the notes console up
           there is no button to host and the dock goes with it. */}
       {isPhone && newtButton ? (
-        <MobileDock
-          rlCount={pileCount}
-          rlIn={feedScrolledAway}
-          onOpenReadingList={() => setRlOpenRequest(n => n + 1)}
-          filtersOpen={filtersOpen}
-          onToggleFilters={() => setFiltersOpen(v => !v)}
-          showFilters={rssOn}
-          newt={newtButton}
-        />
+        rlRoomOpen ? null : (
+          <MobileDock
+            rlCount={pileCount}
+            rlIn={feedScrolledAway}
+            onOpenReadingList={() => setRlOpenRequest(n => n + 1)}
+            filtersOpen={filtersOpen}
+            onToggleFilters={() => setFiltersOpen(v => !v)}
+            showFilters={rssOn}
+            newt={newtButton}
+          />
+        )
       ) : newtButton}
 
       {showAddSite && (

@@ -2,6 +2,31 @@
 
 Notable changes to Newt, newest first.
 
+## v2.2.1 - The pager is gone, and the dock learned to sit still
+
+**2026-12-08**
+
+**The phone's magazine pager is gone.** v2.2.0 gave the pager's cards a
+scrollable region of words, so that a fixed snap unit would stop clipping them.
+The unit was still fixed, and the clipping still found ways through - card
+headers and text cut off, reported a third time from a phone. A container with
+a height it must not exceed and content it must fit has no honest answer, so
+the container is gone: magazine on a phone is the magazine grid again, one
+column of natural-height cards, the same clamps as every other screen, and
+nothing on a card ever cut.
+
+**The dock learned to sit still.** It was three buttons spread to the screen's
+edges over a surface that read as nothing at all. It is an island now: inset
+from the edges, rounded corners, the shell bar's own translucent paper and
+blur - the bar's twin at the other end of the screen - and its buttons wear the
+bar's icon-button paper exactly, the row centred. The pile's count sits on a
+badge at the corner of its button, the way the bell's does.
+
+**The reading list is never in two places at once.** The dock used to stay up
+while the reading list room was open, so the room and the button that opens it
+were on screen together. The dock - and the scroll-to-top that floats with it -
+now gets out of the room's way while the room is up.
+
 ## v2.2.0 - The phone got a dock, and the pager stopped cutting headlines
 
 **2026-12-08**
