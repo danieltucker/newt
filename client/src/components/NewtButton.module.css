@@ -612,17 +612,17 @@
   }
 }
 
-/* In the phone dock the button is a row item beside 44px pills, and the
-   dock's height is published as --dock-h: a 52px touch button inside 8px of
-   padding would make the dock taller than every surface that sits above it
-   assumes. 44px is the thumb target the rest of the app holds itself to, and
-   the glyph scales with it - both glyphs are sized in em off it. Placed last
-   so it wins over the touch block above, which is earlier in the file. */
+/* In the phone dock the button is the centre piece: a size up from the
+   corner button, because the dock's composition is a big disc with two
+   ovals coming out from behind it and the disc has to win that argument.
+   --dock-h is published off this number (56 + two 7px paddings + hairline),
+   so changing it means changing the dock's token with it. Placed last so it
+   wins over the touch block above, which is earlier in the file. */
 @media (max-width: 620px) {
   .button {
-    width: 44px;
-    height: 44px;
+    width: 56px;
+    height: 56px;
   }
 
-  .glyph { font-size: 23px; }
+  .glyph { font-size: 28px; }
 }

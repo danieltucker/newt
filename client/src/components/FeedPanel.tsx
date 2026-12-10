@@ -17,7 +17,7 @@ import LayoutSwitch, { ListIcon, CardsIcon, MagazineIcon } from './LayoutSwitch'
 import FeedFilterBar, { FilterGroup } from './FeedFilterBar';
 import TagChip from './TagChip';
 import SaveButton from './SaveButton';
-import CloseButton from './CloseButton';
+import MobileFilterSheet from './MobileFilterSheet';
 // The Save menu's destinations, out in utils since the search results offer the
 // same button - see the note there.
 import { destinationsFor, READING_LIST_DEST } from '../utils/saveDestinations';
@@ -1170,9 +1170,29 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   // feeds" has to be reachable precisely when the feed is empty, which is when
   // it is hardest to find. FeedFilterBar returns null on an empty bar unless it
   // has actions, which is what keeps that true.
-  const filterBar = (sticky: boolean) => (
+  // Manage feeds and the layout switch, built once: the bar puts them at the
+  // far end of its row and the phone sheet puts them in its foot, so the two
+  // surfaces cannot drift apart about what they do. Icon and a tooltip at
+  // every width in the bar - this is the rarest control there, you set your
+  // feeds up once - with the words back in the accessibility tree.
+  const manageBtnNode = (
+    <button
+      className={styles.manageBtn}
+      onClick={onManageFeeds}
+      title="Manage feeds"
+      aria-label="Manage feeds"
+    >
+      <SlidersIcon />
+      <span className={styles.actionLabel}>Manage feeds</span>
+    </button>
+  );
+  const layoutNode = onLayoutChange && articles.length > 0 ? (
+    <LayoutSwitch value={layout} options={LAYOUT_OPTIONS} onChange={onLayoutChange} label="Feed layout" />
+  ) : undefined;
+
+  const filterBar = (
     <FeedFilterBar
-      sticky={sticky}
+      sticky
       groups={filterGroups}
       // Read state is only tracked when read-on-scroll is on, so without it
       // there is no such thing as unread here to filter to - and nothing to
@@ -1183,66 +1203,38 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
         : undefined}
       actions={
         <>
-          {/* Icon and a tooltip, at every width. This is the rarest control
-              in the bar - you set your feeds up once - and the sliders glyph
-              is the same one the feed manager itself wears, so the button
-              looks like the thing it opens. The words are still in the
-              accessibility tree, and they come back as a label inside the ⋯
-              menu, where there is room for them: see `--action-label`. */}
-          <button
-            className={styles.manageBtn}
-            onClick={onManageFeeds}
-            title="Manage feeds"
-            aria-label="Manage feeds"
-          >
-            <SlidersIcon />
-            <span className={styles.actionLabel}>Manage feeds</span>
-          </button>
-
-          {onLayoutChange && articles.length > 0 && (
-            <LayoutSwitch value={layout} options={LAYOUT_OPTIONS} onChange={onLayoutChange} label="Feed layout" />
-          )}
+          {manageBtnNode}
+          {layoutNode}
         </>
       }
     />
   );
 
   // The bar at the top of the feed. On a phone it is hidden (see .topFilters
-  // in the stylesheet) and the same bar lives in the dock's sheet below -
-  // one control, two places, so the filter state is never two states.
+  // in the stylesheet): there, the same groups render stacked inside the
+  // dock's sheet - one model, two renderings, so the filter state is never
+  // two states.
   const controlBar = (
-    <div className={styles.topFilters}>{filterBar(true)}</div>
+    <div className={styles.topFilters}>{filterBar}</div>
   );
 
-  // The phone dock's sheet: the feed's whole filter bar - Favorites, Folder,
-  // Site, Topic, the Unread chip, Manage feeds, the layout switch - one tap
-  // from the thumb, above the dock it was opened from.
-  const mobileFilters = mobileFiltersOpen ? (
-    <div className={styles.filterSheetBackdrop} onClick={onMobileFiltersClose}>
-      <div
-        className={styles.filterSheet}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Feed filters"
-        onClick={e => e.stopPropagation()}
-      >
-        <div className={styles.filterSheetHead}>
-          <span className={styles.filterSheetTitle}>Filters</span>
-          <CloseButton onClick={onMobileFiltersClose ?? (() => undefined)} label="Close filters" />
-        </div>
-        {filterBar(false)}
-      </div>
-    </div>
-  ) : null;
-
-  // The sheet is a full overlay, and it makes the same bargain every other
-  // one in the app makes: the page behind it does not scroll while it is up.
-  useEffect(() => {
-    if (!mobileFiltersOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = prev; };
-  }, [mobileFiltersOpen]);
+  // The phone dock's … opens the sheet: everything the bar holds - unread and
+  // mark-all-read, every group, the layout switch, manage feeds - stacked for
+  // a phone instead of folded into a row. One model, two renderings; see the
+  // component for why the second one exists.
+  const mobileFilters = (
+    <MobileFilterSheet
+      open={mobileFiltersOpen}
+      onClose={onMobileFiltersClose ?? (() => undefined)}
+      groups={filterGroups}
+      unread={markReadOnScroll
+        ? { count: unreadTotal, active: unreadOnly, onToggle: toggleUnreadOnly }
+        : undefined}
+      markAllRead={markAllRead}
+      layout={layoutNode}
+      manageFeeds={manageBtnNode}
+    />
+  );
 
   // What has landed since this page was drawn, and the only thing that puts it
   // on screen. Nothing arrives unasked - see the arrivals block above.

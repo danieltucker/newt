@@ -50,12 +50,16 @@ const MoreIcon = () => (
   </svg>
 );
 
+// The silhouette: two ovals on a glass capsule, and the newt's disc riding
+// centred over them, bigger than either, its edge casting onto the capsules'
+// surface - so each oval reads as coming out from behind the disc rather than
+// as a peer beside it. The capsule is exactly as wide as what is in it.
 export default function MobileDock({ rlCount, rlIn, onOpenReadingList, filtersOpen, onToggleFilters, showFilters, newt }: Props) {
   return (
     <div className={styles.dock}>
       <button
         type="button"
-        className={`${styles.item} ${styles.listBtn} ${rlIn ? styles.listIn : ''}`}
+        className={`${styles.side} ${styles.listBtn} ${rlIn ? styles.listIn : ''}`}
         onClick={onOpenReadingList}
         aria-label={`Open reading list - ${rlCount} article${rlCount === 1 ? '' : 's'} waiting`}
         // While it is animated out the button is not there to press, and a
@@ -66,12 +70,15 @@ export default function MobileDock({ rlCount, rlIn, onOpenReadingList, filtersOp
         {rlCount > 0 && <span className={styles.listCount}>{rlCount}</span>}
       </button>
 
-      {newt}
+      {/* The centre disc sits above the ovals' inner ends (z-index below),
+          which is the whole trick of "coming out from behind": their caps
+          slide under it and its shadow falls on them. */}
+      <div className={styles.center}>{newt}</div>
 
       {showFilters && (
         <button
           type="button"
-          className={`${styles.item} ${styles.moreBtn} ${filtersOpen ? styles.moreOn : ''}`}
+          className={`${styles.side} ${styles.moreBtn} ${filtersOpen ? styles.moreOn : ''}`}
           onClick={onToggleFilters}
           aria-label="Feed filters and layout"
           aria-expanded={filtersOpen}
