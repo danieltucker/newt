@@ -19,7 +19,9 @@
 // visual viewport the way iOS does while typing and counts what the page does
 // with it. Budgets are set well under the pre-fix measurements and well over
 // the post-fix ones, so ordinary machine variation passes and the regression
-// class fails.
+// class fails - and because every budget is a single sample of a worst case on
+// hardware this script does not control, a blown budget gets one retry before
+// it is allowed to fail the build (see withRetry below).
 //
 //   npm run build --workspace=client   # needs the built client in client/dist
 //   node scripts/perf-smoke.mjs        # exits non-zero when a budget is blown
@@ -253,6 +255,31 @@ function budget(name, actual, limit) {
   if (actual > limit) violations.push(`${name}: ${actual}ms > ${limit}ms budget`);
 }
 
+/**
+ * A budget blown once is not a verdict. Every metric here is a single sample of
+ * a worst case - one input gap, one long-task total - taken under a 4x CPU
+ * throttle on hardware this script does not control, and a shared runner owes
+ * everyone a GC pause or a scheduler hiccup now and then. That showed: the same
+ * tree passed perf on a pull request and failed it ten minutes later on the
+ * merge push, and a scheduled run blew it on code from before either release
+ * existed. Meanwhile the regression this guards against is structural - a
+ * second of blocking per save, a publish per viewport nudge - and stalls every
+ * burst it is shown, so it blows the budget again on a second sample.
+ *
+ * So a violation gets one retry with fresh metrics. Transient passes; the
+ * December 2026 class does not, and still exits non-zero when it does.
+ */
+async function withRetry(name, fn) {
+  const mark = violations.length;
+  let result = await fn();
+  if (violations.length > mark) {
+    console.log(`perf-smoke: ${name} blew a budget (${violations.slice(mark).join('; ')}); re-running it once - a single hiccup on a shared runner is not a verdict`);
+    violations.length = mark;
+    result = await fn();
+  }
+  return result;
+}
+
 // ── Scenarios ───────────────────────────────────────────────────────────────
 
 async function scenarioBlogComposer(page) {
@@ -457,9 +484,9 @@ try {
   // static server, which 404s it harmlessly.
 
   const results = { throttle: THROTTLE, nArticles: N_ARTICLES, scenarios: {} };
-  results.scenarios.blogComposer = await scenarioBlogComposer(page);
-  results.scenarios.notesOverFeed = await scenarioNotesOverFeed(page);
-  results.scenarios.kbJitter = await scenarioKbJitter(page);
+  results.scenarios.blogComposer = await withRetry('blogComposer', () => scenarioBlogComposer(page));
+  results.scenarios.notesOverFeed = await withRetry('notesOverFeed', () => scenarioNotesOverFeed(page));
+  results.scenarios.kbJitter = await withRetry('kbJitter', () => scenarioKbJitter(page));
 
   console.log(JSON.stringify(results, null, 1));
   console.log('');
