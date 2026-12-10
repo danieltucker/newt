@@ -1,0 +1,353 @@
+/* The phone's filter sheet.
+   Painted off the same paper as the dock and the shell bar - translucent
+   surface, blur, hairline - but more opaque than either: this one holds
+   content you read, not just controls you glance at. It rises out of the gap
+   between the page and the dock it was opened from (--dock-h), so the … that
+   raised it stays in view and stays pressable to lower it again.
+
+   Everything inside is stacked and visible: sections separated by hairlines,
+   options as full-width rows tall enough for a thumb, search boxes sitting
+   directly above the lists they narrow. Nothing folds, nothing hovers, and
+   what is chosen is printed where you chose it. */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-page-float);
+  background: color-mix(in oklab, var(--bg) 55%, transparent);
+  backdrop-filter: blur(2px);
+  animation: fadeIn 0.18s ease-out;
+}
+
+.sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--dock-h, 72px) + env(safe-area-inset-bottom, 0px));
+  max-height: min(76dvh, 640px);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--surface) 94%, transparent),
+    color-mix(in oklab, var(--surface) 88%, transparent)
+  );
+  backdrop-filter: blur(20px) saturate(1.6);
+  border-top: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -16px 40px color-mix(in oklab, var(--shadow) 50%, transparent);
+  animation: rise 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  outline: none;
+}
+
+@keyframes rise {
+  from { transform: translateY(28px); opacity: 0; }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .backdrop { animation: none; }
+}
+
+/* ── Head ── */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px 10px;
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.close { margin-left: auto; }
+
+/* ── Body: the stacked list ── */
+.body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 16px 10px;
+}
+
+.section {
+  padding: 12px 0;
+  border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+.section:first-child { border-top: none; }
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.sectionLabel {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.clearOne {
+  border: none;
+  background: none;
+  padding: 2px 4px;
+  color: var(--accent);
+  font-family: 'Hanken Grotesk', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.clearOne:hover { text-decoration: underline; }
+
+/* A heading inside a group's list - the Favorites group keeps its sites and
+   its tags apart with these, exactly as the folded bar did. */
+.groupHead {
+  margin: 10px 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* ── Rows ── */
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font-family: 'Hanken Grotesk', sans-serif;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.option:hover { background: color-mix(in oklab, var(--surface2) 70%, transparent); }
+
+.option:disabled { opacity: 0.45; cursor: default; }
+
+.option:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.optionActive {
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+  border-color: color-mix(in oklab, var(--accent) 30%, transparent);
+  font-weight: 600;
+}
+
+.optionDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.optionLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.optionHint {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.starGlyph { color: var(--muted); flex-shrink: 0; }
+.optionActive .starGlyph { color: var(--accent); }
+
+/* A starrable row: star curates, label filters, side by side because a sheet
+   has room to say both plainly. */
+.optionStarrable { padding-right: 6px; }
+
+.optionPick {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.starBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.starBtn:hover { background: color-mix(in oklab, var(--surface2) 80%, transparent); }
+.starOn { color: var(--fav, var(--accent)); }
+
+.orphanRow { cursor: default; }
+.orphanRow .optionLabel { color: var(--muted); }
+
+.addStar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 10px;
+  border: 1px dashed color-mix(in oklab, var(--border) 90%, transparent);
+  border-radius: 10px;
+  background: none;
+  color: var(--accent);
+  font-family: 'Hanken Grotesk', sans-serif;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.addStar:hover { background: color-mix(in oklab, var(--accent) 8%, transparent); }
+
+.noMatch {
+  padding: 8px 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.search {
+  width: 100%;
+  height: 38px;
+  margin-bottom: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--surface2) 60%, transparent);
+  color: var(--text);
+  font-family: 'Hanken Grotesk', sans-serif;
+  font-size: 14px;
+}
+
+.search::placeholder { color: var(--muted); }
+
+.search:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* ── Unread, and what you can do about it ── */
+.readRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.unreadBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font-family: 'Hanken Grotesk', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.unreadBtn:disabled { opacity: 0.45; cursor: default; }
+
+.unreadOn {
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  border-color: color-mix(in oklab, var(--accent) 40%, transparent);
+  color: var(--accent);
+}
+
+.unreadCount {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--muted) 18%, transparent);
+  font-size: 11px;
+}
+
+.unreadOn .unreadCount {
+  background: color-mix(in oklab, var(--accent) 22%, transparent);
+}
+
+.layoutRow {
+  display: flex;
+  justify-content: flex-start;
+}
+
+/* ── Foot ── */
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+.foot > :first-child { margin-right: auto; }
+
+.clearAll {
+  border: 1px solid color-mix(in oklab, var(--danger) 40%, transparent);
+  background: color-mix(in oklab, var(--danger) 10%, transparent);
+  color: var(--danger);
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-family: 'Hanken Grotesk', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.clearAll:hover { background: color-mix(in oklab, var(--danger) 16%, transparent); }
