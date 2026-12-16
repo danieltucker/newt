@@ -124,22 +124,18 @@
 
 /* ── The destinations ──
    Icon over label, the tab-bar arrangement, at a thumb's width each. They
-   fade in behind the widening pill rather than sliding: the pill is what
-   moves, and things that move inside a moving thing read as jitter. */
+   exist only while the pill is open: collapsed, the dock is the circle and
+   the circle is the cap, and a row of invisible-but-space-occupying
+   destinations would push the circle off the right edge of its own clip. */
 .items {
   display: flex;
   align-items: center;
   gap: 4px;
   padding-right: 8px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.16s ease;
 }
 
-.open .items {
-  opacity: 1;
-  pointer-events: auto;
-  transition-delay: 0.1s;
+.dock:not(.open) .items {
+  display: none;
 }
 
 .item {

@@ -105,16 +105,6 @@ export default function MobileDock({ open, onToggle, rlCount, onOpenReadingList,
             itself - a badge straddling the circle's edge is the design, and
             a clipping ancestor would cut it in half. */}
         <div className={styles.clip}>
-          <button
-            type="button"
-            className={styles.cap}
-            onClick={onToggle}
-            aria-label={open ? 'Close the dock' : 'Open the dock - notes, reading list, filters'}
-            aria-expanded={open}
-          >
-            {open ? <XIcon /> : <NewtMark className={styles.mark} />}
-          </button>
-
           <div className={styles.items}>
             <button type="button" className={styles.item} onClick={pick(onOpenNotes)}>
               <NoteIcon />
@@ -126,18 +116,32 @@ export default function MobileDock({ open, onToggle, rlCount, onOpenReadingList,
               {rlCount > 0 && <span className={styles.itemBadge}>{rlCount}</span>}
             </button>
             {onOpenFilters && (
-              <button type="button" className={styles.item} onClick={pick(onOpenFilters)}>
-                <FunnelIcon />
-                <span className={styles.itemLabel}>Filters</span>
-              </button>
+            <button type="button" className={styles.item} onClick={pick(onOpenFilters)}>
+              <FunnelIcon />
+              <span className={styles.itemLabel}>Filters</span>
+            </button>
             )}
-              {onOpenAsk && (
-                <button type="button" className={styles.item} onClick={pick(onOpenAsk)}>
-                  <SparkIcon />
-                  <span className={styles.itemLabel}>Ask</span>
-                </button>
-              )}
-            </div>
+            {onOpenAsk && (
+            <button type="button" className={styles.item} onClick={pick(onOpenAsk)}>
+              <SparkIcon />
+              <span className={styles.itemLabel}>Ask</span>
+            </button>
+            )}
+          </div>
+
+          {/* The close button, last in the row: destinations first, the way
+              the row reads left to right, and the way out at the end of it.
+              Collapsed - the dock's only other form - this same button is the
+              circle itself, wearing the newt's mark. */}
+          <button
+            type="button"
+            className={styles.cap}
+            onClick={onToggle}
+            aria-label={open ? 'Close the dock' : 'Open the dock - notes, reading list, filters'}
+            aria-expanded={open}
+          >
+            {open ? <XIcon /> : <NewtMark className={styles.mark} />}
+          </button>
         </div>
 
         {/* The pile's count, on the cap's shoulder while the dock is a circle
