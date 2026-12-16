@@ -15,7 +15,12 @@ export function useMyPosts(accessToken: string | null) {
     const ok = () => (alive ? alive() : true);
     setLoading(true);
     return apiGet<{ posts: BlogPostSummary[] }>('/api/v1/blogs/mine')
-      .then(d => { if (ok()) { setPosts(d.posts); setError(''); } })
+      // ?? [] because every consumer of this list dereferences it (the note
+      // reference picker's postReferences, the manage list), and a reply
+      // without the key - a proxy, a broken gateway, a test mock - would
+      // otherwise poison the state with undefined and crash a render far
+      // away from here.
+      .then(d => { if (ok()) { setPosts(d.posts ?? []); setError(''); } })
       .catch(() => { if (ok()) setError('Couldn’t load your posts'); })
       .finally(() => { if (ok()) setLoading(false); });
   }, []);

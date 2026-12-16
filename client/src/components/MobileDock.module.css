@@ -1,21 +1,23 @@
-/* The phone dock - the app's bottom bar, as one compact piece of jewellery.
-   Painted off the same paper as the shell bar at the top of the page: the
-   same two-step translucent surface, the same blur, the same hairline - the
-   bar's twin at the other end of the screen. But unlike a footer it is exactly
-   as wide as what is in it, centred, and rounded all the way round: an island,
-   not a band.
+/* The phone dock: one circle that opens into a pill.
+   Painted off the same paper as the shell bar and the filter sheet - the
+   two-step translucent surface, the same blur, the same hairline - because it
+   is the same family of surface: glass over content, floating over the page.
 
-   The composition is a gem in its setting. The capsule carries two oval
-   buttons - the reading list and the filters - and the newt's disc rides
-   centred over them, a size up, pulled tight against both ovals' inner ends
-   so those ends slide under it (their z-index loses, its shadow falls on
-   them). What you see is a circle in the middle with two ovals coming out
-   from behind it, which is the shape the whole control was designed around. */
+   The morph is the whole design. Collapsed it is a 56px circle, the newt's
+   mark and nothing else, with the pile's count on its shoulder. Open it is a
+   rounded pill of labelled destinations. The transition is width, height and
+   radius together, so it reads as one object changing shape rather than one
+   thing swapping for another: the circle is the pill rolled up.
 
-/* The dock's height, published for everything that has to sit above or beside
-   it: the filter sheet's bottom edge, BackToTop's offset, the page's bottom
-   padding. One number, read in three places: the centre disc (56), two 7px of
-   padding, and the hairline. */
+   Width is content-driven when open and clamped when closed - max-width
+   animates from the circle's diameter to past the pill's natural width, so
+   the pill grows to exactly what its destinations need, with or without the
+   Ask item, and no number here has to know what four buttons weigh. */
+
+/* The zone the dock owns, published for everything that sits above it: the
+   filter sheet's bottom edge, BackToTop's offset, the page's bottom padding.
+   The dock's open height (64) plus the air under it - the largest the dock
+   ever gets, so a surface parked above it never has to re-measure mid-morph. */
 :global(:root) {
   --dock-h: 72px;
 }
@@ -24,21 +26,18 @@
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   z-index: var(--z-page-float);
   display: flex;
   align-items: center;
-  /* As wide as its contents, never wider: the point of an island is that the
-     page shows through on either side of it. */
-  width: max-content;
-  max-width: calc(100vw - 24px);
-  padding: 7px 10px;
-  gap: 10px;
+  width: auto;
+  max-width: 56px;
+  height: 56px;
+  /* Not clipped here: the clip lives on .clip, inside, so the badge on the
+     dock's own shoulder can straddle the circle's edge instead of being cut
+     in half by the ancestor that rounds it. */
   border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
   border-radius: 999px;
-  /* Heavier than the shell bar's paper on purpose: this one floats over cards
-     and artwork rather than over the page's own background, and a island that
-     only shows up when something bright happens behind it is not an island. */
   background: linear-gradient(
     180deg,
     color-mix(in oklab, var(--surface) 88%, transparent),
@@ -46,139 +45,163 @@
   );
   backdrop-filter: blur(16px) saturate(1.6);
   box-shadow: 0 14px 36px color-mix(in oklab, var(--shadow) 55%, transparent);
+  transition:
+    max-width 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-radius 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/* Desktop never sees this: NewTabPage renders the corner button instead, and
-   this rule is the backstop for a resize that leaves the dock mounted. */
+.open {
+  max-width: 400px;
+  height: 64px;
+  border-radius: 28px;
+}
+
+/* While a keyboard is up the dock gets out of the way entirely: the sheet it
+   opens rides above the keyboard instead, and a dock under it would be a
+   second thing competing for the thumbs that are typing. */
+:global(html.kb-open) .dock { display: none; }
+
+/* Desktop never sees this: the corner button is the desktop's dock. */
 @media (min-width: 621px) {
   .dock { display: none; }
 }
 
-/* ── The two ovals ──
-   Buttons in the shell bar's dress at rest - no fill until hovered or open, a
-   hairline drawn on press - but oval rather than square, because these are
-   reached by thumb across a small width and an oval gives the glyph room to
-   breathe without pretending to be a labelled pill. Each one tucks its inner
-   end under the centre disc by the negative margin: that overlap is the
-   "coming out from behind", and it is why the cluster reads as one object. */
-.side {
-  position: relative;
-  display: inline-flex;
+/* The morphing track: cap and destinations, clipped to the circle when
+   closed and to the pill when open. Everything that must not be cut - the
+   badge, above all - lives outside this box. */
+.clip {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 42px;
-  padding: 0 15px;
-  /* Buttons at rest, not ghosts: a faint fill and a hairline so each oval
-     reads as a thing you can press before anything is pressed, on any
-     background the capsule happens to float over. */
-  border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--surface2) 55%, transparent);
-  color: var(--muted);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  height: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: inherit;
 }
 
-.side:hover {
-  background: var(--surface2);
-  border-color: var(--border);
+/* ── The cap: the circle's whole body, and the pill's first slot ── */
+.cap {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.cap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.mark { width: 30px; height: 30px; }
+
+/* The pile's count on the cap's shoulder, straddling the circle's edge the
+   way a notification badge straddles an icon: the one glance the collapsed
+   form exists for. */
+.badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border: 1.5px solid color-mix(in oklab, var(--surface) 85%, transparent);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* ── The destinations ──
+   Icon over label, the tab-bar arrangement, at a thumb's width each. They
+   exist only while the pill is open: collapsed, the dock is the circle and
+   the circle is the cap, and a row of invisible-but-space-occupying
+   destinations would push the circle off the right edge of its own clip. */
+.items {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 8px;
+}
+
+.dock:not(.open) .items {
+  display: none;
+}
+
+.item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 68px;
+  height: 56px;
+  flex: none;
+  border: none;
+  border-radius: 18px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.item:hover {
+  background: color-mix(in oklab, var(--surface2) 70%, transparent);
   color: var(--text);
 }
 
-.side:focus-visible {
+.item:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
-/* The reading-list oval, arriving. It collapses to nothing while it is not
-   there - width, opacity and the tuck-margin together, so the capsule and the
-   disc slide over rather than jump when the launcher scrolls away. */
-.listBtn {
-  margin-right: -16px;
-  opacity: 0;
-  transform: translateY(10px) scale(0.9);
-  max-width: 0;
-  padding-inline: 0;
-  overflow: hidden;
-  pointer-events: none;
-  transition:
-    opacity 0.22s ease,
-    transform 0.22s ease,
-    max-width 0.22s ease,
-    padding 0.22s ease,
-    margin-right 0.22s ease;
+.itemLabel {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
-.listIn {
-  opacity: 1;
-  transform: none;
-  max-width: 110px;
-  padding-inline: 15px;
-  margin-right: -16px;
-  pointer-events: auto;
-}
-
-/* Collapsed, the tuck would pull the disc into empty space, so it lets go:
-   the disc sits centred on whatever is actually there. */
-.listBtn:not(.listIn) {
-  margin-right: 0;
-}
-
-/* The filters oval tucks under the disc the same way, from the other side.
-   When the feed is switched off this button is not rendered at all and the
-   disc simply sits centred on the reading-list oval - no orphan margin. */
-.moreBtn {
-  margin-left: -16px;
-}
-
-/* The … wears its open state: while the sheet is up the oval is lit, because
-   pressing it again is how the sheet closes. */
-.moreOn {
-  background: color-mix(in oklab, var(--accent) 14%, var(--surface2));
-  border-color: color-mix(in oklab, var(--accent) 40%, transparent);
-  color: var(--accent);
-}
-
-/* ── The centre ──
-   Above the ovals, always: their inner ends pass under it and its paper and
-   shadow stay unbroken. The disc itself keeps its own identity - the newt's
-   face, its drag handle, its menu - hosted here instead of floating in a
-   corner (see NewtButton's dock rules). */
-.center {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  /* The disc's own lift, cast onto the capsules' surface and the ovals'
-     tucked ends: the depth cue that sells "coming out from behind". A
-     drop-shadow follows the disc's round silhouette rather than its box. */
-  filter: drop-shadow(0 6px 14px color-mix(in oklab, var(--shadow) 60%, transparent));
-}
-
-/* The pile's count, on the bell's badge - same accent pill, same straddle of
-   the control's edge. On the OUTER top corner rather than the inner one: the
-   inner end is the end that slides under the disc, and a badge parked there
-   spends its life in the notch between the two. Zero draws no badge - an
-   empty list is a clean button, not a button with a 0 on it. */
-.listCount {
+/* The reading-list row carries its own count once the pill is open, because
+   the cap's badge is not there any more: the cap is a close button now. */
+.itemBadge {
   position: absolute;
-  top: -4px;
-  left: 10px;
+  top: 5px;
+  right: 12px;
   min-width: 15px;
   height: 15px;
   padding: 0 4px;
-  border: 1.5px solid color-mix(in oklab, var(--surface) 80%, transparent);
   border-radius: 999px;
   background: var(--accent);
   color: var(--on-accent);
   font-size: 9px;
   font-weight: 700;
-  line-height: 12px;
+  line-height: 15px;
   text-align: center;
 }
 
+/* The tap surface around an open pill: transparent, and one z-step under the
+   dock so the pill stays pressable while the page around it folds the dock. */
+.catcher {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-page-float) - 1);
+}
+
+:global(html.kb-open) .catcher { display: none; }
+
 @media (prefers-reduced-motion: reduce) {
-  .listBtn { transition: opacity 0.22s ease; }
-  .listIn { transform: none; }
+  .dock { transition: none; }
+  .items { transition: none; }
 }

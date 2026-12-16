@@ -39,34 +39,10 @@
   align-items: flex-start;
 }
 
-/* On a phone the button lives in the page's bottom dock (see MobileDock),
-   not in a corner: the pin stops pinning and the assembly becomes a row item
-   the dock flows around. Relative rather than static so the menu and the Ask
-   card above it still anchor to the button's own position - the dock is what
-   is fixed now, and the unfold is still from its bottom edge. */
-@media (max-width: 620px) {
-  .wrap {
-    position: relative;
-    right: auto;
-    bottom: auto;
-  }
-
-  .wrapLeft {
-    left: auto;
-  }
-
-  /* Everywhere else the menu and the Ask card stack in the column and the
-     pinned wrap grows upward around them. In the dock the wrap is a row
-     item with a fixed height, so they lift out of the flow and float over
-     the dock instead - anchored to the button, which is the same bottom-edge
-     unfold from a different anchor. */
-  .menu,
-  .ask {
-    position: absolute;
-    bottom: calc(100% + 12px);
-    right: 0;
-  }
-}
+/* No phone rules any more: on a phone this button does not exist at all -
+   the bottom dock (see MobileDock) is the phone's entrance to notes and the
+   things around them, and a button that is never rendered needs no rules for
+   the width it is never at. The corner corner-button below is desktop's. */
 
 /* Mid-drag: the wrapper follows the pointer, so left/top are set inline and the
    button is centred under the finger. Everything else is closed while this is
@@ -612,17 +588,4 @@
   }
 }
 
-/* In the phone dock the button is the centre piece: a size up from the
-   corner button, because the dock's composition is a big disc with two
-   ovals coming out from behind it and the disc has to win that argument.
-   --dock-h is published off this number (56 + two 7px paddings + hairline),
-   so changing it means changing the dock's token with it. Placed last so it
-   wins over the touch block above, which is earlier in the file. */
-@media (max-width: 620px) {
-  .button {
-    width: 56px;
-    height: 56px;
-  }
 
-  .glyph { font-size: 28px; }
-}
