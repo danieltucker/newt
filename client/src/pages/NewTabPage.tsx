@@ -297,13 +297,22 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // away. One control per place, never two: the corner button and the dock's
   // are the same instance moved, and the bar and the sheet are one state.
   const isPhone = useMediaQuery('(max-width: 620px)');
+  // The dock is one circle that opens into a labelled pill (see MobileDock):
+  // Notes, Reading list, Filters, Ask. It is a doorway, not a room - every
+  // press either performs or folds.
+  const [dockOpen, setDockOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  // Bumped by the dock's reading-list button; ReadingList opens on the change.
+  // Bumped by the dock's reading-list destination; ReadingList opens on the change.
   const [rlOpenRequest, setRlOpenRequest] = useState(0);
   // FeedPanel answers "has the reader moved away from the top of the page,
   // window or pager" - see its onScrollAway note.
   const [feedScrolledAway, setFeedScrolledAway] = useState(false);
   const onScrollAway = useCallback((away: boolean) => setFeedScrolledAway(away), []);
+  // An open pill sitting over the cards being read covers the thing they came
+  // for: scrolling away from the top folds it.
+  useEffect(() => {
+    if (feedScrolledAway) setDockOpen(false);
+  }, [feedScrolledAway]);
   // The reading list room is up: the dock hides itself while it is, so the
   // screen never carries both the room and the button that opens it.
   const [rlRoomOpen, setRlRoomOpen] = useState(false);
@@ -1377,16 +1386,22 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           for. The dock also carries the reading-list button and the … that
           holds the filter bar, both phone-only; with the notes console up
           there is no button to host and the dock goes with it. */}
-      {isPhone && newtButton ? (
-        rlRoomOpen ? null : (
+      {isPhone ? (
+        // The notes console and the reading-list room are full overlays: the
+        // dock gets out of their way entirely, and they get back when they
+        // close. The keyboard's way is the stylesheet's business (html.kb-open).
+        showNotes || rlRoomOpen ? null : (
           <MobileDock
+            open={dockOpen}
+            onToggle={() => setDockOpen(v => !v)}
             rlCount={pileCount}
-            rlIn={feedScrolledAway}
             onOpenReadingList={() => setRlOpenRequest(n => n + 1)}
-            filtersOpen={filtersOpen}
-            onToggleFilters={() => setFiltersOpen(v => !v)}
-            showFilters={rssOn}
-            newt={newtButton}
+            onOpenNotes={openNotes}
+            onOpenFilters={rssOn ? () => setFiltersOpen(true) : undefined}
+            // The dock's Ask is the ask page itself, not a thread: the pill
+            // has no article to attach a question to, and a context-less ask
+            // starts exactly where the typed address would have.
+            onOpenAsk={llm.hasModel ? () => navigate('/ask') : undefined}
           />
         )
       ) : newtButton}

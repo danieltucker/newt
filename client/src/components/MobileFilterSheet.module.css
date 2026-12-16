@@ -23,7 +23,13 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(var(--dock-h, 72px) + env(safe-area-inset-bottom, 0px));
+  /* Above the dock's zone normally, and above the keyboard when one is up:
+     the sheet's search boxes are typing surfaces, and a sheet whose bottom
+     sits under the keyboard hides the very rows they narrow. */
+  bottom: max(
+    calc(var(--dock-h, 72px) + env(safe-area-inset-bottom, 0px)),
+    calc(var(--kb-inset, 0px) + 12px)
+  );
   max-height: min(76dvh, 640px);
   display: flex;
   flex-direction: column;
