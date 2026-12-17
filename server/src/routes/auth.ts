@@ -96,6 +96,14 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
       res.status(401).json({ error: 'Invalid credentials' });
       return;
     }
+    // Persona accounts are not logins. They carry a random password nobody
+    // holds, so this is belt to the hash's braces — and the answer is the same
+    // "Invalid credentials" as a wrong guess, because "that name is one of the
+    // instance's" would be a new way to learn which accounts those are.
+    if (user.isPersona) {
+      res.status(401).json({ error: 'Invalid credentials' });
+      return;
+    }
     // Checked after password verification so a wrong guess can't probe ban status
     if (user.bannedAt) {
       res.status(403).json({ error: 'This account has been suspended. Contact an administrator.' });
@@ -136,8 +144,8 @@ router.post('/refresh', async (req: Request, res: Response): Promise<void> => {
       res.status(401).json({ error: 'Invalid refresh token' });
       return;
     }
-    const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { username: true, isAdmin: true, bannedAt: true } });
-    if (user?.bannedAt) {
+    const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { username: true, isAdmin: true, bannedAt: true, isPersona: true } });
+    if (user?.bannedAt || user?.isPersona) {
       res.status(401).json({ error: 'Invalid refresh token' });
       return;
     }

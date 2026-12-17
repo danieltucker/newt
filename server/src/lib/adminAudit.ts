@@ -73,6 +73,17 @@ export const ADMIN_ACTIONS = {
   // recorded with the endpoint changes above, and readable in Admin → Audit.
   privateHostAdd: 'host.add',
   privateHostRemove: 'host.remove',
+  // Personas (lib/personas.ts). The configuration actions are recorded like the
+  // AI task ones — a persona is a prompt the instance runs under a name.
+  // `persona.generate` is the *manual* generate: an admin pressing the button
+  // and watching what comes back. The nightly pass is deliberately not here —
+  // it is the instance keeping an appointment, and a row per persona per night
+  // would drown the actions an operator actually took; its record is the log
+  // line in runPersonaPass.
+  personaCreate: 'persona.create',
+  personaUpdate: 'persona.update',
+  personaDelete: 'persona.delete',
+  personaGenerate: 'persona.generate',
 } as const;
 
 export type AdminActionName = (typeof ADMIN_ACTIONS)[keyof typeof ADMIN_ACTIONS];
@@ -138,10 +149,11 @@ const ACTION_LABELS: Record<string, string> = {
   'domain.unblock': 'Unblocked domain',
   'frontpage.add': 'Put a feed on the front page',
   'frontpage.remove': 'Took a feed off the front page',
-  // Personas were removed in v1.28.0 and these four verbs are no longer
-  // written. They stay because the rows do: an audit trail that renders its own
-  // history as blank cells is worse than one carrying four dead keys, which is
-  // the same bargain actionLabel's fallback makes below.
+  // Personas came back (see the Persona model), so these four verbs are
+  // written again. They survived the v1.28.0 removal for the same reason they
+  // matter now: the rows outlive the feature, and an audit trail that renders
+  // its own history as blank cells is worse than one carrying keys whose
+  // feature has moved — the same bargain actionLabel's fallback makes below.
   'persona.create': 'Created persona',
   'persona.update': 'Edited persona',
   'persona.delete': 'Deleted persona',

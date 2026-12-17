@@ -4,6 +4,7 @@ import { formatBytes } from '../utils/formatBytes';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import AiTasksPanel from '../components/AiTasksPanel';
+import DateRangeSwitch, { rangeFromUrl, rangeToUrl, shortRange, rangePhrase } from '../components/DateRangeSwitch';
 import styles from './AdminPage.module.css';
 import {
   ADMIN_TABS, ADMIN_SECTIONS, adminPathFor, sectionForTab, tabsInSection,
@@ -25,6 +26,10 @@ interface HistoryPoint { date: string; total: number }
 interface VisibilityCounts { public: number; friends: number; private: number }
 
 interface AdminStats {
+  // The window the time-shaped parts of this payload cover, echoed by the
+  // server: the totals are all-time, but signups, history and the active count
+  // follow the range picker, and the cards need to say which.
+  days: number;
   totals: {
     users: number;
     admins: number;
@@ -51,7 +56,8 @@ interface AdminStats {
     // waiting like an open report, and the AI tab is one click from here.
     aiFailures24h: number;
   };
-  activeUsers7d: number;
+  /** Distinct accounts with a session inside `days` days. */
+  activeUsers: number;
   signups: { date: string; count: number }[];
   history: {
     users: HistoryPoint[];
@@ -1166,6 +1172,15 @@ export default function AdminPage({
   const subTabs = tabsInSection(section);
   const focusReportId = reportId ?? null;
   const [stats, setStats] = useState<AdminStats | null>(null);
+  // The Overview's range picker — the same control, the same URL param and the
+  // same validated ranges as Analytics, because "last 90 days" should mean one
+  // window on both tabs. Initialized from the address bar like Analytics is,
+  // so an overview link carries its range.
+  const [overviewDays, setOverviewDays] = useState(() => rangeFromUrl(30));
+  // Read by refreshStats, which the live pulse and Retry also call and which
+  // therefore must not become a different function every time the range moves.
+  const overviewDaysRef = useRef(overviewDays);
+  overviewDaysRef.current = overviewDays;
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [comments, setComments] = useState<AdminComment[]>([]);
   const [posts, setPosts] = useState<AdminBlogPost[]>([]);
@@ -1460,7 +1475,7 @@ export default function AdminPage({
   const statsSeq = useRef(0);
   const refreshStats = useCallback(() => {
     const seq = ++statsSeq.current;
-    apiGet<AdminStats>('/api/v1/admin/stats')
+    apiGet<AdminStats>(`/api/v1/admin/stats?days=${overviewDaysRef.current}`)
       .then(s => {
         if (seq !== statsSeq.current) return;
         setStats(s);
@@ -1469,6 +1484,14 @@ export default function AdminPage({
       })
       .catch(() => pushError('Could not load admin data'));
   }, [pushError]);
+
+  // The range is a filter like any other: moving it re-reads the census, and
+  // the address bar keeps it so a view can be linked. Runs on mount too, which
+  // is why the mount effect below no longer fetches stats itself.
+  useEffect(() => {
+    rangeToUrl(overviewDays);
+    refreshStats();
+  }, [overviewDays, refreshStats]);
 
   const refreshUsers = useCallback(() => {
     apiGet<AdminUser[]>('/api/v1/admin/users')
@@ -1490,11 +1513,11 @@ export default function AdminPage({
   }, [pushError]);
 
   useEffect(() => {
-    refreshStats();
     refreshUsers();
     refreshFeedHealth();
-    // Mount only; the pulse below owns currency from here on.
-  }, [refreshStats, refreshUsers, refreshFeedHealth]);
+    // Mount only; the pulse below owns currency from here on. Stats are fetched
+    // by the range effect above, which runs on mount as well.
+  }, [refreshUsers, refreshFeedHealth]);
 
   // Detail tables are fetched the first time their tab is opened - they're the
   // two heaviest payloads and most sessions only ever look at the overview -
@@ -2274,7 +2297,7 @@ export default function AdminPage({
     if (tab !== 'feeds') setFeedLogFor(null);
   }, [tab]);
 
-  const totalSignups30d = stats?.signups.reduce((n, s) => n + s.count, 0) ?? 0;
+  const totalSignups = stats?.signups.reduce((n, s) => n + s.count, 0) ?? 0;
 
   return (
     <div className={styles.page}>
@@ -2398,6 +2421,20 @@ export default function AdminPage({
                   ))}
                 </div>
               )}
+              {/* The same range control Analytics offers, because the Overview's
+                  time-shaped numbers (the charts, the active count) are the same
+                  question Analytics answers. The totals above are all-time and
+                  deliberately do not move with it. Labels read stats.days — the
+                  window the numbers on screen were actually fetched for — not
+                  the picker, so a mid-flight range change can't mislabel old
+                  data. */}
+              <div className={styles.rangeRow}>
+                <DateRangeSwitch value={overviewDays} onChange={setOverviewDays}
+                  label="Overview date range" />
+                <span className={styles.rangeNote}>
+                  Charts and the active count cover this range; the totals above are all-time.
+                </span>
+              </div>
               <div className={styles.statGrid}>
                 <div className={styles.statCard}>
                   <span className={styles.statValue}>{stats.totals.users}</span>
@@ -2408,8 +2445,8 @@ export default function AdminPage({
                     the trend: daily active users live in Analytics now. */}
                 <button className={styles.statCard} onClick={() => switchTab('analytics')}
                   title="Daily active users and the full analytics view">
-                  <span className={styles.statValue}>{stats.activeUsers7d}</span>
-                  <span className={styles.statLabel}>Active (7d)</span>
+                  <span className={styles.statValue}>{stats.activeUsers}</span>
+                  <span className={styles.statLabel}>Active ({shortRange(stats.days)})</span>
                 </button>
                 <div className={styles.statCard}>
                   <span className={styles.statValue}>{stats.totals.admins}</span>
@@ -2464,15 +2501,15 @@ export default function AdminPage({
 
               <div className={styles.chartBlock}>
                 <div className={styles.chartTitle}>
-                  New users - last 30 days
-                  <span className={styles.chartTotal}>{totalSignups30d} total</span>
+                  New users - {rangePhrase(stats.days)}
+                  <span className={styles.chartTotal}>{totalSignups} total</span>
                 </div>
                 <SignupChart signups={stats.signups} />
               </div>
 
               <div className={styles.chartBlock}>
                 <div className={styles.chartTitle}>
-                  Total users - last 90 days
+                  Total users - {rangePhrase(stats.days)}
                   <TrendBadge points={stats.history.users} />
                 </div>
                 <LineChart points={stats.history.users} gradientId="admin-users-grad" noun="users" />
@@ -2480,7 +2517,7 @@ export default function AdminPage({
 
               <div className={styles.chartBlock}>
                 <div className={styles.chartTitle}>
-                  Sites followed - last 90 days
+                  Sites followed - {rangePhrase(stats.days)}
                   <TrendBadge points={stats.history.sites} />
                 </div>
                 <LineChart points={stats.history.sites} gradientId="admin-sites-grad" noun="sites" />
@@ -2488,7 +2525,7 @@ export default function AdminPage({
 
               <div className={styles.chartBlock}>
                 <div className={styles.chartTitle}>
-                  Total comments - last 90 days
+                  Total comments - {rangePhrase(stats.days)}
                   <TrendBadge points={stats.history.comments} />
                 </div>
                 <LineChart points={stats.history.comments} gradientId="admin-comments-grad" noun="comments" />
@@ -2503,7 +2540,7 @@ export default function AdminPage({
 
               <div className={styles.chartBlock}>
                 <div className={styles.chartTitle}>
-                  Total posts - last 90 days
+                  Total posts - {rangePhrase(stats.days)}
                   <TrendBadge points={stats.history.blogPosts} />
                 </div>
                 <LineChart points={stats.history.blogPosts} gradientId="admin-blog-grad" noun="posts" />
@@ -2596,6 +2633,7 @@ export default function AdminPage({
                             {copiedKey === `${u.id}-username` && <span className={styles.copiedChip}>copied</span>}
                             {isSelf && <span className={styles.youBadge}>you</span>}
                             {u.isAdmin && <span className={styles.adminBadge}>admin</span>}
+                            {u.isPersona && <span className={styles.personaBadge} title="An account the instance runs — Admin → AI → Personas">persona</span>}
                             {/* Only when it is on. An absent mark reads as off
                                 once the column is gone, and a wall of grey OFF
                                 chips was most of what the old 2FA column drew. */}

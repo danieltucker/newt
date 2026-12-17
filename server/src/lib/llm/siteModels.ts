@@ -167,7 +167,7 @@ export async function siteModelConfigured(): Promise<boolean> {
  */
 export const USAGE_RETENTION_DAYS = 30;
 
-export type UsageKind = 'explore' | 'moderate' | 'relate' | 'test';
+export type UsageKind = 'explore' | 'moderate' | 'relate' | 'test' | 'persona';
 
 export interface UsageRecord {
   siteModel: ResolvedSiteModel;
