@@ -12,6 +12,12 @@ model User {
   email                String?             @unique
   passwordHash         String
   isAdmin              Boolean             @default(false)
+  // An account the instance runs, not a person: see Persona for what that means
+  // and for the operator's 2026-12-17 decision that these accounts carry no
+  // public badge. The flag exists so login can refuse them, so the admin's user
+  // list can tell them apart, and so a badge is one render away if that ever
+  // changes — the same denormalisation trade isAdmin makes.
+  isPersona            Boolean             @default(false)
   bannedAt             DateTime?
   firstName            String?
   lastName             String?
@@ -67,6 +73,7 @@ model User {
   siteModelsCreated    SiteModel[]         @relation("SiteModelCreator")
   privateHostsAdded    LlmPrivateHost[]    @relation("PrivateHostAdder")
   analyticsEvents      AnalyticsEvent[]
+  persona              Persona?            @relation("PersonaAccount")
 }
 
 // A model the *instance* provides, configured by an admin.
@@ -119,6 +126,7 @@ model SiteModel {
   tasks       AiTask[]
   threads     ResearchThread[]
   usage       SiteModelUsage[]
+  personas    Persona[]
 
   @@index([createdById])
 }
@@ -206,6 +214,65 @@ model SiteModelUsage {
   @@index([taskId, createdAt])
 }
 
+// Accounts the instance runs, configured by an admin, so the site can show new
+// visitors how it works: discussions on articles, shared asks, posts — written
+// by names that are not anybody's, at a pace the admin sets.
+//
+// ── History, because this table has two lives ──
+// v1.22.0 introduced personas with three tone dials and a guidance field;
+// v1.28.0 dropped the whole feature, for two recorded reasons (they are still
+// in the AiTask comment below): no remaining feature needed a speaker, and the
+// disclosure machinery existed *because* personas looked like people. The
+// operator has brought the idea back on 2026-12-17 for a third reason — a
+// lively front of house for a site that was starting to get visitors — and has
+// decided, with the removal rationale in front of them, that **these accounts
+// carry no public badge**. That is a product decision about this instance, not
+// an oversight: `User.isPersona` still exists (login refuses them, the admin's
+// user list marks them), so a badge is one render away if the decision is
+// revisited. The dials did not come back: lib/ai/tasks.ts already recorded that
+// the escape hatch was the feature and the dials the indirection, so the
+// personality is the prompt, the same arrangement AiTask.prompt made.
+//
+// A persona is a User row, as it was in v1.22.0, and for the same reason:
+// comments, posts, threads, subscriptions and profiles all keep working with no
+// new code paths. What it gets extra is this row, and FeedSubscription rows for
+// the sites it "follows" — the sites are directory entries only, because the
+// generator reads whatever they subscribe to and a persona should never pull an
+// arbitrary URL into the instance's polling the way a real user's subscription
+// does. See routes/adminPersonas.ts.
+model Persona {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation("PersonaAccount", fields: [userId], references: [id], onDelete: Cascade)
+
+  // The personality, as the prompt it is. Appended after by the generator's own
+  // floor (lib/personas.ts), exactly as AiTask.prompt and the old Persona.guidance
+  // were: the admin steers, the floor stays.
+  personality String @default("")
+
+  // The pace, as content per week per type. The daily pass spreads each target
+  // across the week probabilistically (lib/personas.ts); a manual generate
+  // ignores the pace and makes one of each. Zero switches a type off.
+  commentsPerWeek Int @default(3)
+  asksPerWeek     Int @default(1)
+  postsPerWeek    Int @default(0)
+
+  // Which endpoint writes for this persona. NULL means the instance default —
+  // resolveSiteModel's accommodation for AiTask, for the same reason: nearly
+  // every persona should just follow the instance.
+  siteModelId String?
+  siteModel   SiteModel? @relation(fields: [siteModelId], references: [id], onDelete: SetNull)
+
+  // Off without being deleted, matching SiteModel.enabled and AiTask.enabled:
+  // pausing a persona keeps its configuration and everything it wrote.
+  enabled Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([enabled])
+}
+
 // A job the instance runs against its own model: the prompt, the endpoint, and
 // when to fire.
 //
@@ -222,6 +289,11 @@ model SiteModelUsage {
 // surface added later could forget the badge, the failure mode being an
 // undisclosed AI account. Removing the fake accounts removes that risk outright
 // instead of defending against it, which is why isPersona went with them.
+//
+// (Personas came back for a different job — see the Persona model. The
+// reasoning above is why the *tasks* stayed prompts-and-triggers rather than
+// growing speakers back, and why the badge question is recorded on Persona
+// rather than re-litigated here.)
 //
 // What an admin gets instead is the thing the dials were an indirection for:
 // the prompt itself. `voice`/`verbosity`/`formality` were prompt-shaping
@@ -468,16 +540,19 @@ model LlmCredential {
 model ResearchThread {
   id           String            @id @default(cuid())
   // Null for a thread the instance generated rather than a person (origin
-  // 'auto'). Nullable rather than owned by a system account, because a system
-  // account is a persona wearing a hat — an account with a name and a profile
-  // that never reads anything — and v1.28.0 removed those on purpose.
+  // 'auto') — an AiTask's explore, which belongs to nobody's history. Persona
+  // asks are the exception since the personas came back (see the Persona model):
+  // they carry the persona's userId, because the whole point of a persona ask
+  // is that it reads as something that account asked and shared.
   //
   // Optional here means every query that lists "my threads" filters on a userId
   // that is now nullable, which is the correct behaviour anyway: a generated
   // thread belongs to nobody's history.
   userId       String?
   user         User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  // 'user' — somebody asked it. 'auto' — an AiTask generated it.
+  // 'user' — somebody asked it. 'auto' — the instance generated it, whether an
+  // AiTask's explore (no owner) or a persona's ask (the persona's userId, since
+  // the point of a persona ask is that it reads as theirs).
   //
   // Load-bearing beyond bookkeeping: a generated thread must never be fed a
   // reader's private material, so this is what articleContext keys the

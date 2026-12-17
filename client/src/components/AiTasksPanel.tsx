@@ -8,22 +8,22 @@ import { apiErrorText } from '../services/api';
 import SiteModelsPanel from './SiteModelsPanel';
 import ModelUsagePanel from './ModelUsagePanel';
 import LocalModelsPanel from './LocalModelsPanel';
+import PersonasPanel from './PersonasPanel';
 import styles from './AiTasksPanel.module.css';
 
 /**
- * Admin → AI. What replaced PersonasPanel.
- *
- * Four sections, in the order an operator meets them: the tasks themselves, the
- * queue those tasks feed, the endpoints they run on, and what the endpoints have
- * been doing. Models and Usage are the existing panels unchanged — that half of
- * the screen was always about the box rather than about personas, which is why
- * it survived the removal intact.
+ * Admin → AI. Five sections, in the order an operator meets them: the tasks
+ * themselves, the accounts the instance writes as (Personas — deleted in
+ * v1.28.0, back on the operator's decision, see the Persona model comment),
+ * the queue those tasks feed, the endpoints they run on, and what the endpoints
+ * have been doing.
  */
 
-type Section = 'tasks' | 'queue' | 'models' | 'usage';
+type Section = 'tasks' | 'personas' | 'queue' | 'models' | 'usage';
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'tasks', label: 'Tasks' },
+  { id: 'personas', label: 'Personas' },
   { id: 'queue', label: 'Queue' },
   { id: 'models', label: 'Models' },
   { id: 'usage', label: 'Usage' },
@@ -86,6 +86,7 @@ export default function AiTasksPanel() {
       {section === 'tasks' && options && (
         <TasksSection tasks={tasks} options={options} onChanged={reload} />
       )}
+      {section === 'personas' && <PersonasPanel />}
       {section === 'queue' && <QueueSection />}
       {section === 'models' && (
         <>

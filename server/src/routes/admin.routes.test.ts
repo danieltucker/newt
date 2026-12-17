@@ -247,6 +247,32 @@ describe('GET /api/v1/admin/stats', () => {
     expect(arg.where.outcome).toBe('failed');
     expect(arg.where.createdAt.gte).toBeInstanceOf(Date);
   });
+
+  it('windows the report to the asked range, and clamps an unknown one', async () => {
+    prismaMock.image.aggregate.mockResolvedValue({ _sum: { size: 0 } });
+    prismaMock.comment.groupBy.mockResolvedValue([]);
+    prismaMock.blogPost.groupBy.mockResolvedValue([]);
+    prismaMock.refreshToken.groupBy.mockResolvedValue([]);
+    const { body } = await request(app).get('/api/v1/admin/stats?days=90').set(auth);
+    expect(body.days).toBe(90);
+    // The signups series is zero-filled per day, so its length is the window.
+    expect(body.signups).toHaveLength(90);
+    const { body: clamped } = await request(app).get('/api/v1/admin/stats?days=14').set(auth);
+    expect(clamped.days).toBe(30);
+    expect(clamped.signups).toHaveLength(30);
+  });
+
+  it('counts active users inside the selected window', async () => {
+    prismaMock.image.aggregate.mockResolvedValue({ _sum: { size: 0 } });
+    prismaMock.comment.groupBy.mockResolvedValue([]);
+    prismaMock.blogPost.groupBy.mockResolvedValue([]);
+    prismaMock.refreshToken.groupBy.mockResolvedValue([]);
+    await request(app).get('/api/v1/admin/stats?days=365').set(auth);
+    const [arg] = prismaMock.refreshToken.groupBy.mock.calls[0];
+    const spanDays = (Date.now() - arg.where.createdAt.gte.getTime()) / 86_400_000;
+    // A year, not the old fixed 7 — the whole point of the picker.
+    expect(spanDays).toBeGreaterThan(360);
+  });
 });
 
 describe('GET /api/v1/admin/comments', () => {

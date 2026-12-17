@@ -15,6 +15,8 @@ export interface AdminUser {
   username: string;
   email: string | null;
   isAdmin: boolean;
+  /** An account the instance runs (Admin → AI → Personas), not a person. */
+  isPersona: boolean;
   bannedAt: string | null;
   totpEnabled: boolean;
   createdAt: string;

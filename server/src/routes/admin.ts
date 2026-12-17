@@ -23,6 +23,7 @@ import {
   normalizeBlockPattern, applyBlockRule, invalidateBlockCache, feedsBlockedByNoRule,
   blockedRuleFor, ruleMatchesHost, hostOf, MAX_BLOCK_NOTE,
 } from '../lib/feedBlocklist';
+import { REPORT_RANGES } from '../lib/analytics';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
@@ -36,8 +37,20 @@ async function actorName(userId: string): Promise<string> {
   return u?.username ?? 'unknown';
 }
 
-const SIGNUP_WINDOW_DAYS = 30;
-const HISTORY_DAYS = 90;
+// The stats window is a query parameter now (?days=), because the Overview grew
+// the same range control Analytics has. It is validated against REPORT_RANGES —
+// the Analytics report's own list — so the two views can never disagree about
+// what "90 days" means, and an unknown value is clamped to the default rather
+// than refused: this is a dashboard, and a nonsense parameter deserves a
+// sensible page, not an error. The old constants (30 for signups, 90 for the
+// cumulative charts) became the default.
+const STATS_DEFAULT_DAYS = 30;
+
+function statsWindowDays(asked: unknown): number {
+  const n = Number(asked);
+  return (REPORT_RANGES as readonly number[]).includes(n) ? n : STATS_DEFAULT_DAYS;
+}
+
 // The two detail tables page at this size: big enough that spot-checking and
 // moderation never reach for "load older" on a normal day, small enough that a
 // busy instance can't turn the admin panel into a full table dump — one page
@@ -98,15 +111,14 @@ function cumulativeSeries(baseline: number, created: { createdAt: Date }[], star
   return series;
 }
 
-router.get('/stats', async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/stats', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    const days = statsWindowDays(req.query.days);
     const since = new Date();
     since.setHours(0, 0, 0, 0);
-    since.setDate(since.getDate() - (SIGNUP_WINDOW_DAYS - 1));
+    since.setDate(since.getDate() - (days - 1));
 
-    const histStart = new Date();
-    histStart.setHours(0, 0, 0, 0);
-    histStart.setDate(histStart.getDate() - (HISTORY_DAYS - 1));
+    const histStart = new Date(since);
 
     // Tombstoned comments are rows without content — they're structural, so they
     // never count as comments and are reported on their own.
@@ -154,10 +166,12 @@ router.get('/stats', async (_req: AuthRequest, res: Response): Promise<void> => 
         where: { createdAt: { gte: since } },
         select: { createdAt: true },
       }),
-      // Sessions created in the last 7 days ≈ recently active users
+      // Sessions created inside the selected window ≈ recently active users.
+      // The window follows the range picker rather than staying at 7 days:
+      // "active" over 90 days answers a different, equally fair question.
       prisma.refreshToken.groupBy({
         by: ['userId'],
-        where: { createdAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) } },
+        where: { createdAt: { gte: new Date(Date.now() - days * 24 * 60 * 60 * 1000) } },
       }),
     ]);
 
@@ -183,7 +197,7 @@ router.get('/stats', async (_req: AuthRequest, res: Response): Promise<void> => 
 
     // Bucket signups per day over the window (zero-filled)
     const signups: { date: string; count: number }[] = [];
-    for (let i = 0; i < SIGNUP_WINDOW_DAYS; i++) {
+    for (let i = 0; i < days; i++) {
       const d = new Date(since);
       d.setDate(d.getDate() + i);
       signups.push({ date: d.toISOString().slice(0, 10), count: 0 });
@@ -196,6 +210,8 @@ router.get('/stats', async (_req: AuthRequest, res: Response): Promise<void> => 
     }
 
     res.json({
+      // Echoed so the panel can label its own cards without guessing.
+      days,
       totals: {
         users, admins, totpUsers, sites, siteFolders, readingItems, feedArticles,
         comments, deletedComments, commentReplies, commentEdits,
@@ -203,13 +219,13 @@ router.get('/stats', async (_req: AuthRequest, res: Response): Promise<void> => 
         images, imageBytes: imageBytes._sum.size ?? 0,
         friendships, blocks, openReports, errors24h, aiFailures24h,
       },
-      activeUsers7d: activeTokens.length,
+      activeUsers: activeTokens.length,
       signups,
       history: {
-        users: cumulativeSeries(userBaseline, userCreated, histStart, HISTORY_DAYS),
-        sites: cumulativeSeries(siteBaseline, siteCreated, histStart, HISTORY_DAYS),
-        comments: cumulativeSeries(commentBaseline, commentCreated, histStart, HISTORY_DAYS),
-        blogPosts: cumulativeSeries(postBaseline, postCreated, histStart, HISTORY_DAYS),
+        users: cumulativeSeries(userBaseline, userCreated, histStart, days),
+        sites: cumulativeSeries(siteBaseline, siteCreated, histStart, days),
+        comments: cumulativeSeries(commentBaseline, commentCreated, histStart, days),
+        blogPosts: cumulativeSeries(postBaseline, postCreated, histStart, days),
       },
       visibility: {
         comments: visibilityCounts(commentVisibility),
@@ -231,6 +247,11 @@ router.get('/users', async (_req: AuthRequest, res: Response): Promise<void> => 
         username: true,
         email: true,
         isAdmin: true,
+        // So the list can tell an account the instance runs from one a person
+        // made. Admin-only by construction: this route is behind requireAdmin,
+        // and the public surfaces deliberately carry no such marker (see the
+        // Persona model comment for that decision).
+        isPersona: true,
         bannedAt: true,
         totpEnabled: true,
         createdAt: true,
@@ -247,6 +268,7 @@ router.get('/users', async (_req: AuthRequest, res: Response): Promise<void> => 
       username: u.username,
       email: u.email,
       isAdmin: u.isAdmin,
+      isPersona: u.isPersona,
       bannedAt: u.bannedAt,
       totpEnabled: u.totpEnabled,
       createdAt: u.createdAt,

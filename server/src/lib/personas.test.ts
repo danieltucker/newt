@@ -1,0 +1,225 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+// The generation path, exercised end to end against the mocked Prisma and a
+// mocked model: what the three writers actually store. The pace tests below
+// need none of this; the module mocks are hoisted, so they cover the whole file.
+vi.mock('./prisma', async () => {
+  const { prismaMock } = await import('../test/prismaMock');
+  return { default: prismaMock };
+});
+
+vi.mock('./llm/chat', () => ({
+  completeChat: vi.fn(),
+  // The real class, re-declared: the engine's error paths key on it, and the
+  // mocked module is what siteModels.ts sees too, so one definition serves all.
+  LlmError: class LlmError extends Error {
+    readonly status: number;
+    constructor(message: string, status = 502) {
+      super(message);
+      this.name = 'LlmError';
+      this.status = status;
+    }
+  },
+}));
+
+vi.mock('./llm/articleContext', () => ({
+  // Null keeps the ask's answer on the snippet fallback — the test is about
+  // what gets stored, not about fetching a real article.
+  publicArticleContext: vi.fn(async () => null),
+}));
+
+import { prismaMock, resetPrismaMock } from '../test/prismaMock';
+import { completeChat } from './llm/chat';
+import { canonicalArticleKey } from './comments';
+import { dueCounts, generateForPersona } from './personas';
+
+const VERGE = 'https://www.theverge.com/rss/index.xml';
+const ARTICLE = 'https://www.theverge.com/2026/12/15/high-line-park';
+const ARTICLE2 = 'https://www.theverge.com/2026/12/14/transit-funding';
+
+function personaRow() {
+  return {
+    id: 'p1', personality: 'curious about cities', commentsPerWeek: 3, asksPerWeek: 1,
+    postsPerWeek: 1, siteModelId: null, enabled: true, createdAt: new Date('2026-12-01'),
+    user: { id: 'u1', username: 'mayalin', firstName: 'Maya', lastName: 'Lin' },
+  };
+}
+
+/** Everything generateForPersona reads before it can write anything. Two
+ *  articles, because a unit spends one: the comment and the ask in the first
+ *  test each get their own story. */
+function stubPersonaAndMaterial(over: { subscriptions?: { url: string }[] } = {}) {
+  prismaMock.persona.findUnique.mockResolvedValue(personaRow());
+  prismaMock.siteModel.findMany.mockResolvedValue([{
+    id: 'm1', label: 'Studio', baseUrl: 'http://localhost:11434/v1', model: 'llama3',
+    keyCipher: '', keyIv: '', keyTag: '',
+  }]);
+  prismaMock.feedSubscription.findMany.mockResolvedValue(
+    over.subscriptions ?? [{ url: VERGE }],
+  );
+  prismaMock.feed.findMany.mockResolvedValue([{ id: 'f1', title: 'The Verge' }]);
+  prismaMock.feedItem.findMany.mockResolvedValue([
+    {
+      id: 'i1', feedId: 'f1', title: 'The high-line park idea, sixty years on',
+      link: ARTICLE, snippet: 'A summary of the piece.', categories: ['Parks'],
+      pubDate: new Date('2026-12-15T12:00:00Z'), firstSeenAt: new Date('2026-12-15T12:05:00Z'),
+    },
+    {
+      id: 'i2', feedId: 'f1', title: 'The funding formula nobody votes on',
+      link: ARTICLE2, snippet: 'Another summary.', categories: ['Transit'],
+      pubDate: new Date('2026-12-14T12:00:00Z'), firstSeenAt: new Date('2026-12-14T12:05:00Z'),
+    },
+  ]);
+}
+
+const model = completeChat as unknown as ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  resetPrismaMock();
+  // The prisma mock is reset by resetPrismaMock; the model mock is not, and a
+  // previous test's four calls would otherwise answer this test's "was anything
+  // called" assertions.
+  model.mockReset();
+});
+
+// The pace is the part of the generator that decides what a week looks like on
+// the calendar, and it is the part that can be tested without a model: pure
+// arithmetic over a pinned random source. Everything around it (which article,
+// which words) is the model's business.
+describe('dueCounts', () => {
+  it('never owes anything for a target of zero', () => {
+    const units = dueCounts({ comment: 0, ask: 0, post: 0 }, 30, () => 0.99);
+    expect(units).toEqual({ comment: 0, ask: 0, post: 0 });
+  });
+
+  it('owes a full week of targets after a week with no writing', () => {
+    // expected = 7 × 7/7 = 7.0 exactly: the fractional roll can never come up,
+    // so a week of waiting is the whole week's target whatever the random
+    // source says — and it is the same 7 whether a week or a month has passed,
+    // which is the cap doing its job.
+    const low = dueCounts({ comment: 7, ask: 7, post: 7 }, 7, () => 0);
+    const high = dueCounts({ comment: 7, ask: 7, post: 7 }, 7, () => 0.999);
+    expect(low).toEqual({ comment: 7, ask: 7, post: 7 });
+    expect(high).toEqual({ comment: 7, ask: 7, post: 7 });
+  });
+
+  it('rolls a fraction of a week probabilistically', () => {
+    // 3 a week over one day is 3/7 of a unit: the roll comes up 1 about three
+    // days in seven, which is what "average" should look like on a calendar.
+    const targets = { comment: 3, ask: 0, post: 0 };
+    expect(dueCounts(targets, 1, () => 0.9).comment).toBe(0);
+    expect(dueCounts(targets, 1, () => 0.1).comment).toBe(1);
+  });
+
+  it('caps a long absence at one week of backlog', () => {
+    // An instance down for a month reseeds a week's worth, not four weeks'.
+    const month = dueCounts({ comment: 7, ask: 7, post: 7 }, 30, () => 0.5);
+    const week = dueCounts({ comment: 7, ask: 7, post: 7 }, 7, () => 0.5);
+    expect(month).toEqual(week);
+  });
+
+  it('treats a clock that went backwards as no time at all', () => {
+    const units = dueCounts({ comment: 7, ask: 7, post: 7 }, -3, () => 0);
+    expect(units).toEqual({ comment: 0, ask: 0, post: 0 });
+  });
+});
+
+describe('generateForPersona', () => {
+  it('writes a comment, an ask and a post as ordinary rows, and logs every call', async () => {
+    stubPersonaAndMaterial();
+    // The four calls in order: comment, the ask's question, its answer, the post.
+    model
+      .mockResolvedValueOnce('Two cities, one park. **The point** stands either way.')
+      .mockResolvedValueOnce('Was the high line ever really about parks, or about what we build next to them?')
+      .mockResolvedValueOnce('Mostly the second. The park was the excuse; the adjacency was the prize.')
+      .mockResolvedValueOnce('{"title": "What the high line taught me", "body": "## Cities\\n\\nThe park is a promise about adjacency."}');
+
+    const result = await generateForPersona('p1', { comment: 1, ask: 1, post: 1 });
+    expect(result).toEqual({ comments: 1, asks: 1, posts: 1, notes: [] });
+
+    // ── The comment: attached by article key, public, sanitized HTML ──
+    const [commentArg] = prismaMock.comment.create.mock.calls[0];
+    expect(commentArg.data).toMatchObject({
+      userId: 'u1',
+      articleKey: canonicalArticleKey(ARTICLE),
+      articleUrl: ARTICLE,
+      articleTitle: 'The high-line park idea, sixty years on',
+      visibility: 'public',
+    });
+    expect(commentArg.data.body).toContain('<strong>The point</strong>');
+
+    // ── The ask: the persona's thread, shared, with question and answer ──
+    const [threadArg] = prismaMock.researchThread.create.mock.calls[0];
+    expect(threadArg.data).toMatchObject({
+      userId: 'u1',
+      origin: 'auto',
+      siteModelId: 'm1',
+      visibility: 'public',
+      sourceUrl: ARTICLE2,
+      sourceKey: canonicalArticleKey(ARTICLE2),
+    });
+    expect(threadArg.data.sharedAt).toBeInstanceOf(Date);
+    expect(threadArg.data.title).toBeTruthy();
+    const messages = threadArg.data.messages.create as { role: string; body: string; sources?: { url: string }[] }[];
+    expect(messages.map(m => m.role)).toEqual(['user', 'assistant']);
+    expect(messages[0].body).toBeTruthy();
+    expect(messages[1].sources?.[0]?.url).toBe(ARTICLE2);
+
+    // ── The post: published, slugged, keyed like any other ──
+    const [postArg] = prismaMock.blogPost.create.mock.calls[0];
+    expect(postArg.data).toMatchObject({
+      userId: 'u1',
+      title: 'What the high line taught me',
+      slug: 'what-the-high-line-taught-me',
+      visibility: 'public',
+      commentsEnabled: true,
+    });
+    expect(postArg.data.articleKey).toBe(canonicalArticleKey(postArg.data.url));
+    expect(postArg.data.publishedAt).toBeInstanceOf(Date);
+    expect(postArg.data.body).toContain('adjacency');
+
+    // Every call was logged against the persona, under the 'persona' kind.
+    const kinds = prismaMock.siteModelUsage.create.mock.calls.map(c => c[0].data.kind);
+    expect(kinds).toEqual(['persona', 'persona', 'persona', 'persona']);
+    expect(prismaMock.siteModelUsage.create.mock.calls[0][0].data.taskLabel).toBe('Maya Lin');
+  });
+
+  it('notes the absence of material instead of writing a comment', async () => {
+    stubPersonaAndMaterial({ subscriptions: [] });
+    const result = await generateForPersona('p1', { comment: 1, ask: 0, post: 0 });
+    expect(result.comments).toBe(0);
+    expect(result.notes.join(' ')).toMatch(/no uncovered articles/i);
+    expect(prismaMock.comment.create).not.toHaveBeenCalled();
+    expect(model).not.toHaveBeenCalled();
+  });
+
+  it('keeps going when one unit fails', async () => {
+    stubPersonaAndMaterial();
+    // The comment's call fails; the ask and the post still happen.
+    model
+      .mockRejectedValueOnce(new Error('the endpoint is having trouble'))
+      .mockResolvedValueOnce('What does a park promise a city?')
+      .mockResolvedValueOnce('A promise about adjacency.')
+      .mockResolvedValueOnce('{"title": "Promises", "body": "About adjacency."}');
+    const result = await generateForPersona('p1', { comment: 1, ask: 1, post: 1 });
+    expect(result).toMatchObject({ comments: 0, asks: 1, posts: 1 });
+    expect(result.notes.join(' ')).toMatch(/having trouble/);
+    expect(prismaMock.comment.create).not.toHaveBeenCalled();
+    expect(prismaMock.researchThread.create).toHaveBeenCalled();
+    expect(prismaMock.blogPost.create).toHaveBeenCalled();
+  });
+
+  it('refuses an unreadable post instead of storing half of one', async () => {
+    stubPersonaAndMaterial();
+    model
+      .mockResolvedValueOnce('')            // comment: blank after sanitize
+      .mockResolvedValueOnce('A question?') // ask question
+      .mockResolvedValueOnce('An answer.')  // ask answer
+      .mockResolvedValueOnce('I think the post should be about cities, honestly.'); // no JSON
+    const result = await generateForPersona('p1', { comment: 1, ask: 1, post: 1 });
+    expect(result).toMatchObject({ comments: 0, asks: 1, posts: 0 });
+    expect(prismaMock.comment.create).not.toHaveBeenCalled();
+    expect(prismaMock.blogPost.create).not.toHaveBeenCalled();
+    expect(result.notes.join(' ')).toMatch(/readable post/i);
+  });
+});

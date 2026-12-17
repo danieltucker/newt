@@ -285,6 +285,21 @@
   color: var(--text);
 }
 
+/* The persona site picker: the directory is long enough (100+ entries) that
+   an unbounded checkbox list would push the rest of the form off the screen.
+   Scrolled and filtered instead, with the selection count in the label. */
+.siteList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
 /* The job in flight, marked out from the history below it. The left edge is
    the whole signal — an operator scanning this screen is looking for "is
    anything happening", and that reads faster than any label. */

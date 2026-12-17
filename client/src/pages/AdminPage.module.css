@@ -170,6 +170,23 @@
 }
 .noticeDismiss:hover { color: var(--text); }
 
+/* ── Overview range row ──
+   The picker Analytics grew, sitting above the census it scopes. The note is
+   the caveat that matters: only the charts and the active count move with the
+   range — the totals above are all-time and must not read as windowed. */
+.rangeRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-bottom: 14px;
+}
+
+.rangeNote {
+  font-size: 12px;
+  color: var(--muted);
+}
+
 /* ── Stat cards ── */
 .statGrid {
   display: grid;
@@ -595,6 +612,21 @@ button.statCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, tra
   letter-spacing: 0.06em;
   color: #1DB954;
   background: color-mix(in oklab, #1DB954 12%, transparent);
+  border-radius: 20px;
+  padding: 1px 8px;
+}
+
+/* An account the instance runs, marked so a moderator never confuses it with
+   a person. Muted on purpose: this is an operational fact about the row, not
+   an alert — and it exists only here, behind requireAdmin. Public surfaces
+   carry no such marker by the operator's decision (see the Persona model). */
+.personaBadge {
+  margin-left: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  background: color-mix(in oklab, var(--muted) 14%, transparent);
   border-radius: 20px;
   padding: 1px 8px;
 }

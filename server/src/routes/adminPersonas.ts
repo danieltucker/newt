@@ -1,0 +1,503 @@
+import { Router, Response } from 'express';
+import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
+import prisma from '../lib/prisma';
+import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth';
+import logger from '../lib/logger';
+import { recordAdminAction, ADMIN_ACTIONS } from '../lib/adminAudit';
+import { perUserLimiter } from '../lib/rateLimit';
+import { SUGGESTED_FEEDS } from '../lib/suggestedFeeds';
+import { canonicalFeedKey } from '../lib/feedUtils';
+import { slugify } from '../lib/blog';
+import { LlmError } from '../lib/llm/chat';
+import { siteModelConfigured } from '../lib/llm/siteModels';
+import {
+  MAX_PERSONALITY, MAX_TARGET_PER_WEEK, personaDisplayName, generateForPersona,
+} from '../lib/personas';
+
+/**
+ * Admin → AI → Personas: the accounts the instance runs, and the endpoints
+ * that make them write.
+ *
+ * Every route here is behind requireAdmin, and that is not incidental — it is
+ * most of the abuse story. A persona writes into threads real people are
+ * reading, so the ability to summon one is the ability to put words in front
+ * of an audience under a name that is not yours. Only the operator's own
+ * admins get that, and every manual use of it lands in the audit log (the
+ * nightly pass is logged rather than audited — see lib/personas.ts).
+ *
+ * Kept out of routes/admin.ts for the same reason the v1.22.0 version was:
+ * that file is moderation and feed observability, and nothing here shares a
+ * helper with it. This one is about the instance speaking.
+ */
+
+const router = Router();
+router.use(requireAuth, requireAdmin);
+
+/**
+ * Generation is slow and costs the operator, so it is rate limited even though
+ * only admins can reach it — the same bargain the v1.22.0 version of this
+ * router made. Per admin, not per instance: a shared cap would mean one admin
+ * bulk-generating locks the others out, and the thing being protected is a
+ * self-hosted box whose real constraint is that it serves the model one
+ * request at a time.
+ */
+const generateLimiter = perUserLimiter({
+  windowMs: 60 * 60_000,
+  max: 20,
+  message: 'Too many manual generations in the last hour — give the model a moment.',
+});
+
+const writeLimiter = perUserLimiter({
+  windowMs: 60_000, max: 60,
+  message: 'Too many changes, please slow down for a moment.',
+});
+
+/** Most sites one persona follows. Beyond this the generator has more material
+ * than it can read in a window, and the picker is unusable anyway. */
+const MAX_SITES = 20;
+
+// The directory, keyed canonically, for the sites allowlist. A persona should
+// never pull an arbitrary URL into the instance's polling the way a real
+// user's subscription does — the same reasoning as the front page's
+// directory-only rule, one feature over (see lib/frontPage.ts).
+const directoryByKey = new Map(SUGGESTED_FEEDS.map(f => [canonicalFeedKey(f.url), f]));
+
+const PERSONA_SELECT = {
+  id: true,
+  personality: true,
+  commentsPerWeek: true,
+  asksPerWeek: true,
+  postsPerWeek: true,
+  siteModelId: true,
+  siteModel: { select: { label: true, baseUrl: true, model: true } },
+  enabled: true,
+  createdAt: true,
+  user: {
+    select: {
+      id: true, username: true, firstName: true, lastName: true,
+      _count: { select: { comments: true, blogPosts: true, researchThreads: true } },
+      feedSubscriptions: { select: { url: true, name: true } },
+    },
+  },
+} as const;
+
+function toJson(row: {
+  id: string; personality: string; commentsPerWeek: number; asksPerWeek: number;
+  postsPerWeek: number; siteModelId: string | null;
+  siteModel: { label: string; baseUrl: string; model: string } | null;
+  enabled: boolean; createdAt: Date;
+  user: {
+    id: string; username: string; firstName: string | null; lastName: string | null;
+    _count: { comments: number; blogPosts: number; researchThreads: number };
+    feedSubscriptions: { url: string; name: string }[];
+  };
+}) {
+  return {
+    id: row.id,
+    personality: row.personality,
+    commentsPerWeek: row.commentsPerWeek,
+    asksPerWeek: row.asksPerWeek,
+    postsPerWeek: row.postsPerWeek,
+    siteModelId: row.siteModelId,
+    // Resolved for display. Null means the persona follows the instance
+    // default, which is a real state and not a missing value — the UI says
+    // "site default" rather than leaving the cell blank.
+    siteModel: row.siteModel
+      ? { label: row.siteModel.label || row.siteModel.baseUrl, model: row.siteModel.model }
+      : null,
+    enabled: row.enabled,
+    createdAt: row.createdAt.toISOString(),
+    displayName: personaDisplayName(row.user),
+    username: row.user.username,
+    firstName: row.user.firstName,
+    lastName: row.user.lastName,
+    sites: row.user.feedSubscriptions.map(s => ({ url: s.url, name: s.name })),
+    counts: {
+      comments: row.user._count.comments,
+      posts: row.user._count.blogPosts,
+      asks: row.user._count.researchThreads,
+    },
+  };
+}
+
+router.get('/', async (_req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const [rows, configured] = await Promise.all([
+      prisma.persona.findMany({ orderBy: { createdAt: 'asc' }, select: PERSONA_SELECT }),
+      // Said up front so the panel can explain a disabled Generate button
+      // before the admin reads a row of controls, like AiTasksPanel's notice.
+      siteModelConfigured(),
+    ]);
+    res.json({
+      personas: rows.map(toJson),
+      directory: SUGGESTED_FEEDS.map(f => ({
+        name: f.name, url: f.url, site: f.site, category: f.category,
+      })),
+      siteModelConfigured: configured,
+    });
+  } catch (err) {
+    logger.error(err, 'Admin persona list error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+/**
+ * A username nobody has, derived from the name the admin typed. The password
+ * is random and never shown to anybody: a persona is not a login, and this is
+ * the row that makes sure it never becomes one (login also refuses the flag,
+ * in routes/auth.ts — defence in depth, not redundancy for its own sake).
+ */
+async function freeUsername(base: string): Promise<string> {
+  let root = base.replace(/[^a-z0-9_]/g, '').slice(0, 20);
+  if (root.length < 3) root = `${root}reader`.slice(0, 20);
+  let candidate = root;
+  for (let i = 0; i < 5; i++) {
+    const taken = await prisma.user.findUnique({ where: { username: candidate }, select: { id: true } });
+    if (!taken) return candidate;
+    candidate = `${root}_${crypto.randomBytes(3).toString('hex')}`;
+  }
+  return `${root}_${crypto.randomBytes(6).toString('hex')}`;
+}
+
+interface SiteInput { name: string; url: string; site: string }
+
+/** The sites list, validated against the directory. Null means "refuse", with
+ * the reason in the error string — the allowlist is the whole safety story for
+ * what a persona can make the instance poll. */
+function readSites(raw: unknown): { entries: SiteInput[] } | { error: string } {
+  if (!Array.isArray(raw)) return { error: 'sites must be a list of feed URLs' };
+  const entries: SiteInput[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== 'string') return { error: 'sites must be a list of feed URLs' };
+    const entry = directoryByKey.get(canonicalFeedKey(item));
+    if (!entry) {
+      return { error: 'A persona can only follow feeds from the suggested directory' };
+    }
+    const key = canonicalFeedKey(entry.url);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    entries.push({ name: entry.name, url: entry.url, site: entry.site });
+    if (entries.length > MAX_SITES) {
+      return { error: `At most ${MAX_SITES} sites per persona` };
+    }
+  }
+  return { entries };
+}
+
+function readTarget(raw: unknown, fallback: number): number | string {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0 || n > MAX_TARGET_PER_WEEK) {
+    return `targets must be whole numbers from 0 to ${MAX_TARGET_PER_WEEK} per week`;
+  }
+  return n;
+}
+
+function readPersonality(raw: unknown): string {
+  if (raw === undefined || raw === null) return '';
+  if (typeof raw !== 'string') return 'personality must be text';
+  // Truncated rather than refused, exactly as AiTask.prompt and the old
+  // Persona.guidance were: this is admin-authored prompt text and the ceiling
+  // is a cost bound, not a quality judgement.
+  return raw.slice(0, MAX_PERSONALITY);
+}
+
+router.post('/', writeLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+
+  const firstName = typeof body.firstName === 'string' ? body.firstName.trim() : '';
+  if (!firstName || firstName.length > 40) {
+    res.status(400).json({ error: 'A persona needs a first name (up to 40 characters)' });
+    return;
+  }
+  const lastName = typeof body.lastName === 'string' ? body.lastName.trim().slice(0, 40) : '';
+
+  const personality = readPersonality(body.personality);
+  if (typeof personality !== 'string') { res.status(400).json({ error: personality }); return; }
+
+  const commentsPerWeek = readTarget(body.commentsPerWeek, 3);
+  if (typeof commentsPerWeek === 'string') { res.status(400).json({ error: commentsPerWeek }); return; }
+  const asksPerWeek = readTarget(body.asksPerWeek, 1);
+  if (typeof asksPerWeek === 'string') { res.status(400).json({ error: asksPerWeek }); return; }
+  const postsPerWeek = readTarget(body.postsPerWeek, 0);
+  if (typeof postsPerWeek === 'string') { res.status(400).json({ error: postsPerWeek }); return; }
+
+  const sites = readSites(body.sites ?? []);
+  if ('error' in sites) { res.status(400).json({ error: sites.error }); return; }
+
+  let siteModelId: string | null = null;
+  if (typeof body.siteModelId === 'string' && body.siteModelId) {
+    const model = await prisma.siteModel.findUnique({
+      where: { id: body.siteModelId }, select: { id: true },
+    });
+    if (!model) { res.status(400).json({ error: 'That model endpoint no longer exists' }); return; }
+    siteModelId = model.id;
+  }
+
+  const enabled = body.enabled === undefined ? true : body.enabled === true;
+  const displayName = [firstName, lastName].filter(Boolean).join(' ') || firstName;
+  const username = await freeUsername(slugify(`${firstName} ${lastName}`));
+  const passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12);
+
+  try {
+    const persona = await prisma.$transaction(async tx => {
+      // The user and its configuration are written together or not at all —
+      // the same bargain the v1.22.0 version made, and the reason
+      // User.isPersona exists: a Persona row whose user lacks the flag would
+      // be an account the instance runs that nothing knows is the instance's.
+      const user = await tx.user.create({
+        data: {
+          username,
+          passwordHash,
+          isPersona: true,
+          firstName: firstName || null,
+          lastName: lastName || null,
+          feedSubscriptions: {
+            create: sites.entries.map((s, i) => ({
+              url: s.url, name: s.name, siteDomain: s.site, position: i,
+            })),
+          },
+        },
+        select: { id: true },
+      });
+      const row = await tx.persona.create({
+        data: {
+          userId: user.id, personality, commentsPerWeek, asksPerWeek, postsPerWeek,
+          siteModelId, enabled,
+        },
+        select: { id: true },
+      });
+      await recordAdminAction(tx, {
+        actorId: req.userId!,
+        actorUsername: req.username ?? 'unknown',
+        action: ADMIN_ACTIONS.personaCreate,
+        targetType: 'persona',
+        targetId: row.id,
+        targetLabel: displayName,
+        metadata: { sites: sites.entries.map(s => s.name) },
+      });
+      return row.id;
+    });
+    res.status(201).json({ id: persona, username });
+  } catch (err) {
+    if ((err as { code?: string }).code === 'P2002') {
+      res.status(409).json({ error: 'That name is already taken — try a different spelling' });
+      return;
+    }
+    logger.error(err, 'Admin persona create error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+async function loadPersona(id: string) {
+  return prisma.persona.findUnique({
+    where: { id },
+    select: {
+      id: true, personality: true, commentsPerWeek: true, asksPerWeek: true,
+      postsPerWeek: true, siteModelId: true, enabled: true,
+      user: { select: { id: true, username: true, firstName: true, lastName: true } },
+    },
+  });
+}
+
+router.patch('/:id', writeLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const existing = await loadPersona(req.params.id);
+  if (!existing) { res.status(404).json({ error: 'Not found' }); return; }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const changed: string[] = [];
+
+  try {
+    const personaId = await prisma.$transaction(async tx => {
+      // ── The name, on the user row ──
+      let firstName: string | null = null;
+      let lastName: string | null = null;
+      if (body.firstName !== undefined || body.lastName !== undefined) {
+        const fn = body.firstName !== undefined
+          ? (typeof body.firstName === 'string' ? body.firstName.trim() : '')
+          : existing.user.firstName;
+        const ln = body.lastName !== undefined
+          ? (typeof body.lastName === 'string' ? body.lastName.trim().slice(0, 40) : '')
+          : existing.user.lastName;
+        if (!fn || fn.length > 40) {
+          throw Object.assign(new Error('A persona needs a first name (up to 40 characters)'), { status: 400 });
+        }
+        firstName = fn || null;
+        lastName = ln || null;
+        await tx.user.update({
+          where: { id: existing.user.id },
+          data: { firstName, lastName },
+        });
+        changed.push('name');
+      }
+
+      // ── The configuration ──
+      const data: Record<string, unknown> = {};
+      if (body.personality !== undefined) {
+        const personality = readPersonality(body.personality);
+        if (typeof personality !== 'string') {
+          throw Object.assign(new Error(personality), { status: 400 });
+        }
+        data.personality = personality;
+        changed.push('personality');
+      }
+      for (const [field, current] of [
+        ['commentsPerWeek', existing.commentsPerWeek],
+        ['asksPerWeek', existing.asksPerWeek],
+        ['postsPerWeek', existing.postsPerWeek],
+      ] as const) {
+        if (body[field] === undefined) continue;
+        const value = readTarget(body[field], current as number);
+        if (typeof value === 'string') {
+          throw Object.assign(new Error(value), { status: 400 });
+        }
+        data[field] = value;
+        changed.push(field);
+      }
+      if (body.enabled !== undefined) {
+        data.enabled = body.enabled === true;
+        changed.push('enabled');
+      }
+      if (body.siteModelId !== undefined) {
+        if (body.siteModelId === null || body.siteModelId === '') {
+          data.siteModelId = null;
+          changed.push('siteModelId');
+        } else if (typeof body.siteModelId === 'string') {
+          const model = await tx.siteModel.findUnique({ where: { id: body.siteModelId }, select: { id: true } });
+          if (!model) {
+            throw Object.assign(new Error('That model endpoint no longer exists'), { status: 400 });
+          }
+          data.siteModelId = model.id;
+          changed.push('siteModelId');
+        }
+      }
+      if (Object.keys(data).length > 0) {
+        await tx.persona.update({ where: { id: existing.id }, data });
+      }
+
+      // ── The sites, as a diff ──
+      if (body.sites !== undefined) {
+        const sites = readSites(body.sites);
+        if ('error' in sites) {
+          throw Object.assign(new Error(sites.error), { status: 400 });
+        }
+        const current = await tx.feedSubscription.findMany({
+          where: { userId: existing.user.id }, select: { url: true },
+        });
+        const currentKeys = new Set(current.map(s => canonicalFeedKey(s.url)));
+        const nextKeys = new Set(sites.entries.map(s => canonicalFeedKey(s.url)));
+        const removed = current.filter(s => !nextKeys.has(canonicalFeedKey(s.url)));
+        const added = sites.entries.filter(s => !currentKeys.has(canonicalFeedKey(s.url)));
+        if (removed.length > 0) {
+          await tx.feedSubscription.deleteMany({
+            where: { userId: existing.user.id, url: { in: removed.map(s => s.url) } },
+          });
+        }
+        if (added.length > 0) {
+          // Positions continue after whatever remains, so the persona's site
+          // list keeps an order instead of gaining holes.
+          const kept = current.length - removed.length;
+          await tx.feedSubscription.createMany({
+            data: added.map((s, i) => ({
+              userId: existing.user.id, url: s.url, name: s.name,
+              siteDomain: s.site, position: kept + i,
+            })),
+          });
+        }
+        if (removed.length > 0 || added.length > 0) changed.push('sites');
+      }
+
+      await recordAdminAction(tx, {
+        actorId: req.userId!,
+        actorUsername: req.username ?? 'unknown',
+        action: ADMIN_ACTIONS.personaUpdate,
+        targetType: 'persona',
+        targetId: existing.id,
+        targetLabel: personaDisplayName(existing.user),
+        metadata: changed.length > 0 ? { changed } : undefined,
+      });
+      return existing.id;
+    });
+    res.json({ id: personaId, changed });
+  } catch (err) {
+    if (err instanceof Error && 'status' in err && typeof (err as { status?: unknown }).status === 'number') {
+      res.status((err as { status: number }).status).json({ error: err.message });
+      return;
+    }
+    logger.error(err, 'Admin persona update error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+router.delete('/:id', writeLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const existing = await loadPersona(req.params.id);
+  if (!existing) { res.status(404).json({ error: 'Not found' }); return; }
+  try {
+    await prisma.$transaction(async tx => {
+      await recordAdminAction(tx, {
+        actorId: req.userId!,
+        actorUsername: req.username ?? 'unknown',
+        action: ADMIN_ACTIONS.personaDelete,
+        targetType: 'persona',
+        targetId: existing.id,
+        targetLabel: personaDisplayName(existing.user),
+      });
+      // Deleting the account takes everything with it — the configuration
+      // (cascade), and every comment, post and thread the account wrote,
+      // because all of those cascade on their user. That is what delete means
+      // for a persona: the name stops being, not merely stops writing.
+      await tx.user.delete({ where: { id: existing.user.id } });
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    logger.error(err, 'Admin persona delete error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+/**
+ * POST /:id/generate — one of each positive target, now.
+ *
+ * The manual path around the nightly roll: an admin who just configured a
+ * persona wants to see it write, not wait for the interval. Awaited rather
+ * than queued — up to three short calls, and the button's whole value is the
+ * answer coming back.
+ */
+router.post('/:id/generate', generateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const existing = await loadPersona(req.params.id);
+  if (!existing) { res.status(404).json({ error: 'Not found' }); return; }
+
+  const units = {
+    comment: existing.commentsPerWeek > 0 ? 1 : 0,
+    ask: existing.asksPerWeek > 0 ? 1 : 0,
+    post: existing.postsPerWeek > 0 ? 1 : 0,
+  };
+  if (units.comment + units.ask + units.post === 0) {
+    res.status(400).json({ error: 'This persona has no targets — give it at least one comment, ask or post per week first.' });
+    return;
+  }
+
+  try {
+    const result = await generateForPersona(existing.id, units);
+    await recordAdminAction(prisma, {
+      actorId: req.userId!,
+      actorUsername: req.username ?? 'unknown',
+      action: ADMIN_ACTIONS.personaGenerate,
+      targetType: 'persona',
+      targetId: existing.id,
+      targetLabel: personaDisplayName(existing.user),
+      metadata: { comments: result.comments, asks: result.asks, posts: result.posts },
+    });
+    res.json(result);
+  } catch (err) {
+    if (err instanceof LlmError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    logger.error(err, 'Admin persona generate error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+export default router;

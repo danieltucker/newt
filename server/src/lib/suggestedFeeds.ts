@@ -19,8 +19,16 @@
 // Codrops, Nautilus, Astral Codex Ten, then - same day, second pass - the AI
 // shelf (Import AI, Interconnects, The Gradient, Microsoft Research) and
 // Kotaku, TNW, Krebs on Security, Schneier, Vox, The Hill, Mother Jones,
-// Marginal Revolution, Noahpinion and Make). Feeds that didn't survive that
-// check and should not be re-added without re-testing:
+// Marginal Revolution, Noahpinion and Make; Cascadia Daily News 2026-12-17).
+// Feeds that didn't survive that check and should not be re-added without
+// re-testing:
+//   - Autoblog — a DataDome bot wall: /rss.xml answers 403 with a JavaScript
+//     challenge to our fetcher's user agent (checked 2026-12-17 from the dev
+//     machine with both curl and Node's fetch). The FeedBurner address that
+//     does answer is autoblog.it, the Italian sister site, not this one. The
+//     operator's instance sits on a different IP and may fare better — re-test
+//     from the server before re-adding; the Cars shelf (The Autopian, Car and
+//     Driver, Motor1) covers the gap until then.
 //   - Nature — blocks our fetcher outright
 //   - AP News — /index.rss answers 401 "Invalid client credentials"; their
 //     public RSS is gone
@@ -347,6 +355,13 @@ export const SUGGESTED_FEEDS: SuggestedFeed[] = [
     url: 'https://www.motherjones.com/feed/',
     site: 'motherjones.com',
     blurb: 'Accountable journalism - politics, media and power.',
+    category: 'News',
+  },
+  {
+    name: 'Cascadia Daily News',
+    url: 'https://cascadiadaily.com/feed/',
+    site: 'cascadiadaily.com',
+    blurb: 'Local reporting from Whatcom County and the sound north of it.',
     category: 'News',
   },
 

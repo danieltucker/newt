@@ -14,9 +14,9 @@ const AT = '2026-12-08T00:00:00.000Z';
 
 function user(over: Partial<AdminUser> = {}): AdminUser {
   return {
-    id: 'u1', username: 'maren', email: null, isAdmin: false, bannedAt: null,
-    totpEnabled: false, createdAt: AT, sites: 0, siteFolders: 0, readingItems: 0,
-    comments: 0, blogPosts: 0, lastActiveAt: AT, ...over,
+    id: 'u1', username: 'maren', email: null, isAdmin: false, isPersona: false,
+    bannedAt: null, totpEnabled: false, createdAt: AT, sites: 0, siteFolders: 0,
+    readingItems: 0, comments: 0, blogPosts: 0, lastActiveAt: AT, ...over,
   };
 }
 

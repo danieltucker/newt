@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiErrorText } from '../services/api';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
+import DateRangeSwitch, { rangeFromUrl, rangeToUrl } from './DateRangeSwitch';
 import adminStyles from '../pages/AdminPage.module.css';
 import styles from './AdminAnalyticsPanel.module.css';
 
@@ -46,23 +47,14 @@ interface Report {
   totals: { views: number; visitorDays: number; clicks: number; follows: number };
 }
 
-const RANGES = [
-  { days: 7, label: '7 days' },
-  { days: 30, label: '30 days' },
-  { days: 90, label: '90 days' },
-  { days: 365, label: '1 year' },
-];
-
 /**
  * The range named by the address bar, when it names one of the offered ranges.
- * The range lives in the URL like the tab itself does: a 90-day view is
- * something to link to or bookmark, and the router matches on the pathname
- * alone, so a query param here disturbs nothing. 30 — the default — is written
- * as no param, so the clean address stays clean.
+ * The URL mechanics live in DateRangeSwitch now that Overview offers the same
+ * picker; 30 — the default — is written as no param, so the clean address stays
+ * clean.
  */
 function initialDays(): number {
-  const n = Number(new URLSearchParams(window.location.search).get('days'));
-  return RANGES.some(r => r.days === n) ? n : 30;
+  return rangeFromUrl(30);
 }
 
 const SURFACE_LABELS: Record<string, string> = {
@@ -93,10 +85,7 @@ export default function AdminAnalyticsPanel() {
 
   // The range in the address bar, so a view can be linked or bookmarked.
   useEffect(() => {
-    const url = new URL(window.location.href);
-    if (days === 30) url.searchParams.delete('days');
-    else url.searchParams.set('days', String(days));
-    window.history.replaceState(null, '', url);
+    rangeToUrl(days);
   }, [days]);
 
   // One fetch, two callers: the effect below, which manages the loading state
@@ -122,19 +111,7 @@ export default function AdminAnalyticsPanel() {
   return (
     <div className={`${adminStyles.body} ${styles.panel}`}>
       <div className={styles.filters}>
-        <div className={styles.range} role="group" aria-label="Date range">
-          {RANGES.map(r => (
-            <button
-              key={r.days}
-              type="button"
-              className={`${styles.rangeBtn} ${days === r.days ? styles.rangeOn : ''}`}
-              aria-pressed={days === r.days}
-              onClick={() => setDays(r.days)}
-            >
-              {r.label}
-            </button>
-          ))}
-        </div>
+        <DateRangeSwitch value={days} onChange={setDays} />
         <span className={styles.note}>
           UTC days, today included. Visitors are counted per day and can’t be added up across days.
         </span>

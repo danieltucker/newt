@@ -6,6 +6,7 @@ import { backfillExploredPaths } from './lib/exploredPaths';
 import { backfillArticleArchive } from './lib/archiveBackfill';
 import { startAiQueue, stopAiQueue } from './lib/ai/queue';
 import { startScheduledPass, stopScheduledPass } from './lib/ai/triggers';
+import { startPersonaPass, stopPersonaPass } from './lib/personas';
 // Imported for their side effect: each registers its handler with the queue.
 // Without these two lines the queue runs, finds jobs, and skips every one of
 // them with "no handler for this task kind" — which is a confusing way to
@@ -41,9 +42,13 @@ const server = app.listen(PORT, () => {
   // The AI task queue and its daily pass. Same switch as the feed scheduler and
   // for the same reason: with several instances behind one database, only one
   // should be draining the queue, or two workers race for the same GPU.
+  // The persona pass rides the same switch for the same reason — it is
+  // instance-side AI work, and two instances running it would write each
+  // persona's week twice.
   if (process.env.AI_QUEUE !== 'false') {
     startAiQueue();
     startScheduledPass();
+    startPersonaPass();
   }
 });
 
@@ -52,6 +57,7 @@ function shutdown(signal: string) {
   stopFeedScheduler();
   stopAiQueue();
   stopScheduledPass();
+  stopPersonaPass();
   server.close(() => {
     logger.info('HTTP server closed');
     process.exit(0);
