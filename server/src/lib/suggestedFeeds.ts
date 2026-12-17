@@ -14,8 +14,13 @@
 //
 // **Every entry was fetched and confirmed to return items before being added**
 // (last swept 2026-08-07; Architecture, Interiors and the Culture/Design
-// additions 2026-08-16). Feeds that didn't survive that check and should not
-// be re-added without re-testing:
+// additions 2026-08-16; everything below swept 2026-12-16: Books, Film & TV,
+// Music, Food, Travel, Axios, Fast Company, Game Developer, The Drive,
+// Codrops, Nautilus, Astral Codex Ten, then - same day, second pass - the AI
+// shelf (Import AI, Interconnects, The Gradient, Microsoft Research) and
+// Kotaku, TNW, Krebs on Security, Schneier, Vox, The Hill, Mother Jones,
+// Marginal Revolution, Noahpinion and Make). Feeds that didn't survive that
+// check and should not be re-added without re-testing:
 //   - Nature — blocks our fetcher outright
 //   - AP News — /index.rss answers 401 "Invalid client credentials"; their
 //     public RSS is gone
@@ -31,6 +36,18 @@
 //     the bottom of the river and stay there
 //   - BLDGBLOG, Failed Architecture, Juxtapoz — real, but months between posts
 //   - MoCo Loco — times out
+//   - From the 2026-12-16 sweeps, same rules: Paris Review and Serious Eats —
+//     403 to our user agent; Bon Appétit, The Kitchn, Cook's Illustrated,
+//     Vulture, Inc, HBR, AFAR, Thrillist, Lonely Planet, SmarterTravel, LRB,
+//     Bookforum, GamesIndustry.biz, Nintendo Life, Politico, Semafor — 404,
+//     feeds retired or never public; Pitchfork /rss/, Bandcamp Daily, EDGE and
+//     Popular Photography — 200 but an HTML page or nothing parseable; Paul
+//     Graham's rss.xml — a hand-rolled list with no <item>s; Reverse Shot —
+//     200, zero items; Food52 — 429 rate-limited to everyone; IGN and Sky &
+//     Telescope — 403; Beats Per Minute, Every Damn Day, Instructables' blog
+//     and eaters' old the.eater.com host — connection fails; Wait But Why and
+//     Overreacted — real feeds, but months between posts, the same line
+//     BLDGBLOG was held over.
 //
 // Two addresses here are FeedBurner (ArchDaily's own /rss/ is used instead;
 // It's Nice That has no working direct feed). FeedBurner is the weakest link on
@@ -71,15 +88,29 @@ export interface SuggestedCategory {
 
 export const SUGGESTED_CATEGORIES: SuggestedCategory[] = [
   { name: 'Tech',        color: '#5E6AD2' },
+  // Deep violet, darker than either purple neighbour: this shelf earns its own
+  // name because the app takes the subject seriously enough to build with it.
+  { name: 'AI',          color: '#7209B7' },
   { name: 'News',        color: '#EA4C89' },
   { name: 'Science',     color: '#0FB57B' },
   { name: 'Culture',     color: '#F48024' },
+  // The reading-and-watching shelves, next to Culture because that is the
+  // shelf they were split out of: books, screens and music each earned enough
+  // entries to be worth a name of their own. Tan for paper, red for the marquee,
+  // deep violet for the stage.
+  { name: 'Books',       color: '#D4A373' },
+  { name: 'Film & TV',   color: '#E63946' },
+  { name: 'Music',       color: '#6A4C93' },
   { name: 'Programming', color: '#7C5CFC' },
   { name: 'Design',      color: '#E0479E' },
   // Next to Design rather than anywhere else, because that is the shelf a
   // reader looks on for them. Slate for the drawing, terracotta for the room.
   { name: 'Architecture', color: '#6E8CA0' },
   { name: 'Interiors',    color: '#C2703D' },
+  // Places, and then what to do when you get there - turquoise for the map,
+  // gold for the table.
+  { name: 'Travel',       color: '#00CED1' },
+  { name: 'Food',         color: '#FFB703' },
   { name: 'Business',    color: '#00A8E8' },
   { name: 'Gaming',      color: '#A259FF' },
   { name: 'Sports',      color: '#1DB954' },
@@ -169,6 +200,60 @@ export const SUGGESTED_FEEDS: SuggestedFeed[] = [
     blurb: 'John Gruber on Apple, and on writing about Apple.',
     category: 'Tech',
   },
+  {
+    name: 'The Next Web',
+    url: 'https://thenextweb.com/feed/',
+    site: 'thenextweb.com',
+    blurb: 'European tech - startups, funding and the web itself.',
+    category: 'Tech',
+  },
+  {
+    name: 'Krebs on Security',
+    url: 'https://krebsonsecurity.com/feed/',
+    site: 'krebsonsecurity.com',
+    blurb: 'Breach-by-breach investigative reporting on cybercrime.',
+    category: 'Tech',
+  },
+  {
+    name: 'Schneier on Security',
+    url: 'https://www.schneier.com/feed/',
+    site: 'schneier.com',
+    blurb: 'Bruce Schneier on security, privacy and the trade-offs between them.',
+    category: 'Tech',
+  },
+
+  // ── AI ──
+  // The people building and arguing about frontier models, written by the
+  // people doing it - which is the only reason this shelf exists rather than
+  // these four living scattered through Tech and Programming.
+  {
+    name: 'Import AI',
+    url: 'https://importai.substack.com/feed',
+    site: 'importai.substack.com',
+    blurb: 'Jack Clark’s weekly briefing on frontier AI - papers, policy and compute.',
+    category: 'AI',
+  },
+  {
+    name: 'Interconnects',
+    url: 'https://www.interconnects.ai/feed',
+    site: 'interconnects.ai',
+    blurb: 'Nathan Lambert on language models, from inside the labs.',
+    category: 'AI',
+  },
+  {
+    name: 'The Gradient',
+    url: 'https://thegradient.pub/feed/',
+    site: 'thegradient.pub',
+    blurb: 'Long-form AI research writing, past the announcement cycle.',
+    category: 'AI',
+  },
+  {
+    name: 'Microsoft Research',
+    url: 'https://www.microsoft.com/en-us/research/blog/feed/',
+    site: 'microsoft.com',
+    blurb: 'The research behind the products - AI, systems and science, in their own words.',
+    category: 'AI',
+  },
 
   // ── News ──
   {
@@ -243,6 +328,27 @@ export const SUGGESTED_FEEDS: SuggestedFeed[] = [
     category: 'News',
     access: 'metered',
   },
+  {
+    name: 'Vox',
+    url: 'https://www.vox.com/rss/index.xml',
+    site: 'vox.com',
+    blurb: 'Explanatory news and culture - the context kept in.',
+    category: 'News',
+  },
+  {
+    name: 'The Hill',
+    url: 'https://thehill.com/feed/',
+    site: 'thehill.com',
+    blurb: 'Congress, campaigns and the daily pulse of Washington.',
+    category: 'News',
+  },
+  {
+    name: 'Mother Jones',
+    url: 'https://www.motherjones.com/feed/',
+    site: 'motherjones.com',
+    blurb: 'Accountable journalism - politics, media and power.',
+    category: 'News',
+  },
 
   // ── Science ──
   {
@@ -299,6 +405,13 @@ export const SUGGESTED_FEEDS: SuggestedFeed[] = [
     url: 'https://www.nasa.gov/rss/dyn/lg_image_of_the_day.rss',
     site: 'nasa.gov',
     blurb: 'One photograph a day, and it earns the slot.',
+    category: 'Science',
+  },
+  {
+    name: 'Nautilus',
+    url: 'https://nautil.us/feed/',
+    site: 'nautil.us',
+    blurb: 'Essays on science, medicine and mind - longer than a headline allows.',
     category: 'Science',
   },
 
@@ -390,6 +503,89 @@ export const SUGGESTED_FEEDS: SuggestedFeed[] = [
     site: 'openculture.com',
     blurb: 'Free films, courses and cultural ephemera, gathered daily.',
     category: 'Culture',
+  },
+  {
+    name: 'Astral Codex Ten',
+    url: 'https://astralcodexten.substack.com/feed',
+    site: 'astralcodexten.substack.com',
+    blurb: 'Scott Alexander on science, rationality and the questions nobody staffs.',
+    category: 'Culture',
+  },
+
+  // ── Books ──
+  {
+    name: 'Lit Hub',
+    url: 'https://lithub.com/feed/',
+    site: 'lithub.com',
+    blurb: 'Book news, excerpts and criticism - the daily life of reading.',
+    category: 'Books',
+  },
+  {
+    name: 'Electric Literature',
+    url: 'https://electricliterature.com/feed',
+    site: 'electricliterature.com',
+    blurb: 'Fiction, poetry and essays, including stories you won’t find elsewhere.',
+    category: 'Books',
+  },
+  {
+    name: 'Guernica',
+    url: 'https://www.guernicamag.com/feed/',
+    site: 'guernicamag.com',
+    blurb: 'Arts and politics in long form - reportage, fiction and criticism.',
+    category: 'Books',
+  },
+
+  // ── Film & TV ──
+  {
+    name: 'IndieWire',
+    url: 'https://www.indiewire.com/feed/rss2',
+    site: 'indiewire.com',
+    blurb: 'Film and TV industry news - festivals, streamers and what gets made.',
+    category: 'Film & TV',
+  },
+  {
+    name: 'The A.V. Club',
+    url: 'https://avclub.com/rss',
+    site: 'avclub.com',
+    blurb: 'TV and film criticism since 1993, with a sense of humor about it.',
+    category: 'Film & TV',
+  },
+  {
+    name: 'Collider',
+    url: 'https://collider.com/feed/',
+    site: 'collider.com',
+    blurb: 'Interviews, reviews and entertainment coverage, published constantly.',
+    category: 'Film & TV',
+  },
+
+  // ── Music ──
+  {
+    name: 'Stereogum',
+    url: 'https://stereogum.com/feed/',
+    site: 'stereogum.com',
+    blurb: 'Indie rock news and album streams, posted all day long.',
+    category: 'Music',
+  },
+  {
+    name: 'PopMatters',
+    url: 'https://www.popmatters.com/rss',
+    site: 'popmatters.com',
+    blurb: 'Music criticism with the patience for a whole essay.',
+    category: 'Music',
+  },
+  {
+    name: 'The Quietus',
+    url: 'https://thequietus.com/feed',
+    site: 'thequietus.com',
+    blurb: 'Music writing past the headlines - reviews, features and deep cuts.',
+    category: 'Music',
+  },
+  {
+    name: 'Aquarium Drunkard',
+    url: 'https://www.aquariumdrunkard.com/feed',
+    site: 'aquariumdrunkard.com',
+    blurb: 'An eclectic music journal - psych, country and everything between.',
+    category: 'Music',
   },
 
   // ── Programming ──
@@ -505,6 +701,20 @@ export const SUGGESTED_FEEDS: SuggestedFeed[] = [
     url: 'https://www.swiss-miss.com/feed',
     site: 'swiss-miss.com',
     blurb: 'A design blog that has been going since 2005, and still is.',
+    category: 'Design',
+  },
+  {
+    name: 'Codrops',
+    url: 'https://tympanus.net/codrops/feed/',
+    site: 'tympanus.net',
+    blurb: 'Front-end inspiration, and the tutorials behind it.',
+    category: 'Design',
+  },
+  {
+    name: 'Make',
+    url: 'https://makezine.com/feed/',
+    site: 'makezine.com',
+    blurb: 'Projects, teardowns and hacks from the maker world.',
     category: 'Design',
   },
 
@@ -627,6 +837,52 @@ export const SUGGESTED_FEEDS: SuggestedFeed[] = [
     access: 'metered',
   },
 
+  // ── Travel ──
+  {
+    name: 'Atlas Obscura',
+    url: 'https://www.atlasobscura.com/feeds/latest',
+    site: 'atlasobscura.com',
+    blurb: 'Odd, wonderful and forgotten places, filed by correspondents worldwide.',
+    category: 'Travel',
+  },
+  {
+    name: 'Matador Network',
+    url: 'https://matadornetwork.com/feed/',
+    site: 'matadornetwork.com',
+    blurb: 'Travel writing and practical ideas from people who went recently.',
+    category: 'Travel',
+  },
+
+  // ── Food ──
+  {
+    name: 'Eater',
+    url: 'https://www.eater.com/rss/index.xml',
+    site: 'eater.com',
+    blurb: 'Restaurant news, openings and where to eat, city by city.',
+    category: 'Food',
+  },
+  {
+    name: 'Saveur',
+    url: 'https://www.saveur.com/feed/',
+    site: 'saveur.com',
+    blurb: 'Food journalism from around the world - recipes, history and places.',
+    category: 'Food',
+  },
+  {
+    name: 'The Takeout',
+    url: 'https://thetakeout.com/feed',
+    site: 'thetakeout.com',
+    blurb: 'Food news with a joke in it, and real reporting underneath.',
+    category: 'Food',
+  },
+  {
+    name: 'Tasting Table',
+    url: 'https://www.tastingtable.com/rss',
+    site: 'tastingtable.com',
+    blurb: 'Recipes, grocery finds and restaurant news, practical and quick.',
+    category: 'Food',
+  },
+
   // ── Business ──
   {
     name: 'CNBC',
@@ -673,6 +929,34 @@ export const SUGGESTED_FEEDS: SuggestedFeed[] = [
     blurb: 'Companies, executives and the money around them.',
     category: 'Business',
   },
+  {
+    name: 'Axios',
+    url: 'https://api.axios.com/feed/',
+    site: 'axios.com',
+    blurb: 'The smart briefer - what happened, why it matters, in five minutes or less.',
+    category: 'Business',
+  },
+  {
+    name: 'Fast Company',
+    url: 'https://www.fastcompany.com/rss.xml',
+    site: 'fastcompany.com',
+    blurb: 'Innovation, leadership and the design of working.',
+    category: 'Business',
+  },
+  {
+    name: 'Marginal Revolution',
+    url: 'https://marginalrevolution.com/feed',
+    site: 'marginalrevolution.com',
+    blurb: 'Two economists arguing productively about everything.',
+    category: 'Business',
+  },
+  {
+    name: 'Noahpinion',
+    url: 'https://noahpinion.substack.com/feed',
+    site: 'noahpinion.substack.com',
+    blurb: 'Noah Smith on economics and whatever else deserves an argument.',
+    category: 'Business',
+  },
 
   // ── Gaming ──
   {
@@ -701,6 +985,20 @@ export const SUGGESTED_FEEDS: SuggestedFeed[] = [
     url: 'https://www.pcgamer.com/rss/',
     site: 'pcgamer.com',
     blurb: 'Hardware, patches and PC gaming news, in quantity.',
+    category: 'Gaming',
+  },
+  {
+    name: 'Game Developer',
+    url: 'https://www.gamedeveloper.com/rss.xml',
+    site: 'gamedeveloper.com',
+    blurb: 'The business and craft of making games, from the people making them.',
+    category: 'Gaming',
+  },
+  {
+    name: 'Kotaku',
+    url: 'https://kotaku.com/rss',
+    site: 'kotaku.com',
+    blurb: 'Games culture, reported by people who plainly play the things.',
     category: 'Gaming',
   },
 

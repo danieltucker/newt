@@ -23,7 +23,7 @@ export type SettingsSection =
 export const SETTINGS_PATH = '/settings';
 
 /**
- * The five groups the nav offers, each holding one or more sections.
+ * The six groups the nav offers, each holding one or more sections.
  *
  * The same arrangement, and the same reasoning, as ADMIN_SECTIONS next door: a
  * group is a *grouping*, not an address. A section keeps the address it always
@@ -33,23 +33,26 @@ export const SETTINGS_PATH = '/settings';
  * into the URL, which is what lets the nav be reorganised without breaking a
  * bookmark or a link somebody pasted.
  *
- * Seven rail rows became five groups, grouped by the job being done rather than
- * by where the setting happens to be stored:
+ * What changed here: the old "New tab" group held Appearance and Search behind
+ * one pill with a sub-nav between them. Those answer different questions -
+ * "how does this screen look" versus "what does the search box do" - and dark
+ * mode in particular is reached for on its own schedule, months after anyone
+ * has thought about search. Each is a pill of its own now, and the group is
+ * named after the section it holds: "Search", not "New tab". Nothing moved
+ * under either name, so every address still resolves to the same block.
  *
- *   New tab      what the page a new tab opens onto looks like, and what the
- *                search box on it does. Appearance and Search were two rows for
- *                one screen - the theme, the background and the bookmarks are
- *                that screen, and so is the field in the middle of it.
  *   Advanced     took Integrations whole. Between them they held four blocks -
  *                the console switch, the bookmark importer, the friends' feed
  *                URL and the bookmarklets - and "advanced" versus "integrations"
  *                is not a distinction anybody was navigating by. One short
  *                section now, rather than two shorter ones.
- *   Account,     one section each. A group of one is not a wasted level: it is
- *   Reading,     what keeps the top row five items wide, which is the width
- *   AI           that survives a narrow window.
+ *   Account,     one section each. Every group holding one section is not a
+ *   Search,      wasted level: it is what keeps each address exactly as deep
+ *   Appearance,  as it ever was.
+ *   Reading,
+ *   AI
  */
-export type SettingsGroup = 'account' | 'newtab' | 'reading' | 'ai' | 'advanced';
+export type SettingsGroup = 'account' | 'search' | 'appearance' | 'reading' | 'ai' | 'advanced';
 
 export interface SettingsGroupDef {
   id: SettingsGroup;
@@ -59,11 +62,12 @@ export interface SettingsGroupDef {
 }
 
 export const SETTINGS_GROUPS: readonly SettingsGroupDef[] = [
-  { id: 'account',  label: 'Account',  sections: ['account'] },
-  { id: 'newtab',   label: 'New tab',  sections: ['appearance', 'search'] },
-  { id: 'reading',  label: 'Reading',  sections: ['reading'] },
-  { id: 'ai',       label: 'AI',       sections: ['ai'] },
-  { id: 'advanced', label: 'Advanced', sections: ['advanced'] },
+  { id: 'account',    label: 'Account',    sections: ['account'] },
+  { id: 'search',     label: 'Search',     sections: ['search'] },
+  { id: 'appearance', label: 'Appearance', sections: ['appearance'] },
+  { id: 'reading',    label: 'Reading',    sections: ['reading'] },
+  { id: 'ai',         label: 'AI',         sections: ['ai'] },
+  { id: 'advanced',   label: 'Advanced',   sections: ['advanced'] },
 ];
 
 /**

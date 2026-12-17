@@ -103,9 +103,8 @@ const BookOpenIcon = () => (
 // peripheral vision on the way past.
 //
 // Sliders rather than a cog. A cog at 15px is a circle with short spokes, which
-// is the brightness icon, and Appearance is one of the five pills six pixels to
-// the right of it - the one place in the app where that confusion has somewhere
-// to land.
+// is the brightness icon, and Appearance has a pill of its own in this same row
+// - the one place in the app where that confusion has somewhere to land.
 const SlidersIcon = () => (
   <svg
     className={styles.wordmarkIcon}
@@ -119,10 +118,10 @@ const SlidersIcon = () => (
   </svg>
 );
 
-// What each section is called, in the sub-nav and in a search result. Only two
-// of the six ever reach the sub-nav - the rest are the whole of their group and
-// are named by the pill instead - but a result has to say where it lives
-// whichever kind of section it is in.
+// What each section is called, in a document title and anywhere else the app
+// has to name one. A group holds one section each today, so the pill names the
+// same thing the section does - the label is still derived from here rather
+// than copied into SETTINGS_GROUPS, so renaming happens once.
 const SECTION_CHROME: Record<Section, { label: string; icon: ReactNode }> = {
   account:      { label: 'Account',      icon: '◍' },
   search:       { label: 'Search',       icon: '⌕' },
@@ -138,11 +137,12 @@ const sectionLabel = (id: Section) => SECTION_CHROME[id]?.label ?? '';
 // decided; only the glyph is chosen here, because it is presentation and the
 // helper has no business knowing about it.
 const GROUP_ICONS: Record<SettingsGroup, ReactNode> = {
-  account:  '◍',
-  newtab:   '⊞',
-  reading:  <BookOpenIcon />,
-  ai:       '✦',
-  advanced: '⚙',
+  account:    '◍',
+  search:     '⌕',
+  appearance: '◑',
+  reading:    <BookOpenIcon />,
+  ai:         '✦',
+  advanced:   '⚙',
 };
 
 // The `data-setting` attributes on the blocks below outlived the search field
@@ -428,7 +428,7 @@ export default function SettingsPage({
     containerRef: navRef,
   });
 
-  // Five pills do not fit a phone, so the row scrolls - and a lit pill off the
+  // Six pills do not fit a phone, so the row scrolls - and a lit pill off the
   // right-hand edge is a nav that has stopped saying where you are.
   useKeepActiveVisible({
     activeId: group,
@@ -796,8 +796,10 @@ export default function SettingsPage({
             </div>
           </div>
 
-          {/* Only where there is a choice, which today is New tab alone. A
-              sub-nav of one is a row that says nothing twice. */}
+          {/* Only where there is a choice - which today there isn't, every group
+              holding exactly one section. Kept because a sub-nav of one is a row
+              that says nothing twice, and a group that grows a second section
+              would want this back. */}
           {subSections.length > 1 && (
             <div className={styles.subRow}>
               {subSections.map(s => (
@@ -1060,21 +1062,26 @@ export default function SettingsPage({
                   </div>
                 </div>
 
+                {/* Reader overlay is gone: nearly every site worth saving answers
+                    X-Frame-Options or frame-ancestors, so the overlay bounced to a
+                    new tab anyway - the same place "New tab" goes, after an
+                    animation that pretends it almost worked. A saved 'reader'
+                    (or legacy 'iframe') simply matches neither button below, which
+                    reads correctly: the choice it named no longer exists. */}
                 <div className={styles.sectionBlock} data-setting="reading-list-open">
                   <div className={styles.blockTitle}>Reading list</div>
                   <div className={styles.openModeList}>
                     {([
-                      { value: 'same-tab', label: 'Same tab',       hint: 'Opens saved articles in the current tab' },
-                      { value: 'new-tab',  label: 'New tab',        hint: 'Opens saved articles in a new browser tab' },
-                      { value: 'reader',   label: 'Reader overlay', hint: 'Shows a 90% overlay - close to come back. Sites that block embedding open in a new tab.' },
+                      { value: 'same-tab', label: 'Same tab', hint: 'Opens saved articles in the current tab' },
+                      { value: 'new-tab',  label: 'New tab',  hint: 'Opens saved articles in a new browser tab' },
                     ] as const).map(opt => {
                       const cur = settings.readingListOpenMode ?? settings.articleOpenMode;
-                      const active = cur === opt.value || (opt.value === 'reader' && cur === 'iframe');
+                      const active = cur === opt.value;
                       return (
                         <button
                           key={opt.value}
                           className={`${styles.openModeOption} ${active ? styles.openModeSelected : ''}`}
-                          onClick={() => onUpdate({ readingListOpenMode: opt.value === 'reader' ? 'reader' : opt.value })}
+                          onClick={() => onUpdate({ readingListOpenMode: opt.value })}
                         >
                           <div className={styles.openModeRadio}>
                             <span className={active ? styles.radioFilled : styles.radioEmpty} />
@@ -1118,23 +1125,12 @@ export default function SettingsPage({
                   </div>
                 </div>
 
-                <div className={styles.sectionBlock} data-setting="page-size">
-                  <div className={styles.blockTitle}>Articles per page</div>
-                  <div className={styles.pageSizeRow}>
-                    {([5, 10, 20, 50] as const).map(n => (
-                      <button
-                        key={n}
-                        className={`${styles.pageSizeBtn} ${(settings.rssFeedPageSize ?? 10) === n ? styles.pageSizeBtnActive : ''}`}
-                        onClick={() => onUpdate({ rssFeedPageSize: n })}
-                      >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
-                  <div className={styles.rowHint} style={{ marginTop: 8 }}>
-                    How many articles load at once when viewing a feed folder. Use "Load more" to fetch additional articles.
-                  </div>
-                </div>
+                {/* No articles-per-page control. The feed paginates at ten with a
+                    Load more button under it, which is the number almost everyone
+                    ran at anyway; a reader who set another once still gets it (the
+                    value keeps being stored and honoured), there is just no UI to
+                    change it - one less thing to compare between two identical
+                    feeds. */}
               </>
             )}
 
