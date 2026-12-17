@@ -114,6 +114,17 @@ export interface Screening {
   category: string;
   confidence: number;
   reason: string;
+  /**
+   * True when no parseable JSON object carried the verdict and the fallback
+   * below read it off the raw text instead.
+   *
+   * The record is still a verdict — a salvage is worth storing, and a queue
+   * ordered by certainty puts confidence 0 at the top of it. What a salvage
+   * must not do is *act*: an enforced hide from mangled text is the one place
+   * the fallback's looseness could hide a real person's comment on a word the
+   * model meant as an example. See the gate in lib/ai/moderate.ts.
+   */
+  salvaged?: boolean;
 }
 
 const CATEGORIES = new Set(['abuse', 'slur', 'threat', 'sexual', 'doxx', 'spam', '']);
@@ -163,14 +174,19 @@ export function parseScreening(raw: string): Screening | null {
   // token must be present, in the shape that was asked for, with a value from
   // the vocabulary — "verdict": "approve" in prose still fails, and a reply
   // with no verdict anywhere still fails. Only the *other* fields are lost
-  // here: category and reason come back empty and confidence 0, which is the
-  // same reading a malformed-but-present verdict would get, and 0 sorts the
-  // row to the top of a certainty-ordered queue — looked at, not trusted.
+  // here: category and reason come back empty and confidence 0.
+  //
+  // And the salvage is marked, because acting on it is a different thing from
+  // recording it: a broken reply can put a vocabulary word inside the reason
+  // it is quoting — a schema example, not a verdict — and the first match is
+  // not provably the real one. moderate.ts gates the enforced hide on this
+  // flag: a salvaged verdict is stored and queued for a human, never hidden
+  // on its own.
   const quoted = /"verdict"\s*:\s*"([^"]+)"/.exec(raw);
   if (quoted) {
     const verdict = quoted[1].trim().toLowerCase();
     if ((VERDICTS as string[]).includes(verdict)) {
-      return { verdict: verdict as Verdict, category: '', confidence: 0, reason: '' };
+      return { verdict: verdict as Verdict, category: '', confidence: 0, reason: '', salvaged: true };
     }
   }
   return null;

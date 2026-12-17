@@ -6,7 +6,7 @@ import { recordAdminAction, ADMIN_ACTIONS } from '../lib/adminAudit';
 import { perUserLimiter } from '../lib/rateLimit';
 import { PROVIDERS } from '../lib/llm/providers';
 import { completeChat, LlmError, Usage } from '../lib/llm/chat';
-import { sealSecret } from '../lib/llm/secretBox';
+import { sealSecret, last4 } from '../lib/llm/secretBox';
 import { resolveSafeAgent } from '../lib/isSafeUrl';
 import { normalizeBase } from '../lib/llm/operatorEnv';
 import {
@@ -115,11 +115,26 @@ function validate(body: Record<string, unknown>, partial: boolean): string | nul
   return null;
 }
 
-/** The three sealed columns for a key, or the cleared trio for an empty one. */
+/**
+ * The three sealed columns for a key, or the cleared trio for an empty one.
+ *
+ * Mapped by hand, not spread: sealSecret returns cipher/iv/tag and the columns
+ * are keyCipher/keyIv/keyTag, and a spread put the wrong names into the create
+ * data — Prisma refused the unknown `cipher` argument and every keyed endpoint
+ * add answered 500. The keyless path always looked right, which is how this
+ * survived: an instance whose only endpoint is a local box never touches the
+ * sealed branch. keyLast4 comes from last4() for the same reason llm.ts takes
+ * it from there — short keys are masked entirely, not half-shown.
+ */
 function keyColumns(apiKey: string) {
   if (!apiKey) return { keyCipher: '', keyIv: '', keyTag: '', keyLast4: '' };
   const sealed = sealSecret(apiKey);
-  return { ...sealed, keyLast4: apiKey.slice(-4) };
+  return {
+    keyCipher: sealed.cipher,
+    keyIv: sealed.iv,
+    keyTag: sealed.tag,
+    keyLast4: last4(apiKey),
+  };
 }
 
 // ── Read ─────────────────────────────────────────────────────────────────────

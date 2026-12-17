@@ -161,25 +161,22 @@ router.get('/', async (_req: AuthRequest, res: Response): Promise<void> => {
       // before the admin reads a row of controls, like AiTasksPanel's notice.
       siteModelConfigured(),
     ]);
-    // The most recent run per persona, newest first overall so a Map keeps
-    // the first — and therefore latest — row for each. A persona that has
-    // never run gets null, which the panel renders as "has not run yet".
-    const runs = rows.length > 0
-      ? await prisma.personaRun.findMany({
-          where: { personaId: { in: rows.map(r => r.id) } },
-          orderBy: { createdAt: 'desc' },
-          take: 200,
-          select: RUN_SELECT,
-        })
-      : [];
-    const lastRunByPersona = new Map<string, (typeof runs)[number]>();
-    for (const run of runs) {
-      if (run.personaId && !lastRunByPersona.has(run.personaId)) {
-        lastRunByPersona.set(run.personaId, run);
-      }
-    }
+    // The most recent run per persona. One indexed findFirst each (the index
+    // is personaId+createdAt) rather than one big fetch-and-reduce: a reduce
+    // over the newest 200 runs would drop the history of a persona whose runs
+    // have aged out of that window — a paused-for-three-months persona would
+    // read as "has not run yet", which is the one thing this field must never
+    // get wrong. Persona count is single digits by construction; the queries
+    // run in parallel and each is an index lookup.
+    const lastRuns = await Promise.all(rows.map(r =>
+      prisma.personaRun.findFirst({
+        where: { personaId: r.id },
+        orderBy: { createdAt: 'desc' },
+        select: RUN_SELECT,
+      }),
+    ));
     res.json({
-      personas: rows.map(r => toJson(r, lastRunByPersona.get(r.id) ?? null)),
+      personas: rows.map((r, i) => toJson(r, lastRuns[i] ?? null)),
       directory: SUGGESTED_FEEDS.map(f => ({
         name: f.name, url: f.url, site: f.site, category: f.category,
       })),
@@ -259,20 +256,25 @@ function readSites(raw: unknown): { entries: SiteInput[] } | { error: string } {
 
 function readTarget(raw: unknown, fallback: number): number | string {
   if (raw === undefined || raw === null || raw === '') return fallback;
-  const n = Number(raw);
-  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0 || n > MAX_TARGET_PER_WEEK) {
+  // A number or a refusal, nothing else: Number(true) is 1 and Number([]) is
+  // 0, so coercion would turn a malformed request into a plausible-looking
+  // pace nobody chose.
+  if (typeof raw !== 'number') {
     return `targets must be whole numbers from 0 to ${MAX_TARGET_PER_WEEK} per week`;
   }
-  return n;
+  if (!Number.isInteger(raw) || raw < 0 || raw > MAX_TARGET_PER_WEEK) {
+    return `targets must be whole numbers from 0 to ${MAX_TARGET_PER_WEEK} per week`;
+  }
+  return raw;
 }
 
-function readPersonality(raw: unknown): string {
-  if (raw === undefined || raw === null) return '';
-  if (typeof raw !== 'string') return 'personality must be text';
+function readPersonality(raw: unknown): { value: string } | { error: string } {
+  if (raw === undefined || raw === null) return { value: '' };
+  if (typeof raw !== 'string') return { error: 'personality must be text' };
   // Truncated rather than refused, exactly as AiTask.prompt and the old
   // Persona.guidance were: this is admin-authored prompt text and the ceiling
   // is a cost bound, not a quality judgement.
-  return raw.slice(0, MAX_PERSONALITY);
+  return { value: raw.slice(0, MAX_PERSONALITY) };
 }
 
 router.post('/', writeLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -286,7 +288,7 @@ router.post('/', writeLimiter, async (req: AuthRequest, res: Response): Promise<
   const lastName = typeof body.lastName === 'string' ? body.lastName.trim().slice(0, 40) : '';
 
   const personality = readPersonality(body.personality);
-  if (typeof personality !== 'string') { res.status(400).json({ error: personality }); return; }
+  if ('error' in personality) { res.status(400).json({ error: personality.error }); return; }
 
   const commentsPerWeek = readTarget(body.commentsPerWeek, 3);
   if (typeof commentsPerWeek === 'string') { res.status(400).json({ error: commentsPerWeek }); return; }
@@ -299,7 +301,11 @@ router.post('/', writeLimiter, async (req: AuthRequest, res: Response): Promise<
   if ('error' in sites) { res.status(400).json({ error: sites.error }); return; }
 
   let siteModelId: string | null = null;
-  if (typeof body.siteModelId === 'string' && body.siteModelId) {
+  if (body.siteModelId !== undefined && body.siteModelId !== null && body.siteModelId !== '') {
+    if (typeof body.siteModelId !== 'string') {
+      res.status(400).json({ error: 'siteModelId must be an endpoint id or null' });
+      return;
+    }
     const model = await prisma.siteModel.findUnique({
       where: { id: body.siteModelId }, select: { id: true },
     });
@@ -335,7 +341,7 @@ router.post('/', writeLimiter, async (req: AuthRequest, res: Response): Promise<
       });
       const row = await tx.persona.create({
         data: {
-          userId: user.id, personality, commentsPerWeek, asksPerWeek, postsPerWeek,
+          userId: user.id, personality: personality.value, commentsPerWeek, asksPerWeek, postsPerWeek,
           siteModelId, enabled,
         },
         select: { id: true },
@@ -407,10 +413,10 @@ router.patch('/:id', writeLimiter, async (req: AuthRequest, res: Response): Prom
       const data: Record<string, unknown> = {};
       if (body.personality !== undefined) {
         const personality = readPersonality(body.personality);
-        if (typeof personality !== 'string') {
-          throw Object.assign(new Error(personality), { status: 400 });
+        if ('error' in personality) {
+          throw Object.assign(new Error(personality.error), { status: 400 });
         }
-        data.personality = personality;
+        data.personality = personality.value;
         changed.push('personality');
       }
       for (const [field, current] of [
@@ -441,6 +447,10 @@ router.patch('/:id', writeLimiter, async (req: AuthRequest, res: Response): Prom
           }
           data.siteModelId = model.id;
           changed.push('siteModelId');
+        } else {
+          // Silently ignoring a malformed id would leave the form and the row
+          // disagreeing with no message explaining either.
+          throw Object.assign(new Error('siteModelId must be an endpoint id or null'), { status: 400 });
         }
       }
       if (Object.keys(data).length > 0) {
@@ -454,7 +464,7 @@ router.patch('/:id', writeLimiter, async (req: AuthRequest, res: Response): Prom
           throw Object.assign(new Error(sites.error), { status: 400 });
         }
         const current = await tx.feedSubscription.findMany({
-          where: { userId: existing.user.id }, select: { url: true },
+          where: { userId: existing.user.id }, select: { id: true, url: true },
         });
         const currentKeys = new Set(current.map(s => canonicalFeedKey(s.url)));
         const nextKeys = new Set(sites.entries.map(s => canonicalFeedKey(s.url)));
@@ -465,14 +475,21 @@ router.patch('/:id', writeLimiter, async (req: AuthRequest, res: Response): Prom
             where: { userId: existing.user.id, url: { in: removed.map(s => s.url) } },
           });
         }
-        if (added.length > 0) {
-          // Positions continue after whatever remains, so the persona's site
-          // list keeps an order instead of gaining holes.
-          const kept = current.length - removed.length;
+        if (removed.length > 0 || added.length > 0) {
+          // Positions are reassigned across the final set, not appended after
+          // a guessed count: kept rows carry the positions they held, and the
+          // new ones would otherwise collide with them and leave holes. A
+          // persona's profile lists its sites by position, and a list with
+          // duplicates and gaps is a list that looks broken even while nothing
+          // enforces uniqueness.
+          const kept = current.filter(s => !removed.includes(s));
+          for (let i = 0; i < kept.length; i++) {
+            await tx.feedSubscription.update({ where: { id: kept[i].id }, data: { position: i } });
+          }
           await tx.feedSubscription.createMany({
             data: added.map((s, i) => ({
               userId: existing.user.id, url: s.url, name: s.name,
-              siteDomain: s.site, position: kept + i,
+              siteDomain: s.site, position: kept.length + i,
             })),
           });
         }
@@ -562,6 +579,22 @@ router.post('/:id/generate', generateLimiter, async (req: AuthRequest, res: Resp
     });
     res.json(result);
   } catch (err) {
+    // The router's claim is that every manual use lands in the audit log, and
+    // a failure is a use: the button was pressed, the instance tried, and the
+    // outcome is worth the row. The run itself is recorded by the engine
+    // (PersonaRun, failed); this is the admin-action half of the same fact.
+    await recordAdminAction(prisma, {
+      actorId: req.userId!,
+      actorUsername: req.username ?? 'unknown',
+      action: ADMIN_ACTIONS.personaGenerate,
+      targetType: 'persona',
+      targetId: existing.id,
+      targetLabel: personaDisplayName(existing.user),
+      metadata: {
+        failed: true,
+        error: (err instanceof Error ? err.message : String(err)).slice(0, 500),
+      },
+    }).catch(auditErr => logger.warn(auditErr, 'Persona generate audit failed'));
     if (err instanceof LlmError) {
       res.status(err.status).json({ error: err.message });
       return;

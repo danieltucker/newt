@@ -90,8 +90,17 @@ export default function FrontPage({ navigate }: Props) {
     return () => { document.title = 'Newt'; };
   }, []);
 
+  // The server-side cursor: how far into the feed this page has fetched. The
+  // article count is not it — a page that dedupes away entirely (the feed moved
+  // by a screenful between two loads) leaves the count where it was, and asking
+  // for the same offset again fetches the same page again, in a loop, until the
+  // rate limiter stops it. The cursor advances by what the server sent, however
+  // much of it survived the dedupe.
+  const cursorRef = useRef(0);
+
   const load = useCallback(async (offset: number) => {
     const data = await apiGet<PublicFeedResponse>(`/api/v1/public/feed?offset=${offset}&limit=${PAGE}`);
+    cursorRef.current = offset + data.articles.length;
     const page: FeedArticle[] = data.articles.map(a => ({ ...a, subscriptionId: null, favorite: false }));
     // Pages can overlap when the feed moved between two loads; the first copy wins.
     setArticles(prev => {
@@ -122,13 +131,13 @@ export default function FrontPage({ navigate }: Props) {
     loadingMoreRef.current = true;
     setLoadingMore(true);
     setMoreError('');
-    load(articles.length)
+    load(cursorRef.current)
       .catch(() => setMoreError('The next page didn’t load.'))
       .finally(() => {
         loadingMoreRef.current = false;
         setLoadingMore(false);
       });
-  }, [load, articles.length]);
+  }, [load]);
   const loadingMoreRef = useRef(false);
 
   // Infinite scroll, the way the signed-in river does it: a sentinel below

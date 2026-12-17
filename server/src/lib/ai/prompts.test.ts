@@ -63,7 +63,10 @@ describe('parseScreening', () => {
     it('when unescaped quotes broke the reason string', () => {
       const out = parseScreening('{"verdict": "allow", "category": "", "confidence": 0.9, "reason": "he calls the lawsuits "nasty lawsuits" but means it kindly"}');
       expect(out?.verdict).toBe('allow');
-      expect(out).toEqual({ verdict: 'allow', category: '', confidence: 0, reason: '' });
+      // Marked salvaged: the record is a verdict, but moderate.ts will not
+      // act on one — an enforced hide from mangled text is the one place the
+      // fallback's looseness could hide a real person's comment.
+      expect(out).toEqual({ verdict: 'allow', category: '', confidence: 0, reason: '', salvaged: true });
     });
 
     it('when the reply was cut off after the verdict was complete', () => {

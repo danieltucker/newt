@@ -853,8 +853,10 @@ function VisibilityMeter({ counts }: { counts: VisibilityCounts }) {
   );
 }
 
-/* Trend over the window: % change when there's a baseline, absolute otherwise */
-function TrendBadge({ points }: { points: HistoryPoint[] }) {
+/* Trend over the window: % change when there's a baseline, absolute otherwise.
+   The window is the picker's, so the badge names it — a "+12% (90d)" sitting
+   over a 7-day chart is a contradiction an operator would act on. */
+function TrendBadge({ points, days }: { points: HistoryPoint[]; days: number }) {
   const first = points[0]?.total ?? 0;
   const last = points[points.length - 1]?.total ?? 0;
   const delta = last - first;
@@ -863,7 +865,7 @@ function TrendBadge({ points }: { points: HistoryPoint[] }) {
   if (first === 0) text = delta > 0 ? `+${delta} new` : 'no change';
   else {
     const pct = (delta / first) * 100;
-    text = `${pct >= 0 ? '+' : ''}${Math.abs(pct) < 10 ? pct.toFixed(1) : Math.round(pct)}% (90d)`;
+    text = `${pct >= 0 ? '+' : ''}${Math.abs(pct) < 10 ? pct.toFixed(1) : Math.round(pct)}% (${shortRange(days)})`;
   }
   const cls = delta > 0 ? styles.trendUp : delta < 0 ? styles.trendDown : styles.trendFlat;
   return <span className={`${styles.trendBadge} ${cls}`}>{text}</span>;
@@ -966,7 +968,8 @@ function LineChart({ points, gradientId, noun }: {
 
   return (
     <div className={styles.chartWrap} {...handlers}>
-      <svg viewBox={`0 0 ${W} ${H}`} className={styles.chart} preserveAspectRatio="none" aria-label="Cumulative total over the last 90 days">
+      <svg viewBox={`0 0 ${W} ${H}`} className={styles.chart} preserveAspectRatio="none"
+        aria-label={`Cumulative total over the ${rangePhrase(points.length)}`}>
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" className={styles.areaTop} />
@@ -1025,7 +1028,8 @@ function SignupChart({ signups }: { signups: AdminStats['signups'] }) {
 
   return (
     <div className={styles.chartWrap} {...handlers}>
-      <svg viewBox={`0 0 ${W} ${H}`} className={styles.chart} preserveAspectRatio="none" aria-label="Signups per day, last 30 days">
+      <svg viewBox={`0 0 ${W} ${H}`} className={styles.chart} preserveAspectRatio="none"
+        aria-label={`Signups per day, ${rangePhrase(signups.length)}`}>
         {/* Behind the bars: the highlight is a full-height band so a day with
             no signups still has something to point at. A zero bar is 1.5px
             tall, which is nothing to aim a cursor at and, on the day you most
@@ -2167,7 +2171,12 @@ export default function AdminPage({
     }
   }
 
-  const switchTab = (next: Tab) => navigate(adminPathFor(next));
+  // The range rides along with the tab switch: both panels read and write the
+  // same ?days=, and dropping it here would make the URL lie — the state says
+  // 90 while the address says nothing, and a bookmark taken after the switch
+  // carries the wrong window. The router matches on the pathname alone, so the
+  // param disturbs nothing it lands on.
+  const switchTab = (next: Tab) => navigate(adminPathFor(next) + window.location.search);
 
   // The two views where a number is the reason to open them rather than a
   // detail found once inside. Everything else reports its counts in its own
@@ -2510,7 +2519,7 @@ export default function AdminPage({
               <div className={styles.chartBlock}>
                 <div className={styles.chartTitle}>
                   Total users - {rangePhrase(stats.days)}
-                  <TrendBadge points={stats.history.users} />
+                  <TrendBadge points={stats.history.users} days={stats.days} />
                 </div>
                 <LineChart points={stats.history.users} gradientId="admin-users-grad" noun="users" />
               </div>
@@ -2518,7 +2527,7 @@ export default function AdminPage({
               <div className={styles.chartBlock}>
                 <div className={styles.chartTitle}>
                   Sites followed - {rangePhrase(stats.days)}
-                  <TrendBadge points={stats.history.sites} />
+                  <TrendBadge points={stats.history.sites} days={stats.days} />
                 </div>
                 <LineChart points={stats.history.sites} gradientId="admin-sites-grad" noun="sites" />
               </div>
@@ -2526,7 +2535,7 @@ export default function AdminPage({
               <div className={styles.chartBlock}>
                 <div className={styles.chartTitle}>
                   Total comments - {rangePhrase(stats.days)}
-                  <TrendBadge points={stats.history.comments} />
+                  <TrendBadge points={stats.history.comments} days={stats.days} />
                 </div>
                 <LineChart points={stats.history.comments} gradientId="admin-comments-grad" noun="comments" />
                 <VisibilityMeter counts={stats.visibility.comments} />
@@ -2541,7 +2550,7 @@ export default function AdminPage({
               <div className={styles.chartBlock}>
                 <div className={styles.chartTitle}>
                   Total posts - {rangePhrase(stats.days)}
-                  <TrendBadge points={stats.history.blogPosts} />
+                  <TrendBadge points={stats.history.blogPosts} days={stats.days} />
                 </div>
                 <LineChart points={stats.history.blogPosts} gradientId="admin-blog-grad" noun="posts" />
                 <VisibilityMeter counts={stats.visibility.blogPosts} />
