@@ -21,7 +21,7 @@ const MODELS = [
   'articleArchive', 'articleArchiveFeed', 'frontPageFeed',
   'analyticsEvent', 'analyticsSalt', 'analyticsDaily',
   'llmPrivateHost', 'siteModel', 'siteModelUsage',
-  'aiTask', 'aiJob', 'persona',
+  'aiTask', 'aiJob', 'persona', 'personaRun',
 ] as const;
 
 const METHODS = [

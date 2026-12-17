@@ -92,7 +92,7 @@ function toJson(row: {
     _count: { comments: number; blogPosts: number; researchThreads: number };
     feedSubscriptions: { url: string; name: string }[];
   };
-}) {
+}, lastRun: LastRunRow | null) {
   return {
     id: row.id,
     personality: row.personality,
@@ -118,8 +118,40 @@ function toJson(row: {
       posts: row.user._count.blogPosts,
       asks: row.user._count.researchThreads,
     },
+    // The most recent run, so the row can answer "is it working?" without
+    // opening anything: null until the persona has run once.
+    lastRun: lastRun ? {
+      origin: lastRun.origin,
+      comments: lastRun.comments,
+      asks: lastRun.asks,
+      posts: lastRun.posts,
+      notes: lastRun.notes,
+      failed: lastRun.failed,
+      error: lastRun.error,
+      createdAt: lastRun.createdAt.toISOString(),
+    } : null,
   };
 }
+
+/** A run row as the two list reads select it. */
+interface LastRunRow {
+  origin: string;
+  comments: number;
+  asks: number;
+  posts: number;
+  notes: string;
+  failed: boolean;
+  error: string;
+  createdAt: Date;
+}
+
+const RUN_SELECT = {
+  id: true, personaId: true, label: true,
+  dueComments: true, dueAsks: true, duePosts: true,
+  comments: true, asks: true, posts: true,
+  notes: true, origin: true, failed: true, error: true,
+  durationMs: true, createdAt: true,
+} as const;
 
 router.get('/', async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -129,8 +161,25 @@ router.get('/', async (_req: AuthRequest, res: Response): Promise<void> => {
       // before the admin reads a row of controls, like AiTasksPanel's notice.
       siteModelConfigured(),
     ]);
+    // The most recent run per persona, newest first overall so a Map keeps
+    // the first — and therefore latest — row for each. A persona that has
+    // never run gets null, which the panel renders as "has not run yet".
+    const runs = rows.length > 0
+      ? await prisma.personaRun.findMany({
+          where: { personaId: { in: rows.map(r => r.id) } },
+          orderBy: { createdAt: 'desc' },
+          take: 200,
+          select: RUN_SELECT,
+        })
+      : [];
+    const lastRunByPersona = new Map<string, (typeof runs)[number]>();
+    for (const run of runs) {
+      if (run.personaId && !lastRunByPersona.has(run.personaId)) {
+        lastRunByPersona.set(run.personaId, run);
+      }
+    }
     res.json({
-      personas: rows.map(toJson),
+      personas: rows.map(r => toJson(r, lastRunByPersona.get(r.id) ?? null)),
       directory: SUGGESTED_FEEDS.map(f => ({
         name: f.name, url: f.url, site: f.site, category: f.category,
       })),
@@ -138,6 +187,28 @@ router.get('/', async (_req: AuthRequest, res: Response): Promise<void> => {
     });
   } catch (err) {
     logger.error(err, 'Admin persona list error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+/**
+ * GET /api/v1/admin/personas/runs — the recent runs, newest first.
+ *
+ * The Queue section's window onto persona generation: runs are recorded
+ * whether they worked or not, so this is where "did the nightly pass manage
+ * to write for Maya, and if not why not" is answered. Twenty rows is the whole
+ * of a busy week for a handful of personas.
+ */
+router.get('/runs', async (_req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const runs = await prisma.personaRun.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      select: RUN_SELECT,
+    });
+    res.json({ runs: runs.map(r => ({ ...r, createdAt: r.createdAt.toISOString() })) });
+  } catch (err) {
+    logger.error(err, 'Admin persona runs error');
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -479,7 +550,7 @@ router.post('/:id/generate', generateLimiter, async (req: AuthRequest, res: Resp
   }
 
   try {
-    const result = await generateForPersona(existing.id, units);
+    const result = await generateForPersona(existing.id, units, 'manual');
     await recordAdminAction(prisma, {
       actorId: req.userId!,
       actorUsername: req.username ?? 'unknown',

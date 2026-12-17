@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // The generation path, exercised end to end against the mocked Prisma and a
 // mocked model: what the three writers actually store. The pace tests below
@@ -74,12 +74,26 @@ function stubPersonaAndMaterial(over: { subscriptions?: { url: string }[] } = {}
 
 const model = completeChat as unknown as ReturnType<typeof vi.fn>;
 
+// The env fallback would let a machine with OPERATOR_LLM_* set resolve a model
+// where these tests want "nothing configured", so the keys are cleared for the
+// duration and restored after — the same discipline the route tests use.
+const ENV_KEYS = ['OPERATOR_LLM_BASE_URL', 'OPERATOR_LLM_MODEL'] as const;
+const savedEnv: Record<string, string | undefined> = {};
+
 beforeEach(() => {
   resetPrismaMock();
   // The prisma mock is reset by resetPrismaMock; the model mock is not, and a
   // previous test's four calls would otherwise answer this test's "was anything
   // called" assertions.
   model.mockReset();
+  for (const k of ENV_KEYS) { savedEnv[k] = process.env[k]; delete process.env[k]; }
+});
+
+afterEach(() => {
+  for (const k of ENV_KEYS) {
+    if (savedEnv[k] === undefined) delete process.env[k];
+    else process.env[k] = savedEnv[k];
+  }
 });
 
 // The pace is the part of the generator that decides what a week looks like on
@@ -182,6 +196,32 @@ describe('generateForPersona', () => {
     const kinds = prismaMock.siteModelUsage.create.mock.calls.map(c => c[0].data.kind);
     expect(kinds).toEqual(['persona', 'persona', 'persona', 'persona']);
     expect(prismaMock.siteModelUsage.create.mock.calls[0][0].data.taskLabel).toBe('Maya Lin');
+
+    // And the run itself was recorded, with what was due and what landed —
+    // the row the Queue section reads.
+    const [runArg] = prismaMock.personaRun.create.mock.calls[0];
+    expect(runArg.data).toMatchObject({
+      personaId: 'p1', label: 'Maya Lin',
+      dueComments: 1, dueAsks: 1, duePosts: 1,
+      comments: 1, asks: 1, posts: 1,
+      notes: '', origin: 'scheduled', failed: false,
+    });
+  });
+
+  it('records the run even when it fails before reaching a model', async () => {
+    // The failure the usage table can never see: no endpoint configured, so
+    // no call was ever made and there is no SiteModelUsage row to find.
+    stubPersonaAndMaterial();
+    prismaMock.siteModel.findMany.mockResolvedValue([]);
+    await expect(generateForPersona('p1', { comment: 1, ask: 0, post: 0 }))
+      .rejects.toThrow(/site model/i);
+    const [runArg] = prismaMock.personaRun.create.mock.calls[0];
+    expect(runArg.data).toMatchObject({
+      personaId: 'p1', dueComments: 1,
+      comments: 0, asks: 0, posts: 0,
+      failed: true, origin: 'scheduled',
+    });
+    expect(runArg.data.error).toMatch(/site model/i);
   });
 
   it('notes the absence of material instead of writing a comment', async () => {

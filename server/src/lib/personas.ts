@@ -492,44 +492,103 @@ async function writePost(
  * full account of what landed, because a zero with no explanation is the
  * question an operator actually has. One unit failing (a thin article, an
  * unreadable reply) is a note, not a stopped pass.
+ *
+ * Every run is recorded as a PersonaRun whether it worked or not — including
+ * the setup failures that never reached a model, which is the half the usage
+ * table cannot see. See the model comment in schema.prisma.
  */
+export type RunOrigin = 'manual' | 'scheduled';
+
 export async function generateForPersona(
   personaId: string,
   units: PersonaTargets,
+  origin: RunOrigin = 'scheduled',
 ): Promise<GenerationResult> {
+  const started = Date.now();
   const persona = await prisma.persona.findUnique({
     where: { id: personaId },
     include: { user: { select: { id: true, username: true, firstName: true, lastName: true } } },
   });
+  // Nothing to record a run against, and nothing the panel can show: the route
+  // answers 404 before it gets here in normal use.
   if (!persona) throw new LlmError('That persona no longer exists.', 404);
 
   const result: GenerationResult = { comments: 0, asks: 0, posts: 0, notes: [] };
   const name = personaDisplayName(persona.user);
-  const model = await resolveSiteModel(persona.siteModelId);
-  const material = await loadMaterial(persona.user.id);
-  // Links already spent in this run, so three units are three stories.
-  const used = new Set<string>();
+  try {
+    const model = await resolveSiteModel(persona.siteModelId);
+    const material = await loadMaterial(persona.user.id);
+    // Links already spent in this run, so three units are three stories.
+    const used = new Set<string>();
 
-  const steps: [number, (p: PersonaRecord, m: ResolvedSiteModel, n: string,
-    mat: MaterialItem[], u: Set<string>, notes: string[]) => Promise<boolean>,
-    keyof Omit<GenerationResult, 'notes'>][] = [
-    [units.comment, writeComment, 'comments'],
-    [units.ask, writeAsk, 'asks'],
-    [units.post, writePost, 'posts'],
-  ];
-  for (const [count, write, key] of steps) {
-    for (let i = 0; i < count; i++) {
-      try {
-        if (await write(persona, model, name, material, used, result.notes)) result[key]++;
-      } catch (err) {
-        // One bad unit must not take the pass with it: log, note, carry on.
-        logger.warn({ err, personaId, key }, 'Persona generation unit failed');
-        result.notes.push(`a ${key === 'comments' ? 'comment' : key === 'asks' ? 'ask' : 'post'} failed: ${
-          err instanceof Error ? err.message : String(err)}`);
+    const steps: [number, (p: PersonaRecord, m: ResolvedSiteModel, n: string,
+      mat: MaterialItem[], u: Set<string>, notes: string[]) => Promise<boolean>,
+      keyof Omit<GenerationResult, 'notes'>][] = [
+      [units.comment, writeComment, 'comments'],
+      [units.ask, writeAsk, 'asks'],
+      [units.post, writePost, 'posts'],
+    ];
+    for (const [count, write, key] of steps) {
+      for (let i = 0; i < count; i++) {
+        try {
+          if (await write(persona, model, name, material, used, result.notes)) result[key]++;
+        } catch (err) {
+          // One bad unit must not take the pass with it: log, note, carry on.
+          logger.warn({ err, personaId, key }, 'Persona generation unit failed');
+          result.notes.push(`a ${key === 'comments' ? 'comment' : key === 'asks' ? 'ask' : 'post'} failed: ${
+            err instanceof Error ? err.message : String(err)}`);
+        }
       }
     }
+    await recordRun(persona, name, units, result, origin, started, false, '');
+    return result;
+  } catch (err) {
+    // A setup failure — most often "no site model is configured" — lands here
+    // with whatever units were asked for and nothing landed. Recording it is
+    // the point: this is the failure the usage table never sees, because no
+    // call was ever made.
+    await recordRun(
+      persona, name, units, result, origin, started, true,
+      err instanceof Error ? err.message : String(err),
+    );
+    throw err;
   }
-  return result;
+}
+
+/** Bookkeeping about a run that already happened. Never throws — the same
+ * contract recordUsage makes, for the same reason: a logging failure must not
+ * turn a generation into an error the admin sees. */
+async function recordRun(
+  persona: PersonaRecord,
+  name: string,
+  units: PersonaTargets,
+  result: GenerationResult,
+  origin: RunOrigin,
+  started: number,
+  failed: boolean,
+  error: string,
+): Promise<void> {
+  try {
+    await prisma.personaRun.create({
+      data: {
+        personaId: persona.id,
+        label: name,
+        dueComments: units.comment,
+        dueAsks: units.ask,
+        duePosts: units.post,
+        comments: result.comments,
+        asks: result.asks,
+        posts: result.posts,
+        notes: result.notes.join('; ').slice(0, 1000),
+        origin,
+        failed,
+        error: error.slice(0, 500),
+        durationMs: Date.now() - started,
+      },
+    });
+  } catch (err) {
+    logger.warn(err, 'Persona run logging failed');
+  }
 }
 
 // ── The daily pass ───────────────────────────────────────────────────────────

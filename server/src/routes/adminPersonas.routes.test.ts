@@ -91,6 +91,55 @@ describe('GET /', () => {
     // The picker's source: the directory, and whether Generate can work at all.
     expect(body.directory.length).toBeGreaterThan(0);
     expect(body.siteModelConfigured).toBe(true);
+    // A persona that has never run says so with null, not a zeroed run.
+    expect(body.personas[0].lastRun).toBeNull();
+  });
+
+  it('attaches the most recent run to each persona', async () => {
+    prismaMock.persona.findMany.mockResolvedValue([personaRow()]);
+    prismaMock.siteModel.count.mockResolvedValue(1);
+    prismaMock.personaRun.findMany.mockResolvedValue([
+      // Newest first, as the route asks for: the first row per persona wins.
+      {
+        id: 'r2', personaId: 'p1', label: 'Maya Lin',
+        dueComments: 1, dueAsks: 1, duePosts: 0, comments: 1, asks: 1, posts: 0,
+        notes: '', origin: 'manual', failed: false, error: '',
+        durationMs: 1200, createdAt: new Date('2026-12-17T02:00:00Z'),
+      },
+      {
+        id: 'r1', personaId: 'p1', label: 'Maya Lin',
+        dueComments: 1, dueAsks: 0, duePosts: 0, comments: 1, asks: 0, posts: 0,
+        notes: '', origin: 'scheduled', failed: false, error: '',
+        durationMs: 900, createdAt: new Date('2026-12-16T02:00:00Z'),
+      },
+    ]);
+    const { body } = await request(app).get('/api/v1/admin/personas').set(auth);
+    expect(body.personas[0].lastRun).toMatchObject({
+      origin: 'manual', comments: 1, asks: 1, createdAt: '2026-12-17T02:00:00.000Z',
+    });
+  });
+});
+
+describe('GET /runs', () => {
+  it('returns the recent runs, newest first, for the Queue section', async () => {
+    prismaMock.personaRun.findMany.mockResolvedValue([{
+      id: 'r1', personaId: 'p1', label: 'Maya Lin',
+      dueComments: 1, dueAsks: 1, duePosts: 0, comments: 0, asks: 0, posts: 0,
+      notes: 'no uncovered articles from the sites it follows',
+      origin: 'scheduled', failed: false, error: '',
+      durationMs: 300, createdAt: new Date('2026-12-17T02:00:00Z'),
+    }]);
+    const { status, body } = await request(app).get('/api/v1/admin/personas/runs').set(auth);
+    expect(status).toBe(200);
+    expect(body.runs).toHaveLength(1);
+    expect(body.runs[0]).toMatchObject({
+      id: 'r1', label: 'Maya Lin', origin: 'scheduled',
+      notes: 'no uncovered articles from the sites it follows',
+      createdAt: '2026-12-17T02:00:00.000Z',
+    });
+    const [arg] = prismaMock.personaRun.findMany.mock.calls[0];
+    expect(arg.orderBy).toEqual({ createdAt: 'desc' });
+    expect(arg.take).toBe(20);
   });
 });
 
@@ -244,5 +293,12 @@ describe('POST /:id/generate', () => {
     const [audit] = audits();
     expect(audit.action).toBe('persona.generate');
     expect(audit.metadata).toMatchObject({ comments: 0 });
+    // The run is recorded as manual, with what was asked for and what landed —
+    // the Queue section's window onto the button.
+    const [runArg] = prismaMock.personaRun.create.mock.calls[0];
+    expect(runArg.data).toMatchObject({
+      personaId: 'p1', label: 'Maya Lin', origin: 'manual',
+      dueComments: 1, comments: 0, failed: false,
+    });
   });
 });
