@@ -2,6 +2,27 @@
 
 Notable changes to Newt, newest first.
 
+## v2.3.1 - Explore points at the pages you already have
+
+**2026-12-16**
+
+**A directory tile opens the site's own page.** v2.3.0 shipped the click with a
+preview dialog of Explore's own; the dialog is gone, and the tile goes where
+every other hostname in the app goes - `/s/<domain>`. A site page is a place you
+can come back to, open in a tab and send to somebody, which beats a preview that
+ends when it closes, and bylines in search results now lead there too. The
+preview endpoint went with the dialog rather than lingering as unused surface.
+
+**The site page earned the trip.** It used to answer an unfollowed site with an
+empty shelf and a follow button, because everything on it was scoped to what
+your account already held. A site in the suggested directory now shows its
+newest stories even before you follow - read from the same shared rows the
+signed-out front page already serves to strangers, never fetched on demand, so
+the page anyone can reach stays a page that cannot make the server pull. The
+directory's blurb and paywall label ride along under the header, and one story
+published through two of a publisher's feeds (the BBC keeps news and sport under
+one host) is dealt once.
+
 ## v2.3.0 - Settings found its shape, Explore learned to preview, and Ask became your context
 
 **2026-12-16**

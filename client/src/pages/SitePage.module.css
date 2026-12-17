@@ -117,6 +117,23 @@
 
 .error { color: var(--danger); font-size: 12.5px; }
 
+/* The directory sample's pitch, under the header. A quiet line in the page's
+   voice plus whatever paywall chip the directory carries - not a banner: this
+   is context for the follow decision, not advertising placed above it. */
+.directoryNote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.blurb {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
 /* ── Where this site already sits in the account ── */
 .badges {
   display: flex;

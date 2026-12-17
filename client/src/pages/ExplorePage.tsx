@@ -4,6 +4,7 @@ import { FeedSubscription, SuggestedFeed } from '../types';
 import { apiGet } from '../services/api';
 import { explorePathFor } from '../utils/exploreUrl';
 import { profilePathFor } from '../utils/profileUrl';
+import { sitePathFor } from '../utils/siteUrl';
 import { relTime } from '../utils/notifications';
 import { faviconUrl } from '../utils/color';
 import { accessBadge } from '../utils/feedAccess';
@@ -12,7 +13,6 @@ import {
   followedFeedKeys, isFollowedFeed, authorName,
 } from '../utils/discover';
 import FollowBlogButton from '../components/FollowBlogButton';
-import SitePreviewModal from '../components/SitePreviewModal';
 
 // Explore: discovery for every account. A search over the whole instance (see
 // server/src/lib/discover for what that means and in what order), and when
@@ -24,7 +24,10 @@ import SitePreviewModal from '../components/SitePreviewModal';
 // Following is the point of the page, so it is on every result that can be
 // followed: Follow site on an article opens Follow a site already filled in
 // (the same dialog as anywhere else, so filing and favoriting work the same
-// way), and a post carries its author's follow button.
+// way), and a post carries its author's follow button. A directory tile or a
+// result's byline goes to the site's own page (/s/<domain>) rather than a
+// dialog of this page's own — read the sample, decide, come back; the decision
+// deserves a place you can return to.
 
 const PAGE = 20;
 const MIN_LEN = 2;
@@ -101,7 +104,6 @@ export default function ExplorePage({ query, category, navigate, subscriptions, 
             followed={followed}
             navigate={navigate}
             onFollowSite={onFollowSite}
-            onOpenArticle={onOpenArticle}
           />
         )}
     </div>
@@ -167,6 +169,7 @@ function Results({ query, followed, navigate, onFollowSite, onOpenArticle }: {
                     <ArticleRow
                       hit={hit}
                       following={isFollowedFeed(hit.feedUrl, followed, hit.following)}
+                      navigate={navigate}
                       onFollowSite={onFollowSite}
                       onOpenArticle={onOpenArticle}
                     />
@@ -186,12 +189,16 @@ function Results({ query, followed, navigate, onFollowSite, onOpenArticle }: {
   );
 }
 
-function ArticleRow({ hit, following, onFollowSite, onOpenArticle }: {
+function ArticleRow({ hit, following, navigate, onFollowSite, onOpenArticle }: {
   hit: DiscoverArticle;
   following: boolean;
+  navigate: Props['navigate'];
   onFollowSite: Props['onFollowSite'];
   onOpenArticle: Props['onOpenArticle'];
 }) {
+  // The byline goes where every other printed hostname in the app goes: the
+  // site's own page. The article opens the story; this opens the place.
+  const siteDomain = hostOf(hit.feedUrl || hit.url);
   return (
     <article className={styles.row}>
       {hit.imageUrl && (
@@ -217,7 +224,17 @@ function ArticleRow({ hit, following, onFollowSite, onOpenArticle }: {
         {hit.snippet && <p className={styles.snippet}>{hit.snippet}</p>}
         <div className={styles.meta}>
           <img className={styles.favicon} src={faviconUrl(hit.feedUrl || hit.url)} alt="" onError={hideBroken} />
-          <span className={styles.source}>{hit.source}</span>
+          {siteDomain
+            ? (
+              <button
+                type="button"
+                className={styles.source}
+                onClick={() => navigate(sitePathFor(siteDomain))}
+              >
+                {hit.source || siteDomain}
+              </button>
+            )
+            : <span className={styles.source}>{hit.source}</span>}
           {hit.pubDate && <span className={styles.date}>· {relTime(hit.pubDate)}</span>}
           <span className={styles.spacer} />
           {following
@@ -272,20 +289,15 @@ function PostRow({ hit, navigate }: { hit: DiscoverPost; navigate: Props['naviga
 
 // ── Browse ──
 
-function Directory({ category, followed, navigate, onFollowSite, onOpenArticle }: {
+function Directory({ category, followed, navigate, onFollowSite }: {
   category: string | null;
   followed: Set<string>;
   navigate: Props['navigate'];
   onFollowSite: Props['onFollowSite'];
-  onOpenArticle: Props['onOpenArticle'];
 }) {
   const [categories, setCategories] = useState<Categories[]>([]);
   const [feeds, setFeeds] = useState<SuggestedFeed[]>([]);
   const [loaded, setLoaded] = useState(false);
-  // Which tile is open as a preview. Held here rather than in the modal so
-  // closing over the Follow dialog - which opens on top - leaves nothing
-  // stacked underneath it.
-  const [preview, setPreview] = useState<SuggestedFeed | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -300,14 +312,11 @@ function Directory({ category, followed, navigate, onFollowSite, onOpenArticle }
   // than an empty shelf that looks like a broken page.
   const active = categories.some(c => c.name === category) ? category : null;
   const shown = active ? feeds.filter(f => f.category === active) : feeds;
-  // Only categories with something left in them. The endpoint leaves out what
-  // the reader already follows, so a shelf they have emptied disappears.
+  // Categories shown as long as the catalogue has anything in them - which it
+  // always does now that followed sites stay listed, flagged rather than hidden.
   const withFeeds = categories.filter(c => feeds.some(f => f.category === c.name));
 
   if (!loaded) return null;
-  if (feeds.length === 0) {
-    return <p className={styles.note}>You already follow everything in the directory. Search above to find more.</p>;
-  }
 
   return (
     <section className={styles.section}>
@@ -345,17 +354,21 @@ function Directory({ category, followed, navigate, onFollowSite, onOpenArticle }
               className={styles.site}
               style={tint ? { '--tile-tint': tint } as React.CSSProperties : undefined}
             >
-              {/* The tile opens a preview of the site's newest stories. This is
-                  the point of the page: following should follow from having read
-                  something, not from having read a blurb. A button rather than a
-                  click-handler on the card, so it is reachable by keyboard like
-                  every other way into content here - and the Follow button stays
-                  its own sibling, never nested inside one. */}
+              {/* The tile opens the site's own page - /s/<domain> - which is the
+                  whole app's answer to "what is this place": its newest stories,
+                  what you already have from it, and the follow decision sitting
+                  in the header. Following should follow from having read
+                  something, and a page you can come back to, open in a tab and
+                  send to somebody beats a dialog that ends when it closes. A
+                  button rather than a click-handler on the card, so it stays
+                  reachable by keyboard like every other way into content here -
+                  and the Follow button remains its own sibling, never nested
+                  inside one. */}
               <button
                 type="button"
                 className={styles.siteOpen}
-                onClick={() => setPreview(f)}
-                aria-label={`Preview ${f.name}`}
+                onClick={() => navigate(sitePathFor(f.site))}
+                aria-label={`Open ${f.name}'s site page`}
               >
                 <div className={styles.siteHead}>
                   <img className={styles.siteIcon} src={faviconUrl(f.site)} alt="" onError={hideBroken} />
@@ -383,18 +396,6 @@ function Directory({ category, followed, navigate, onFollowSite, onOpenArticle }
           );
         })}
       </ul>
-
-      {preview && (
-        <SitePreviewModal
-          feed={preview}
-          followed={isFollowedFeed(preview.url, followed)}
-          onClose={() => setPreview(null)}
-          // Following closes the preview: the dialog that opens asks what filing
-          // and favoriting need, and two stacked modals would answer twice.
-          onFollowSite={url => { setPreview(null); onFollowSite(url); }}
-          onOpenArticle={onOpenArticle}
-        />
-      )}
     </section>
   );
 }

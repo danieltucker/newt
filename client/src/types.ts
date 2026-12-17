@@ -430,4 +430,12 @@ export interface SiteOverview {
   articles: SiteArticle[];
   hasMore: boolean;
   saved: ReadingListItem[];
+  /**
+   * What the suggested directory knows about this site, present only when the
+   * page fell back to the directory sample - you follow none of it and nothing
+   * else in your account dealt a story from it. The blurb is the publisher's
+   * pitch the directory carries; access says what the paywall would look like
+   * from the other side of Following. Absent for sites the account owns.
+   */
+  directory?: { blurb: string; category: string; access?: 'metered' | 'subscriber' } | null;
 }
