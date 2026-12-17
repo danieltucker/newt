@@ -61,8 +61,8 @@ describe('SETTINGS_GROUPS', () => {
 
   it('derives the group from the section', () => {
     expect(groupForSection('account')).toBe('account');
-    expect(groupForSection('appearance')).toBe('newtab');
-    expect(groupForSection('search')).toBe('newtab');
+    expect(groupForSection('appearance')).toBe('appearance');
+    expect(groupForSection('search')).toBe('search');
     expect(groupForSection('reading')).toBe('reading');
     expect(groupForSection('ai')).toBe('ai');
     expect(groupForSection('advanced')).toBe('advanced');

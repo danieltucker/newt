@@ -784,7 +784,7 @@ async function main() {
         noteTreeOrder: order,
         noteSidebarWidth: 210,
         articleOpenMode: 'new-tab',
-        readingListOpenMode: 'reader',
+        readingListOpenMode: 'new-tab',
         bookmarkOpenMode: 'same-tab',
         backgroundGradient: 'none',
         rssLayout: 'cards',
