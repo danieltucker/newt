@@ -34,9 +34,17 @@ import styles from './ResearchPage.module.css';
  * routes, the tables. Only what a reader sees changed.
  *
  * Threads are the unit. One starts from a question typed here or from an
- * Explore button on an article, and it lives in the sidebar until deleted —
+ * Explore button on an article, and it lives in the list until deleted —
  * which is the whole point of it being a page rather than a panel. A thread you
  * cannot come back to is a chat window, and there are plenty of those.
+ *
+ * The page is a chat window first: the conversation fills the room under the
+ * shell bar, the transcript scrolls inside it, and the composer sits at its
+ * foot. Previous asks live beside it — a sidebar at the widths that have room
+ * for one, a button and an overlay below them. The line between the two is
+ * 900px, the shell's own line (RAIL_NARROW): two columns of chrome above it,
+ * overlays below, so the bookmarks rail and the asks list never have to
+ * negotiate the same strip of window.
  *
  * The condense button turns a thread into a private draft post and drops the
  * author into the composer with it. It is the reason the transcript is worth
@@ -92,21 +100,22 @@ interface Props {
 }
 
 /**
- * How long the sheet takes to go back down, in milliseconds.
+ * How long the Previous asks overlay takes to go back down, in milliseconds.
  *
- * Kept in step with .sheetOut in the stylesheet by hand, because the animation
- * is CSS and the unmount is React and one of them has to wait for the other.
- * Erring short is the safe direction: a sheet that vanishes a frame early is
- * invisible, while one that lingers is a page that feels stuck.
+ * Kept in step with the drawer's exit animation in the stylesheet by hand,
+ * because the animation is CSS and the unmount is React and one of them has to
+ * wait for the other. Erring short is the safe direction: an overlay that
+ * vanishes a frame early is invisible, while one that lingers is a page that
+ * feels stuck.
  */
 const EXIT_MS = 200;
 
 /**
- * Below this the conversation stops being a card on a stack and becomes a
- * screen, the way every other overlay in the app does on a phone: full bleed,
- * square, over the shell bar rather than beside it. There is no bookmarks rail
- * at this width to be careful of, and a 13px sliver of panel down one edge buys
- * nothing on a 390px screen except 13px less conversation.
+ * Below this the Previous asks overlay stops being a panel over the chat and
+ * becomes a screen, the way every other overlay in the app does on a phone:
+ * full bleed, square, over the shell bar rather than beside it. There is no
+ * bookmarks rail at this width to be careful of, and a list that insets itself
+ * from edges the window has no room to spare buys nothing on a 390px screen.
  *
  * Must match the media query of the same width in the stylesheet — the layout
  * is CSS and the portal below is not, and they have to change together.
@@ -553,27 +562,24 @@ export default function ResearchPage({
   /** Articles attached to the question being typed. Cleared when it is sent. */
   const [refs, setRefs] = useState<ResearchSource[]>([]);
   /**
-   * Whether a conversation is open over the index.
+   * Whether the Previous asks overlay is up — the narrow-width half of the
+   * thread list.
    *
-   * Explore is a stack, not two columns. The page *is* the list of
-   * conversations; opening one lays a sheet of glass over it, and the list goes
-   * on showing through and around the edges, so it is always obvious what you
-   * are on top of and how to get back down. The 232px rail this replaced was
-   * the worst of both — too narrow to read a title in, and permanently eating a
-   * fifth of the width of the thing you actually came for.
-   *
-   * True at every width. On a phone the sheet simply has less to be inset from.
-   *
-   * Up from the first frame when the URL already says which conversation this
-   * is about — a thread id, a question to ask, articles to attach. Waiting for
-   * the server to answer first would land an article's Explore button on the
-   * index, with nothing to say that a question had gone out.
+   * Above 900px the list is a sidebar beside the chat and this is never set.
+   * Below it the list has no column to stand in, so the header's button
+   * raises it over the chat and picking an ask puts it back down. The same
+   * line the shell draws at RAIL_NARROW: two columns of chrome above it,
+   * overlays below.
    */
-  const [open, setOpen] = useState(
-    Boolean(threadId) || Boolean(seed) || (seedRefs?.length ?? 0) > 0,
-  );
+  const [listOpen, setListOpen] = useState(false);
   /** On its way back down. Held for EXIT_MS so the animation can be seen. */
-  const [closing, setClosing] = useState(false);
+  const [listClosing, setListClosing] = useState(false);
+  /**
+   * The sidebar's width of screen. The inverse of the shell's own RAIL_NARROW,
+   * so the page's column-or-overlay decision is made once, by the same number
+   * the shell draws its rail at, and the two never disagree about the width.
+   */
+  const wide = useMediaQuery('(min-width: 901px)');
   const fullscreen = useMediaQuery(FULLSCREEN);
   // What the last answer cost, in dollars. Null when the model has no known
   // price — a self-hosted endpoint, or one Newt doesn't have in its catalogue.
@@ -582,8 +588,6 @@ export default function ResearchPage({
   // The live stream's cancel function. Held in a ref rather than state because
   // nothing renders from it and replacing it must not schedule a render.
   const cancelRef = useRef<(() => void) | null>(null);
-  /** The column, which the card is laid over and measured against. */
-  const wrapRef = useRef<HTMLDivElement | null>(null);
   /** The scroller, and the box inside it whose height is the content's. */
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const scrollInnerRef = useRef<HTMLDivElement | null>(null);
@@ -631,54 +635,63 @@ export default function ResearchPage({
     setSharing(true);
   }, [shareWanted, activeId, messages]);
 
-  // ── Raising and lowering the sheet ────────────────────────────────────────
+  // ── Raising and lowering the Previous asks overlay ────────────────────────
 
   /**
-   * The pending unmount, while the sheet plays its exit.
+   * The pending unmount, while the overlay plays its exit.
    *
    * A ref rather than state because nothing renders from it: it exists so that
-   * a conversation opened during the exit can cancel it, which is a thing that
-   * happens whenever somebody closes one card and immediately clicks another.
+   * the overlay can be raised again while it is on its way down, which is what
+   * happens whenever somebody taps the button twice in a row.
    */
   const exitTimer = useRef<number | null>(null);
 
-  const raiseLayer = useCallback(() => {
+  const raiseList = useCallback(() => {
     if (exitTimer.current !== null) {
       window.clearTimeout(exitTimer.current);
       exitTimer.current = null;
     }
-    setClosing(false);
-    setOpen(true);
+    setListClosing(false);
+    setListOpen(true);
   }, []);
 
   /**
-   * Put the sheet down.
+   * Put the overlay down.
    *
-   * The conversation is not closed or forgotten — it is still the active thread
-   * and reopening it is one click. What goes is the card off the top of the
-   * stack, and the address bar goes with it, so a reload lands back on the
-   * index rather than inside a conversation you had just stepped out of.
-   *
-   * Both happen after the exit animation, not before: unmounting first and
-   * animating nothing is what "it just disappears" looks like.
+   * The chat it was covering never moved — picking an ask or tapping off it
+   * changes nothing but the list — so there is nothing to restore underneath.
+   * The unmount waits for the exit animation for the same reason the old
+   * sheet's did: unmounting first and animating nothing is what "it just
+   * disappears" looks like.
    */
-  const closeLayer = useCallback(() => {
+  const closeList = useCallback(() => {
     if (exitTimer.current !== null) return;
-    setClosing(true);
+    setListClosing(true);
     exitTimer.current = window.setTimeout(() => {
       exitTimer.current = null;
-      setClosing(false);
-      setOpen(false);
-      setSharing(false);
-      setShareWanted(null);
-      navigate(askPathFor());
+      setListClosing(false);
+      setListOpen(false);
     }, EXIT_MS);
-  }, [navigate]);
+  }, []);
 
   // A page that goes away mid-exit must not come back to set state on itself.
   useEffect(() => () => {
     if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
   }, []);
+
+  // Growing past the breakpoint brings the sidebar with it, and an overlay
+  // raised below the line would be a list standing in for a list that is now
+  // on screen beside the chat.
+  useEffect(() => {
+    if (wide && listOpen) {
+      if (exitTimer.current !== null) {
+        window.clearTimeout(exitTimer.current);
+        exitTimer.current = null;
+      }
+      setListClosing(false);
+      setListOpen(false);
+    }
+  }, [wide, listOpen]);
 
   // ── References ────────────────────────────────────────────────────────────
 
@@ -806,7 +819,9 @@ export default function ResearchPage({
     setActiveId(id);
     setLastCost(null);
     setError(null);
-    raiseLayer();
+    // The overlay, if it is what the pick came from, goes down behind the
+    // conversation that opened — the chat is already showing it.
+    closeList();
     // Keeps the address bar honest about which thread is open, so reloading or
     // sharing gets you this one. `navigate` no-ops when the URL already matches,
     // which is the case when this ran *because* of the URL changing.
@@ -818,7 +833,7 @@ export default function ResearchPage({
       setError('Could not open that thread.');
       setMessages([]);
     }
-  }, [navigate, raiseLayer]);
+  }, [navigate, closeList]);
 
   useEffect(() => {
     if (threadId && threadId !== activeId) openThread(threadId);
@@ -892,10 +907,6 @@ export default function ResearchPage({
       setStreaming(null);
       setMessages([]);
       setLastCost(null);
-      // Before the round trip, not after it. A starter chip or an article's
-      // Explore button should put you in the conversation immediately; the
-      // thread it is about arrives a moment later.
-      raiseLayer();
       // The old thread goes with its transcript. Clearing one without the other
       // would leave a blank page still pointed at the thread that was open, and
       // if the create below fails that is where the next follow-up would
@@ -940,7 +951,6 @@ export default function ResearchPage({
         setThreads(prev => [thread, ...prev]);
         setActiveId(thread.id);
         setMessages(msgs);
-        raiseLayer();
         clearDraftIfSent();
         clearRefs();
         // Put the thread's own address in the bar, replacing whatever got us
@@ -962,7 +972,7 @@ export default function ResearchPage({
     } finally {
       setBusy(false);
     }
-  }, [activeId, busy, streaming, runReply, navigate, raiseLayer]);
+  }, [activeId, busy, streaming, runReply, navigate]);
 
   /**
    * A `?ref=` URL, as the chip it has to become.
@@ -1084,7 +1094,6 @@ export default function ResearchPage({
         }
         return merged;
       });
-      raiseLayer();
       inputRef.current?.focus();
       // Spend the instruction: without this a reload attaches the same article
       // again, and the thread that was open would drop out of the address bar.
@@ -1094,7 +1103,7 @@ export default function ResearchPage({
     // activeId is read to keep the address bar pointed at the open thread, not
     // to re-run this — the key guard above owns when it fires.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seedRefsKey, seedKey, resolveRefs, navigate, raiseLayer]);
+  }, [seedRefsKey, seedKey, resolveRefs, navigate]);
 
   /**
    * Keep the newest turn in view while it writes.
@@ -1127,7 +1136,10 @@ export default function ResearchPage({
       box.removeEventListener('scroll', onScroll);
       ro.disconnect();
     };
-  }, [open]);
+    // The transcript is mounted for the life of the page now — the chat is the
+    // page — so there is nothing to re-attach when a conversation opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // A conversation just opened is one you want the end of, whatever you were
   // doing in the last one.
@@ -1140,10 +1152,9 @@ export default function ResearchPage({
   // ── Thread actions ────────────────────────────────────────────────────────
 
   /**
-   * Everything about the open thread, cleared — but not whether the sheet is
-   * up. Deleting a thread from the index and starting a new one are the same
-   * clearing-up and two different intentions about where to be next, so the
-   * layer is the caller's to raise or put down.
+   * Everything about the open thread, cleared. Deleting a thread from the list
+   * and starting a new one are the same clearing-up, and neither has a layer
+   * to raise or put down any more — the chat is the page.
    */
   function clearThread() {
     cancelRef.current?.();
@@ -1162,66 +1173,28 @@ export default function ResearchPage({
 
   function newThread() {
     clearThread();
-    raiseLayer();
-    // The composer is the only thing on an empty sheet, so it is what the sheet
-    // was opened for.
+    // The composer is the only thing in an empty chat, so it is what the
+    // button was pressed for.
     setTimeout(() => inputRef.current?.focus(), 0);
   }
 
 
   /**
-   * Escape puts the sheet down.
+   * Escape puts the Previous asks overlay down.
    *
    * Escape is claimed by the innermost thing that has a use for it, in this
    * order: a half-typed /reference (handled on the textarea, which sees the key
    * first), then the share dialog (its own listener), then this. So the guard
-   * is only about the dialog — without it one press would close both, and the
-   * conversation would vanish out from under a decision about publishing it.
-   *
+   * is only about the dialog — without it one press would close both.
    */
   useEffect(() => {
-    if (!open) return;
+    if (!listOpen) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !sharing) closeLayer();
+      if (e.key === 'Escape' && !sharing) closeList();
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, sharing, closeLayer]);
-
-  /**
-   * The page holds still under an open conversation, and comes back to where it
-   * was when the conversation is put down.
-   *
-   * The card is laid on the panel, at the panel's own position on the page —
-   * which means two things follow. The panel has to be in view before the card
-   * lands on it, or a conversation opened from the foot of a long index appears
-   * somewhere above the top of the screen. And the page must not then scroll,
-   * or the conversation slides away while you are reading it. (The index behind
-   * has grown with its content since it stopped scrolling inside itself, so
-   * there is now real page to scroll — which is how this became a problem.)
-   *
-   * Freezing costs nothing here: the rail is sticky and stays exactly where it
-   * is, still visible and still clickable beside the card, which is the part
-   * that had to survive. What is out of reach is the footer.
-   *
-   * Full screen none of it applies — the card is fixed to the window and the
-   * page under it is not on show — except the freeze, which matters more there
-   * than anywhere.
-   */
-  useEffect(() => {
-    if (!open) return;
-    const from = window.scrollY;
-    // scroll-margin-top on .wrap keeps this clear of the shell bar.
-    if (!fullscreen) wrapRef.current?.scrollIntoView({ block: 'start' });
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      // After the unfreeze, in that order: the page has no scroll range to
-      // restore into while it is still frozen.
-      if (!fullscreen) window.scrollTo({ top: from });
-    };
-  }, [open, fullscreen]);
+  }, [listOpen, sharing, closeList]);
 
   async function commitRename(id: string) {
     const title = renameText.trim();
@@ -1234,13 +1207,10 @@ export default function ResearchPage({
   async function handleDelete(id: string) {
     setConfirmDelete(null);
     setThreads(prev => prev.filter(t => t.id !== id));
-    // Deliberately not newThread(): deleting a card from the index is not a
+    // Deliberately not newThread(): deleting a card from the list is not a
     // request to start writing, and answering a tap on an × by throwing the
     // reader into a blank composer is a strange way to read one.
-    if (id === activeId) {
-      clearThread();
-      setOpen(false);
-    }
+    if (id === activeId) clearThread();
     try { await deleteThread(id); } catch { loadThreads(); }
   }
 
@@ -1334,467 +1304,495 @@ export default function ResearchPage({
   const headingHref = active?.sourceUrl || '';
   const openSource = headingHref && onOpenArticle ? () => onOpenArticle(headingHref) : null;
 
-  return (
-    <div className={styles.wrap} ref={wrapRef}>
-      {/* ── The bottom card ──
-          Every conversation you have kept, at a size you can read, on a frosted
-          panel cut from the same glass as the bookmarks rail beside it — so the
-          two read as two panels of one app rather than a rail and a bare page.
-
-          It stays mounted and in flow under the sheet, which is what makes the
-          sheet legible as a card on top of it: you can see what it is resting
-          on along two edges, and dimly through the glass everywhere else. */}
-      <div
-        className={`${styles.index} ${open ? styles.indexUnder : ''}`}
-        aria-hidden={open || undefined}
-      >
-        <header className={styles.indexHead}>
-          <div className={styles.indexHeadText}>
-            <h1 className={styles.indexTitle}>Previous asks</h1>
-            <p className={styles.indexSub}>
-              Everything you have asked, kept. Open one to carry it on, or condense it
-              into a post.
-            </p>
-          </div>
-          <button className={styles.primaryBtn} onClick={newThread}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-              <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            New ask
-          </button>
-        </header>
-
-        {error && !open && <div className={styles.error}>{error}</div>}
-
-        {threads.length === 0 ? (
-          <div className={styles.indexEmpty}>
-            <NewtMark className={styles.blankMark} />
-            <p className={styles.blankLead}>Nothing here yet</p>
-            <p className={styles.blankSub}>
-              Ask something and Newt keeps the whole conversation — the questions, the
-              answers, and the articles from your own feed that went into them.
-            </p>
-            <div className={styles.starters}>
-              {STARTERS.map(s => (
-                <button key={s} className={styles.starter} onClick={() => ask(s, { fresh: true })}>
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div className={styles.threadGrid}>
-            {threads.map(t => {
-              const domain = domainOf(t.sourceUrl);
-              const shared = t.visibility !== 'private';
-              return (
-                <div
-                  key={t.id}
-                  className={`${styles.convCard} ${t.id === activeId && open ? styles.convActive : ''}`}
-                >
-                  {renaming === t.id ? (
-                    <input
-                      className={styles.renameInput}
-                      value={renameText}
-                      autoFocus
-                      onChange={e => setRenameText(e.target.value)}
-                      onBlur={() => commitRename(t.id)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') commitRename(t.id);
-                        if (e.key === 'Escape') setRenaming(null);
-                      }}
-                    />
-                  ) : (
-                    <button
-                      className={styles.convOpen}
-                      onClick={() => openThread(t.id)}
-                      onDoubleClick={() => { setRenaming(t.id); setRenameText(t.title); }}
-                      title={t.title}
-                    >
-                      <span className={styles.convTitle}>{t.title}</span>
-                      <span className={styles.convMeta}>
-                        {domain && (
-                          <img
-                            className={styles.convFavicon}
-                            src={faviconUrl(domain)}
-                            alt=""
-                            onError={hideBroken}
-                          />
-                        )}
-                        {domain && <span className={styles.convSource}>{domain}</span>}
-                        {domain && <span className={styles.cardDot}>·</span>}
-                        {relTime(t.updatedAt)}
-                      </span>
-                    </button>
-                  )}
-
-                  <div className={styles.convTools}>
-                    {/* Who can see it, said on the card rather than buried one
-                        click inside the conversation. It doubles as the way in:
-                        "is this shared?" and "share this" are the same question
-                        asked a moment apart, and they should not live in two
-                        different places. */}
-                    <button
-                      className={`${styles.convShare} ${shared ? styles.convShared : ''}`}
-                      onClick={() => { setShareWanted(t.id); openThread(t.id); }}
-                      title={shared
-                        ? 'Change who can see this, or copy the link'
-                        : 'Choose who can see this conversation'}
-                    >
-                      {shared ? VIS_META[t.visibility].icon : <ShareIcon />}
-                      {shared ? (t.visibility === 'public' ? 'Public' : 'Friends') : 'Share'}
-                    </button>
-
-                    {confirmDelete === t.id ? (
-                      <span className={styles.confirmRow}>
-                        <button className={styles.dangerBtn} onClick={() => handleDelete(t.id)}>Delete</button>
-                        <button className={styles.ghostBtn} onClick={() => setConfirmDelete(null)}>No</button>
-                      </span>
-                    ) : (
-                      <button
-                        className={styles.convDelete}
-                        aria-label={`Delete ${t.title}`}
-                        onClick={() => setConfirmDelete(t.id)}
-                      >
-                        Delete
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-      </div>
-
-      {/* ── The top card ──
-          The conversation, laid over the index and inset from its top and left
-          edges so the panel underneath goes on showing along two of them. That
-          offset is the whole affordance: it says there is something under this,
-          which is what makes clicking off the sheet an obvious way back rather
-          than a thing you have to be told.
-
-          Positioned inside this column rather than over the window, so the rail
-          and the shell bar are never covered — the point of a stack of cards is
-          that the rest of the desk is still there. Below FULLSCREEN there is no
-          rail and no room for a stack, so it goes to <body> and takes the whole
-          screen instead; see maybePortal for why that move is required rather
-          than tidy. */}
-      {open && maybePortal(fullscreen, (
-        <div
-          className={`${styles.layer} ${closing ? styles.layerClosing : ''}`}
-          /* mousedown rather than click: a selection that starts inside the
-             transcript and ends outside it is a drag, not a dismissal, and
-             `click` fires on the backdrop for exactly that gesture. */
-          onMouseDown={e => { if (e.target === e.currentTarget) closeLayer(); }}
-        >
-          <section
-            className={styles.sheet}
-            role="dialog"
-            aria-modal="true"
-            aria-label={active ? active.title : 'New ask'}
+  /**
+   * The kept conversations, as rows.
+   *
+   * One list, two places it can stand: the sidebar beside the chat above the
+   * breakpoint, the overlay below it. The same cards either way — the thing
+   * you click is the conversation, the tools under it are share and delete —
+   * so there is one implementation of what a row means, and the two places
+   * differ only in where they stand.
+   */
+  const threadList = threads.length === 0 ? (
+    <div className={styles.listEmpty}>
+      <p className={styles.blankLead}>Nothing kept yet</p>
+      <p className={styles.blankSub}>
+        Ask something and Newt keeps the whole conversation — the questions, the
+        answers, and the articles from your own feed that went into them.
+      </p>
+    </div>
+  ) : (
+    <div className={styles.threadList}>
+      {threads.map(t => {
+        const domain = domainOf(t.sourceUrl);
+        const shared = t.visibility !== 'private';
+        return (
+          <div
+            key={t.id}
+            className={`${styles.convCard} ${t.id === activeId ? styles.convActive : ''}`}
           >
-            <header className={styles.head}>
-              <div className={styles.headText}>
-                {/* The heading is the article, where there is one. */}
-                <h1 className={styles.heading}>
-                  {openSource ? (
-                    <button className={styles.headingLink} onClick={openSource} title={`Read ${headingText}`}>
-                      {headingText}
-                    </button>
-                  ) : headingHref ? (
-                    <a
-                      className={styles.headingLink}
-                      href={headingHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={`Read ${headingText}`}
-                    >
-                      {headingText}
-                    </a>
-                  ) : headingText}
-                </h1>
-                {/* Publisher only — the article's own name is the thread title
-                    above, and the card below is where the rest of it is. */}
-                {headingHref && (
-                  <a className={styles.sourceLink} href={headingHref} target="_blank" rel="noopener noreferrer">
+            {renaming === t.id ? (
+              <input
+                className={styles.renameInput}
+                value={renameText}
+                autoFocus
+                onChange={e => setRenameText(e.target.value)}
+                onBlur={() => commitRename(t.id)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') commitRename(t.id);
+                  if (e.key === 'Escape') setRenaming(null);
+                }}
+              />
+            ) : (
+              <button
+                className={styles.convOpen}
+                onClick={() => openThread(t.id)}
+                onDoubleClick={() => { setRenaming(t.id); setRenameText(t.title); }}
+                title={t.title}
+              >
+                <span className={styles.convTitle}>{t.title}</span>
+                <span className={styles.convMeta}>
+                  {domain && (
                     <img
-                      className={styles.sourceLinkIcon}
-                      src={faviconUrl(domainOf(headingHref))}
+                      className={styles.convFavicon}
+                      src={faviconUrl(domain)}
                       alt=""
                       onError={hideBroken}
                     />
-                    {domainOf(headingHref) || active?.sourceTitle}
-                  </a>
-                )}
-              </div>
+                  )}
+                  {domain && <span className={styles.convSource}>{domain}</span>}
+                  {domain && <span className={styles.cardDot}>·</span>}
+                  {relTime(t.updatedAt)}
+                </span>
+              </button>
+            )}
 
-              {/* Only once there is an answer to share. An empty thread has
-                  nothing in it, and the server refuses to widen one anyway. */}
-              {active && canShare && (
+            <div className={styles.convTools}>
+              {/* Who can see it, said on the card rather than buried one
+                  click inside the conversation. It doubles as the way in:
+                  "is this shared?" and "share this" are the same question
+                  asked a moment apart, and they should not live in two
+                  different places. */}
+              <button
+                className={`${styles.convShare} ${shared ? styles.convShared : ''}`}
+                onClick={() => { setShareWanted(t.id); openThread(t.id); }}
+                title={shared
+                  ? 'Change who can see this, or copy the link'
+                  : 'Choose who can see this conversation'}
+              >
+                {shared ? VIS_META[t.visibility].icon : <ShareIcon />}
+                {shared ? (t.visibility === 'public' ? 'Public' : 'Friends') : 'Share'}
+              </button>
+
+              {confirmDelete === t.id ? (
+                <span className={styles.confirmRow}>
+                  <button className={styles.dangerBtn} onClick={() => handleDelete(t.id)}>Delete</button>
+                  <button className={styles.ghostBtn} onClick={() => setConfirmDelete(null)}>No</button>
+                </span>
+              ) : (
                 <button
-                  className={active.visibility === 'private' ? styles.shareBtn : styles.sharedBtn}
-                  onClick={() => setSharing(true)}
-                  title={active.visibility === 'private'
-                    ? 'Choose who can see this conversation'
-                    : 'Shared — change who can see it, or copy the link'}
+                  className={styles.convDelete}
+                  aria-label={`Delete ${t.title}`}
+                  onClick={() => setConfirmDelete(t.id)}
                 >
-                  {active.visibility === 'private'
-                    ? <ShareIcon />
-                    : VIS_META[active.visibility].icon}
-                  {active.visibility === 'private'
-                    ? 'Share'
-                    : active.visibility === 'public' ? 'Public' : 'Friends'}
+                  Delete
                 </button>
               )}
-              {canCondense && (
-                <button className={styles.primaryBtn} onClick={handleCondense} disabled={condensing}>
-                  {condensing ? 'Condensing…' : 'Condense into a post'}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <div className={styles.wrap}>
+      {/* ── Previous asks, beside the chat ──
+          The bookmarks rail's own width and glass, because it is the same
+          kind of thing: a list of places, standing beside the page, that
+          stays put wherever the reading goes. Above the breakpoint it stands;
+          below it, the chat header's button raises the same list over the
+          conversation instead. */}
+      {wide && (
+        <aside className={styles.sidebar} aria-label="Previous asks">
+          <header className={styles.sidebarHead}>
+            <h2 className={styles.sidebarTitle}>Previous asks</h2>
+            <button className={styles.primaryBtn} onClick={newThread}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+                <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              New ask
+            </button>
+          </header>
+          {threadList}
+        </aside>
+      )}
+
+      {/* ── The chat window ──
+          The page itself: header, transcript, composer, filling the room
+          under the shell bar. The transcript is the only part that scrolls —
+          a conversation is read top to bottom and typed into at the foot,
+          and neither end of it should be able to leave the window. */}
+      <section
+        className={styles.chat}
+        aria-label={active ? active.title : 'New ask'}
+      >
+        <header className={styles.head}>
+          {/* The list's way in below the breakpoint, where the sidebar has no
+              column to stand in. Above it this button does not exist — the
+              list is already beside the chat, and a button that opens what is
+              already on screen is a button nobody presses twice. */}
+          {!wide && (
+            <button
+              type="button"
+              className={styles.listBtn}
+              onClick={raiseList}
+              aria-haspopup="dialog"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2" strokeLinecap="round" aria-hidden>
+                <line x1="4" y1="6" x2="20" y2="6" />
+                <line x1="4" y1="12" x2="20" y2="12" />
+                <line x1="4" y1="18" x2="14" y2="18" />
+              </svg>
+              Previous asks
+            </button>
+          )}
+          <div className={styles.headText}>
+            {/* The heading is the article, where there is one. */}
+            <h1 className={styles.heading}>
+              {openSource ? (
+                <button className={styles.headingLink} onClick={openSource} title={`Read ${headingText}`}>
+                  {headingText}
                 </button>
-              )}
-              {/* A close rather than a back arrow. Back is a claim about where
-                  you came from, and you may well have arrived here from an
-                  article's Ask button rather than from the index; putting
-                  the card down is true either way. Clicking off the sheet does
-                  the same, but a stack with no visible way to take the top card
-                  off is a stack people learn to distrust. */}
-              <CloseButton onClick={closeLayer} label="Close this conversation" />
-            </header>
+              ) : headingHref ? (
+                <a
+                  className={styles.headingLink}
+                  href={headingHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`Read ${headingText}`}
+                >
+                  {headingText}
+                </a>
+              ) : headingText}
+            </h1>
+            {/* Publisher only — the article's own name is the thread title
+                above, and the card below is where the rest of it is. */}
+            {headingHref && (
+              <a className={styles.sourceLink} href={headingHref} target="_blank" rel="noopener noreferrer">
+                <img
+                  className={styles.sourceLinkIcon}
+                  src={faviconUrl(domainOf(headingHref))}
+                  alt=""
+                  onError={hideBroken}
+                />
+                {domainOf(headingHref) || active?.sourceTitle}
+              </a>
+            )}
+          </div>
 
-            {error && <div className={styles.error}>{error}</div>}
+          {/* Only once there is an answer to share. An empty thread has
+              nothing in it, and the server refuses to widen one anyway. */}
+          {active && canShare && (
+            <button
+              className={active.visibility === 'private' ? styles.shareBtn : styles.sharedBtn}
+              onClick={() => setSharing(true)}
+              title={active.visibility === 'private'
+                ? 'Choose who can see this conversation'
+                : 'Shared — change who can see it, or copy the link'}
+            >
+              {active.visibility === 'private'
+                ? <ShareIcon />
+                : VIS_META[active.visibility].icon}
+              {active.visibility === 'private'
+                ? 'Share'
+                : active.visibility === 'public' ? 'Public' : 'Friends'}
+            </button>
+          )}
+          {canCondense && (
+            <button className={styles.primaryBtn} onClick={handleCondense} disabled={condensing}>
+              {condensing ? 'Condensing…' : 'Condense into a post'}
+            </button>
+          )}
+          {/* A new conversation, from inside one. The stack this replaced had
+              a close button here, because putting the card down was the only
+              way back to the index; the way back now is this — the chat
+              empties, and the thread it leaves stays in the list. */}
+          <button
+            type="button"
+            className={styles.headNewBtn}
+            onClick={newThread}
+            title="New ask"
+            aria-label="New ask"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+              <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+          </button>
+        </header>
 
-            <div className={styles.transcript} ref={scrollRef}>
-              <div className={styles.transcriptInner} ref={scrollInnerRef}>
-                {/* Pinned above the first question: what the conversation is about,
-                    with a way back into it. */}
-                {active?.sourceUrl && (
-                  <SourceCard
-                    key={active.sourceUrl}
-                    url={active.sourceUrl}
-                    title={active.sourceTitle}
+        {error && <div className={styles.error}>{error}</div>}
+
+        <div className={styles.transcript} ref={scrollRef}>
+          <div className={styles.transcriptInner} ref={scrollInnerRef}>
+            {/* Pinned above the first question: what the conversation is about,
+                with a way back into it. */}
+            {active?.sourceUrl && (
+              <SourceCard
+                key={active.sourceUrl}
+                url={active.sourceUrl}
+                title={active.sourceTitle}
+                onOpen={onOpenArticle}
+              />
+            )}
+
+            {messages.length === 0 && !streaming && (
+              <div className={styles.blank}>
+                <NewtMark className={styles.blankMark} />
+                <p className={styles.blankLead}>What are you looking into?</p>
+                <p className={styles.blankSub}>
+                  Ask a question and Newt will keep the whole conversation. When you have
+                  what you need, condense it into a post.
+                </p>
+                <div className={styles.starters}>
+                  {STARTERS.map(s => (
+                    <button key={s} className={styles.starter} onClick={() => ask(s, { refs })}>
+                      {s}
+                    </button>
+                  ))}
+                </div>
+                <p className={styles.blankTip}>
+                  Type <code>/reference</code> to put one of your own articles in front of it.
+                </p>
+              </div>
+            )}
+
+            {messages.map(m => (
+              <article key={m.id} className={m.role === 'user' ? styles.turnUser : styles.turnAssistant}>
+                <div className={styles.turnRole}>
+                  <span className={styles.roleMark} aria-hidden />
+                  {m.role === 'user' ? 'You' : 'Newt'}
+                </div>
+                {/* Above the answer, in the same place they appeared while it
+                    was streaming — so the layout does not shuffle the moment
+                    the turn is saved. */}
+                {m.role === 'assistant' && (
+                  <FeedSources
+                    sources={m.sources}
                     onOpen={onOpenArticle}
+                    onSave={onSaveSource ? saveCitedSource : undefined}
+                    savedUrls={savedSources}
+                    onAskAbout={askAboutSource}
                   />
                 )}
-
-                {messages.length === 0 && !streaming && (
-                  <div className={styles.blank}>
-                    <NewtMark className={styles.blankMark} />
-                    <p className={styles.blankLead}>What are you looking into?</p>
-                    <p className={styles.blankSub}>
-                      Ask a question and Newt will keep the whole conversation. When you have
-                      what you need, condense it into a post.
-                    </p>
-                    <div className={styles.starters}>
-                      {STARTERS.map(s => (
-                        <button key={s} className={styles.starter} onClick={() => ask(s, { refs })}>
-                          {s}
-                        </button>
-                      ))}
-                    </div>
-                    <p className={styles.blankTip}>
-                      Type <code>/reference</code> to put one of your own articles in front of it.
-                    </p>
-                  </div>
+                <div className={styles.turnBody}>
+                  {m.role === 'user'
+                    ? <p className={styles.userText}>{m.body}</p>
+                    : <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.body}</ReactMarkdown>}
+                </div>
+                {/* On a question, `sources` is what /reference attached — what
+                    the reader put in front of the model rather than what it
+                    went and found. Under the question, since that is where it
+                    was said. */}
+                {m.role === 'user' && (
+                  <AttachedRefs refs={m.sources} onOpen={onOpenArticle} />
                 )}
+              </article>
+            ))}
 
-                {messages.map(m => (
-                  <article key={m.id} className={m.role === 'user' ? styles.turnUser : styles.turnAssistant}>
-                    <div className={styles.turnRole}>
-                      <span className={styles.roleMark} aria-hidden />
-                      {m.role === 'user' ? 'You' : 'Newt'}
-                    </div>
-                    {/* Above the answer, in the same place they appeared while it
-                        was streaming — so the layout does not shuffle the moment
-                        the turn is saved. */}
-                    {m.role === 'assistant' && (
-                      <FeedSources
-                        sources={m.sources}
-                        onOpen={onOpenArticle}
-                        onSave={onSaveSource ? saveCitedSource : undefined}
-                        savedUrls={savedSources}
-                        onAskAbout={askAboutSource}
-                      />
+            {streaming && (
+              <article className={styles.turnAssistant}>
+                <div className={styles.turnRole}>
+                  <span className={styles.roleMark} aria-hidden />
+                  Newt
+                </div>
+                {/* Shown as soon as the feed search comes back, before the
+                    answer starts. It explains the pause, and it is the part
+                    that makes a claim about last week checkable. */}
+                <FeedSources
+                  sources={streaming.sources}
+                  onOpen={onOpenArticle}
+                  onSave={onSaveSource ? saveCitedSource : undefined}
+                  savedUrls={savedSources}
+                  onAskAbout={askAboutSource}
+                />
+                <div className={styles.turnBody}>
+                  {streaming.text
+                    ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{streaming.text}</ReactMarkdown>
+                    : (
+                      <p className={styles.thinking}>
+                        <span className={styles.dots} aria-hidden>
+                          <span className={styles.dot} />
+                          <span className={styles.dot} />
+                          <span className={styles.dot} />
+                        </span>
+                        Thinking…
+                      </p>
                     )}
-                    <div className={styles.turnBody}>
-                      {m.role === 'user'
-                        ? <p className={styles.userText}>{m.body}</p>
-                        : <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.body}</ReactMarkdown>}
-                    </div>
-                    {/* On a question, `sources` is what /reference attached — what
-                        the reader put in front of the model rather than what it
-                        went and found. Under the question, since that is where it
-                        was said. */}
-                    {m.role === 'user' && (
-                      <AttachedRefs refs={m.sources} onOpen={onOpenArticle} />
-                    )}
-                  </article>
-                ))}
+                  {streaming.error && <div className={styles.error}>{streaming.error}</div>}
+                </div>
+              </article>
+            )}
 
-                {streaming && (
-                  <article className={styles.turnAssistant}>
-                    <div className={styles.turnRole}>
-                      <span className={styles.roleMark} aria-hidden />
-                      Newt
-                    </div>
-                    {/* Shown as soon as the feed search comes back, before the
-                        answer starts. It explains the pause, and it is the part
-                        that makes a claim about last week checkable. */}
-                    <FeedSources
-                      sources={streaming.sources}
-                      onOpen={onOpenArticle}
-                      onSave={onSaveSource ? saveCitedSource : undefined}
-                      savedUrls={savedSources}
-                      onAskAbout={askAboutSource}
-                    />
-                    <div className={styles.turnBody}>
-                      {streaming.text
-                        ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{streaming.text}</ReactMarkdown>
-                        : (
-                          <p className={styles.thinking}>
-                            <span className={styles.dots} aria-hidden>
-                              <span className={styles.dot} />
-                              <span className={styles.dot} />
-                              <span className={styles.dot} />
-                            </span>
-                            Thinking…
-                          </p>
-                        )}
-                      {streaming.error && <div className={styles.error}>{streaming.error}</div>}
-                    </div>
-                  </article>
-                )}
+            {/* Under the finished answer rather than beside the composer: it is
+                a fact about the turn that just happened, and it disappears the
+                moment the next one starts. */}
+            {!streaming && lastCost !== null && (
+              <p className={styles.cost}>
+                That answer cost about {lastCost < 0.01 ? 'less than $0.01' : `$${lastCost.toFixed(2)}`}
+              </p>
+            )}
 
-                {/* Under the finished answer rather than beside the composer: it is
-                    a fact about the turn that just happened, and it disappears the
-                    moment the next one starts. */}
-                {!streaming && lastCost !== null && (
-                  <p className={styles.cost}>
-                    That answer cost about {lastCost < 0.01 ? 'less than $0.01' : `$${lastCost.toFixed(2)}`}
-                  </p>
-                )}
+          </div>
+        </div>
 
+        {/* Follow-ups and the composer travel together, along the foot of the
+            window. Apart, the chips sat in flow beneath a sticky composer —
+            which put them off the bottom of the page until you scrolled all
+            the way down, and half-covered on the way there. */}
+        <div className={styles.dock}>
+          {/* The follow-up directions from the last answer: the model's own
+              suggestions for where to take it next. They send on click rather
+              than filling the composer — they are already whole questions, and
+              a chip you have to click and then confirm is two clicks for the
+              thing the page is for. What is in the composer is left alone, so
+              a half-typed question of your own survives the detour. */}
+          {latestSuggestions.length > 0 && refTerm === null && (
+            <div className={styles.suggestions}>
+              <span className={styles.suggestionsLabel}>Next</span>
+              {latestSuggestions.map((s, i) => (
+                <button key={i} className={styles.suggestion} onClick={() => ask(s, { refs })}>
+                  {s}
+                  <svg className={styles.suggestionArrow} width="11" height="11" viewBox="0 0 24 24"
+                    fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"
+                    strokeLinejoin="round" aria-hidden>
+                    <line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" />
+                  </svg>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* The /reference picker, over the composer that is driving it.
+              Typing the command is the only way in — the button beside the
+              input types it for you rather than opening a second kind of
+              search, so there is one code path and the command gets taught in
+              passing. */}
+          {refTerm !== null && (
+            <div className={styles.picker}>
+              <span className={styles.pickerLabel}>
+                {refs.length >= MAX_REFS
+                  ? `That's ${MAX_REFS} articles — remove one to attach another`
+                  : 'Attach something you have saved, written or subscribed to'}
+              </span>
+              {refs.length < MAX_REFS && refSuggestions.map(s => (
+                <button key={s.url} className={styles.pickerRow} onClick={() => attachRef(s)}>
+                  <img
+                    className={styles.pickerFavicon}
+                    src={faviconUrl(domainOf(s.url))}
+                    alt=""
+                    onError={hideBroken}
+                  />
+                  <span className={styles.pickerTitle}>{s.title || s.url}</span>
+                  <span className={styles.pickerSource}>{s.source || domainOf(s.url)}</span>
+                </button>
+              ))}
+              {refs.length < MAX_REFS && refSuggestions.length === 0 && (
+                <span className={styles.pickerEmpty}>
+                  {refTerm.length < 2
+                    ? 'Type part of a headline…'
+                    : 'Nothing saved or subscribed matches that.'}
+                </span>
+              )}
+            </div>
+          )}
+
+          <AttachedRefs refs={refs} onRemove={detachRef} />
+
+          <form className={styles.composer} onSubmit={handleSubmit}>
+            <div className={styles.inputWrap}>
+              {/* The field's height comes from this wrapper's ::after, which
+                  holds the same text with the same metrics — see .grow in the
+                  stylesheet. `data-value` is the whole mechanism: React keeps
+                  it in step with the textarea, and CSS does the rest. */}
+              <div className={styles.grow} data-value={draft}>
+                <textarea
+                  ref={inputRef}
+                  className={styles.input}
+                  value={draft}
+                  onChange={e => setDraft(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  rows={1}
+                  placeholder={active ? 'Ask a follow-up…' : 'How is AI changing health care?'}
+                  disabled={busy}
+                />
               </div>
+              <button
+                type="button"
+                className={styles.attachBtn}
+                // Appended, not assigned: the button types the command for
+                // you, and typing it should no more discard a half-written
+                // question than typing it yourself would.
+                onClick={() => {
+                  setDraft(prev => (prev.trim() ? `${prev.trimEnd()} /reference ` : '/reference '));
+                  inputRef.current?.focus();
+                }}
+                disabled={busy || refs.length >= MAX_REFS}
+                title="Reference an article (/reference)"
+                aria-label="Reference an article"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+                </svg>
+              </button>
             </div>
+            {streaming ? (
+              <button
+                type="button"
+                className={styles.stopBtn}
+                onClick={() => { cancelRef.current?.(); cancelRef.current = null; setStreaming(null); }}
+              >
+                Stop
+              </button>
+            ) : (
+              <button type="submit" className={styles.sendBtn} disabled={busy || !draft.trim()}>
+                {refTerm === null ? 'Ask' : 'Attach'}
+              </button>
+            )}
+          </form>
+        </div>
+      </section>
 
-            {/* Follow-ups and the composer travel together, along the foot of the
-                sheet. Apart, the chips sat in flow beneath a sticky composer —
-                which put them off the bottom of the page until you scrolled all
-                the way down, and half-covered on the way there. */}
-            <div className={styles.dock}>
-              {/* The follow-up directions from the last answer: the model's own
-                  suggestions for where to take it next. They send on click rather
-                  than filling the composer — they are already whole questions, and
-                  a chip you have to click and then confirm is two clicks for the
-                  thing the page is for. What is in the composer is left alone, so
-                  a half-typed question of your own survives the detour. */}
-              {latestSuggestions.length > 0 && refTerm === null && (
-                <div className={styles.suggestions}>
-                  <span className={styles.suggestionsLabel}>Next</span>
-                  {latestSuggestions.map((s, i) => (
-                    <button key={i} className={styles.suggestion} onClick={() => ask(s, { refs })}>
-                      {s}
-                      <svg className={styles.suggestionArrow} width="11" height="11" viewBox="0 0 24 24"
-                        fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"
-                        strokeLinejoin="round" aria-hidden>
-                        <line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" />
-                      </svg>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* The /reference picker, over the composer that is driving it.
-                  Typing the command is the only way in — the button beside the
-                  input types it for you rather than opening a second kind of
-                  search, so there is one code path and the command gets taught in
-                  passing. */}
-              {refTerm !== null && (
-                <div className={styles.picker}>
-                  <span className={styles.pickerLabel}>
-                    {refs.length >= MAX_REFS
-                      ? `That's ${MAX_REFS} articles — remove one to attach another`
-                      : 'Attach something you have saved, written or subscribed to'}
-                  </span>
-                  {refs.length < MAX_REFS && refSuggestions.map(s => (
-                    <button key={s.url} className={styles.pickerRow} onClick={() => attachRef(s)}>
-                      <img
-                        className={styles.pickerFavicon}
-                        src={faviconUrl(domainOf(s.url))}
-                        alt=""
-                        onError={hideBroken}
-                      />
-                      <span className={styles.pickerTitle}>{s.title || s.url}</span>
-                      <span className={styles.pickerSource}>{s.source || domainOf(s.url)}</span>
-                    </button>
-                  ))}
-                  {refs.length < MAX_REFS && refSuggestions.length === 0 && (
-                    <span className={styles.pickerEmpty}>
-                      {refTerm.length < 2
-                        ? 'Type part of a headline…'
-                        : 'Nothing saved or subscribed matches that.'}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              <AttachedRefs refs={refs} onRemove={detachRef} />
-
-              <form className={styles.composer} onSubmit={handleSubmit}>
-                <div className={styles.inputWrap}>
-                  {/* The field's height comes from this wrapper's ::after, which
-                      holds the same text with the same metrics — see .grow in the
-                      stylesheet. `data-value` is the whole mechanism: React keeps
-                      it in step with the textarea, and CSS does the rest. */}
-                  <div className={styles.grow} data-value={draft}>
-                    <textarea
-                      ref={inputRef}
-                      className={styles.input}
-                      value={draft}
-                      onChange={e => setDraft(e.target.value)}
-                      onKeyDown={handleKeyDown}
-                      rows={1}
-                      placeholder={active ? 'Ask a follow-up…' : 'How is AI changing health care?'}
-                      disabled={busy}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    className={styles.attachBtn}
-                    // Appended, not assigned: the button types the command for
-                    // you, and typing it should no more discard a half-written
-                    // question than typing it yourself would.
-                    onClick={() => {
-                      setDraft(prev => (prev.trim() ? `${prev.trimEnd()} /reference ` : '/reference '));
-                      inputRef.current?.focus();
-                    }}
-                    disabled={busy || refs.length >= MAX_REFS}
-                    title="Reference an article (/reference)"
-                    aria-label="Reference an article"
-                  >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                      <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
-                    </svg>
-                  </button>
-                </div>
-                {streaming ? (
-                  <button
-                    type="button"
-                    className={styles.stopBtn}
-                    onClick={() => { cancelRef.current?.(); cancelRef.current = null; setStreaming(null); }}
-                  >
-                    Stop
-                  </button>
-                ) : (
-                  <button type="submit" className={styles.sendBtn} disabled={busy || !draft.trim()}>
-                    {refTerm === null ? 'Ask' : 'Attach'}
-                  </button>
-                )}
-              </form>
-            </div>
-          </section>
+      {/* ── Previous asks, over the chat ──
+          The narrow widths' list: raised by the header's button, put down by
+          picking an ask, tapping off it, or Escape. Below FULLSCREEN it goes
+          to <body> like every other overlay in the app, because fixed is only
+          fixed to the window while no ancestor carries a transform — and the
+          shell's body grid does. */}
+      {!wide && listOpen && maybePortal(fullscreen, (
+        <div
+          className={`${styles.drawerLayer} ${listClosing ? styles.drawerClosing : ''}`}
+          /* mousedown rather than click: a selection that starts inside the
+             list and ends outside it is a drag, not a dismissal, and
+             `click` fires on the backdrop for exactly that gesture. */
+          onMouseDown={e => { if (e.target === e.currentTarget) closeList(); }}
+        >
+          <div
+            className={styles.drawer}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Previous asks"
+          >
+            <header className={styles.drawerHead}>
+              <h2 className={styles.drawerTitle}>Previous asks</h2>
+              <CloseButton onClick={closeList} label="Close" />
+            </header>
+            {threadList}
+          </div>
         </div>
       ))}
 
@@ -1815,9 +1813,9 @@ export default function ResearchPage({
           visibility={active.visibility}
           messages={messages}
           onChanged={v => {
-            // Patch both copies: the index reads the list, the sheet header
-            // reads the active thread, and they must not disagree about
-            // whether this conversation is shared.
+            // Patch both copies: the list reads it, the chat header reads
+            // the active thread, and they must not disagree about whether
+            // this conversation is shared.
             setThreads(ts => ts.map(t => (t.id === active.id ? { ...t, visibility: v } : t)));
           }}
           onClose={() => setSharing(false)}
