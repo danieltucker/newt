@@ -53,12 +53,44 @@ const MAX_SNIPPET_CHARS = 700;
 // It reads ArticleArchive now, where the number means what it says.
 const MAX_AGE_DAYS = 365;
 
+/**
+ * How recent "recent" is when the question is about recency itself.
+ *
+ * Three days first, because that is what "today", "this morning" and a Monday
+ * after a weekend actually span. If nothing lands in it the window widens once
+ * to a fortnight rather than answering empty: a reader asking "what did I
+ * miss" on a quiet fortnight still wants the newest things that exist, not a
+ * shrug. Both ends are capped by DIGEST_MAX - a digest is a slate to skim, not
+ * an archive dump.
+ */
+const DIGEST_WINDOWS_DAYS = [3, 14];
+const DIGEST_MAX = 10;
+
+/** How much of the reading list travels with an answer. */
+const READING_LIST_MAX = 6;
+
 export interface FeedHit {
   title: string;
   url: string;
   source: string;
   pubDate: string | null;
   snippet: string;
+}
+
+/**
+ * One saved article, from the reader's own reading list.
+ *
+ * A different kind of thing from a FeedHit: these are not evidence about the
+ * question so much as things the reader said they wanted to read. The prompt
+ * treats them accordingly - suggestions, never claims about what has been read.
+ */
+export interface ReadingListHit {
+  title: string;
+  url: string;
+  source: string;
+  snippet: string;
+  /** When it was saved, ISO. The only clock a reading list has. */
+  savedAt: string;
 }
 
 /** What the search did, for the caller to log. Never shown to the reader. */
@@ -193,18 +225,128 @@ export async function searchFeed(userId: string, queries: string[]): Promise<Fee
   const hits = [...byKey.values()]
     .sort((a, b) => b.rank - a.rank || dateValue(b.pubDate) - dateValue(a.pubDate))
     .slice(0, MAX_ARTICLES)
-    .map(row => {
-      const body = row.snippet || htmlToText(row.content || '');
-      return {
-        title: row.title,
-        url: row.link,
-        source: nameById.get(row.feedId) || '',
-        pubDate: row.pubDate ? row.pubDate.toISOString() : null,
-        snippet: body.slice(0, MAX_SNIPPET_CHARS),
-      };
-    });
+    .map(row => toHit(row, nameById));
 
   return { hits, failed };
+}
+
+/** One archive row becomes one hit, wherever it came from. */
+function toHit(row: SearchRow, nameById: Map<string, string>): FeedHit {
+  const body = row.snippet || htmlToText(row.content || '');
+  return {
+    title: row.title,
+    url: row.link,
+    source: nameById.get(row.feedId) || '',
+    pubDate: row.pubDate ? row.pubDate.toISOString() : null,
+    snippet: body.slice(0, MAX_SNIPPET_CHARS),
+  };
+}
+
+/**
+ * The newest articles across everything this user follows, newest first - what
+ * a digest question gets instead of keyword results.
+ *
+ * Same scope rule as the keyword search (their feeds' articles, nothing else,
+ * no outbound request), and the same archive table; only the ordering and the
+ * window differ. There is no ranking here because there is nothing to rank
+ * against: "what happened" is answered by recency and nothing else, and the
+ * model does the triaging from the slates it is handed.
+ *
+ * `focus` narrows a subject-bearing digest ("what happened in AI today") by
+ * keyword *within* the newest window - recency stays the ordering principle,
+ * the words only decide which of the recent things make the slate. A focus
+ * that matches nothing inside a window falls back to that window unfocused
+ * rather than to an older focused slate: yesterday's broad truth beats a
+ * fortnight ago's narrow one for a question asked about now.
+ */
+export async function latestFeed(userId: string, focus = ''): Promise<FeedHit[]> {
+  const { feedIds, nameById } = await subscribedFeeds(userId);
+  if (feedIds.length === 0) return [];
+
+  const tsq = focus.trim() ? toTsQuery(focus.trim(), 'any') : '';
+
+  const rowsFor = async (since: Date, restricted: boolean): Promise<SearchRow[]> => {
+    if (restricted && tsq) {
+      return prisma.$queryRaw<SearchRow[]>`
+        SELECT a."articleKey" AS "id", a."articleKey" AS "linkKey", a."title", a."link",
+               a."pubDate", a."snippet", a."content",
+               0 AS "rank",
+               (SELECT f."feedId" FROM "ArticleArchiveFeed" f
+                 WHERE f."articleKey" = a."articleKey"
+                   AND f."feedId" = ANY(${feedIds}::text[]) LIMIT 1) AS "feedId"
+        FROM "ArticleArchive" a
+        WHERE EXISTS (SELECT 1 FROM "ArticleArchiveFeed" f
+                       WHERE f."articleKey" = a."articleKey"
+                         AND f."feedId" = ANY(${feedIds}::text[]))
+          AND a."pubDate" >= ${since}
+          AND a."searchVector" @@ to_tsquery('english', ${tsq})
+        ORDER BY a."pubDate" DESC
+        LIMIT ${DIGEST_MAX}`;
+    }
+    return prisma.$queryRaw<SearchRow[]>`
+      SELECT a."articleKey" AS "id", a."articleKey" AS "linkKey", a."title", a."link",
+             a."pubDate", a."snippet", a."content",
+             0 AS "rank",
+             (SELECT f."feedId" FROM "ArticleArchiveFeed" f
+               WHERE f."articleKey" = a."articleKey"
+                 AND f."feedId" = ANY(${feedIds}::text[]) LIMIT 1) AS "feedId"
+      FROM "ArticleArchive" a
+      WHERE EXISTS (SELECT 1 FROM "ArticleArchiveFeed" f
+                     WHERE f."articleKey" = a."articleKey"
+                       AND f."feedId" = ANY(${feedIds}::text[]))
+        AND a."pubDate" >= ${since}
+      ORDER BY a."pubDate" DESC
+      LIMIT ${DIGEST_MAX}`;
+  };
+
+  for (const days of DIGEST_WINDOWS_DAYS) {
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    if (tsq) {
+      const narrowed = await rowsFor(since, true);
+      if (narrowed.length > 0) return narrowed.map(row => toHit(row, nameById));
+    }
+    const rows = await rowsFor(since, false);
+    if (rows.length > 0) return rows.map(row => toHit(row, nameById));
+  }
+  return [];
+}
+
+/**
+ * The reader's saved-but-unread articles, newest saves first.
+ *
+ * Purely a database read - no model call, no fetch - which is why it travels
+ * with every grounded answer rather than being searched for: "maybe suggest
+ * something from my reading list" costs one indexed query and the alternative
+ * is a suggestion engine that never mentions the shelf the reader deliberately
+ * filled. Anything already among the feed hits is dropped, so an article is
+ * never introduced twice under two names.
+ */
+export async function readingListHits(
+  userId: string,
+  excludeUrls: Iterable<string>,
+): Promise<ReadingListHit[]> {
+  const rows = await prisma.readingListItem.findMany({
+    // inLibrary false: the Library is where finished things go. The live list
+    // is the one with things still worth reading in it.
+    where: { userId, inLibrary: false },
+    orderBy: { savedAt: 'desc' },
+    // Read a wider net than we serve, so the exclusions below cannot empty the
+    // slate when the freshest saves are all also in the feed hits.
+    take: READING_LIST_MAX * 3,
+    select: { title: true, url: true, source: true, snippet: true, savedAt: true },
+  });
+
+  const excluded = new Set([...excludeUrls]);
+  return rows
+    .filter(r => r.title.trim().length > 0 && !excluded.has(r.url))
+    .slice(0, READING_LIST_MAX)
+    .map(r => ({
+      title: r.title,
+      url: r.url,
+      source: r.source,
+      snippet: r.snippet || '',
+      savedAt: r.savedAt.toISOString(),
+    }));
 }
 
 /** Undated sorts last, matching the NULLS LAST the queries themselves use. */
@@ -235,5 +377,30 @@ export function renderFeedContext(hits: FeedHit[]): string {
     if (hit.snippet) lines.push(hit.snippet);
   }
   lines.push('</from_your_feed>');
+  return lines.join('\n');
+}
+
+/**
+ * Render the reading-list slate.
+ *
+ * Deliberately worded differently from the feed block: these are not sources
+ * to cite as evidence but things the reader set aside to read, and the line
+ * that matters is the last one - a model that says "you wrote about X" or
+ * "since you read Y" would be inventing a history it cannot see. Saved is all
+ * anyone knows about a saved article.
+ */
+export function renderReadingListContext(hits: ReadingListHit[]): string {
+  const lines = ['<from_your_reading_list>'];
+  lines.push(
+    'These are articles the reader saved to their reading list. They have not necessarily been read - ' +
+    'the only thing known about each is that it was saved and when. When one bears on the question, ' +
+    'suggest it plainly ("the piece you saved on this covers it") and link it; otherwise leave it alone.',
+  );
+  for (const hit of hits) {
+    lines.push('');
+    lines.push(`[${hit.title}](${hit.url}) — ${hit.source || 'saved item'}, saved ${hit.savedAt.slice(0, 10)}`);
+    if (hit.snippet) lines.push(hit.snippet);
+  }
+  lines.push('</from_your_reading_list>');
   return lines.join('\n');
 }

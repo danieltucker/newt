@@ -12,7 +12,7 @@ import {
   SUGGESTION_MARKER, CONDENSE_SYSTEM, parseCondensed,
 } from '../lib/llm/prompts';
 import { articleContextFor, renderContext } from '../lib/llm/articleContext';
-import { renderFeedContext } from '../lib/llm/feedContext';
+import { renderFeedContext, renderReadingListContext } from '../lib/llm/feedContext';
 import { aiPrefs, gatherFeedContext } from '../lib/llm/feedPlanner';
 import { researchDepth, condenseDepth } from '../lib/llm/depth';
 import { estimateCost } from '../lib/llm/cost';
@@ -517,25 +517,31 @@ router.post('/threads/:id/messages', researchLimiter, async (req: AuthRequest, r
   // or the opening question when the thread has only just been created.
   const asked = typeof question === 'string' ? question : turns[turns.length - 1].content;
 
-  const feedHits = await gatherFeedContext(req.userId!, cred, asked, prefs, addUsage);
+  const { feedHits, savedHits } = await gatherFeedContext(req.userId!, cred, asked, prefs, addUsage);
   // Saved with the answer further down, so the citations are still there on a
   // thread opened weeks later. The search cannot be re-run to rebuild them: it
   // ranks a river that has moved on, and some of what was read has aged out of
-  // the feed since.
+  // the feed since. Only the feed hits are sources; the reading-list slate is
+  // suggestions, and suggestions are not claims an answer stands on.
   const sources: SourceJson[] = feedHits.map(h => ({
     title: h.title, url: h.url, source: h.source, pubDate: h.pubDate,
   }));
-  if (feedHits.length > 0) {
-    // Told to the client as it happens: a pause before the answer starts is
-    // otherwise unexplained, and knowing which of your own articles were
-    // consulted is most of what makes this trustworthy.
-    sse.send('sources', { sources });
+  if (feedHits.length > 0 || savedHits.length > 0) {
+    if (feedHits.length > 0) {
+      // Told to the client as it happens: a pause before the answer starts is
+      // otherwise unexplained, and knowing which of your own articles were
+      // consulted is most of what makes this trustworthy.
+      sse.send('sources', { sources });
+    }
     // Appended to the *last* turn rather than the first: this is material for
     // the question being asked now, and next turn's search will find different
     // articles. Putting it in the cached opening turn would freeze one
     // question's search results into the whole conversation.
+    const blocks: string[] = [];
+    if (feedHits.length > 0) blocks.push(renderFeedContext(feedHits));
+    if (savedHits.length > 0) blocks.push(renderReadingListContext(savedHits));
     const last = turns[turns.length - 1];
-    turns[turns.length - 1] = { role: 'user', content: `${renderFeedContext(feedHits)}\n\n${last.content}` };
+    turns[turns.length - 1] = { role: 'user', content: `${blocks.join('\n\n')}\n\n${last.content}` };
   }
 
   // The suggestion block is part of the same answer (see prompts.ts), so the

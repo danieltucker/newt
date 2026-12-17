@@ -418,15 +418,23 @@ function AttachedRefs({ refs, onOpen, onRemove }: {
  * Real questions, not templates: a chip sends the moment it is clicked, so
  * "explain something everyone assumes I already know" would be a question the
  * model has to guess the subject of. They also have to be questions this can
- * actually answer — an earlier draft offered "what happened this week in what I
- * follow?", which reads perfectly and cannot work: the feed is searched by
- * keyword, and that question has no keywords in it to search for.
+ * actually answer.
+ *
+ * The first one was struck from an earlier draft of this list for a reason
+ * that has since been fixed: "what happened across my feeds today?" reads
+ * perfectly and cannot work when the feed is only searched by keyword - that
+ * question has no keywords in it to search for. The planner now recognises
+ * recency questions and hands over the newest articles instead (see the digest
+ * mode in lib/llm/prompts), which makes it the one question every reader
+ * actually has, and it is back. The last chip points at the shelf the reader
+ * filled themselves, because suggesting from saved articles now travels with
+ * every grounded answer.
  */
 const STARTERS = [
+  'What happened across my feeds today?',
   'Explain how large language models actually work',
-  'What is the strongest case against nuclear power?',
   'What changed in web browsers over the last year?',
-  'Give me a reading list on the history of the internet',
+  'Which of the articles I saved are worth reading right now?',
 ];
 
 export default function ResearchPage({
@@ -1208,7 +1216,7 @@ export default function ResearchPage({
       >
         <header className={styles.indexHead}>
           <div className={styles.indexHeadText}>
-            <h1 className={styles.indexTitle}>Your conversations</h1>
+            <h1 className={styles.indexTitle}>Previous asks</h1>
             <p className={styles.indexSub}>
               Everything you have asked, kept. Open one to carry it on, or condense it
               into a post.
@@ -1219,7 +1227,7 @@ export default function ResearchPage({
               strokeWidth="2.4" strokeLinecap="round" aria-hidden>
               <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
             </svg>
-            New conversation
+            New ask
           </button>
         </header>
 
@@ -1352,7 +1360,7 @@ export default function ResearchPage({
             className={styles.sheet}
             role="dialog"
             aria-modal="true"
-            aria-label={active ? active.title : 'New conversation'}
+            aria-label={active ? active.title : 'New ask'}
           >
             <header className={styles.head}>
               <div className={styles.headText}>
