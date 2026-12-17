@@ -55,6 +55,12 @@ export interface SuggestedFeed {
   /** Set when the publisher paywalls what the feed links to: 'metered' for a
    *  free allowance, 'subscriber' for all of it. Absent means free to read. */
   access?: 'metered' | 'subscriber';
+  /**
+   * True when the reader already follows this one. The endpoint lists the whole
+   * directory either way - Explore shows these as tiles you're on - and the
+   * surfaces that only make sense for adding filter them out themselves.
+   */
+  subscribed?: boolean;
 }
 
 export interface FeedArticle {

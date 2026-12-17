@@ -233,7 +233,15 @@ export function useFeeds(accessToken: string | null) {
   };
 }
 
-/** The curated list, minus anything already followed. */
+/**
+ * The curated list, for the surfaces that exist only to add things.
+ *
+ * The endpoint sends the whole directory now, flagged with what the reader
+ * already follows; this filters those out so the first-run picker and the
+ * manager's Discover tab behave exactly as they did when the server filtered.
+ * Explore reads the endpoint directly instead - showing your own sites among
+ * everyone else's is half of why it exists.
+ */
 export function useSuggestedFeeds(accessToken: string | null, enabled: boolean) {
   const [suggested, setSuggested] = useState<SuggestedFeed[]>([]);
   const [categories, setCategories] = useState<{ name: string; color: string }[]>([]);
@@ -244,7 +252,7 @@ export function useSuggestedFeeds(accessToken: string | null, enabled: boolean) 
       const data = await apiGet<{ categories: { name: string; color: string }[]; feeds: SuggestedFeed[] }>(
         '/api/v1/feeds/suggested');
       setCategories(data.categories);
-      setSuggested(data.feeds);
+      setSuggested(data.feeds.filter(f => !f.subscribed));
     } catch { /* non-essential */ }
   }, [accessToken, enabled]);
 
