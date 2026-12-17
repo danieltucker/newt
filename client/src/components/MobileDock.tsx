@@ -3,42 +3,41 @@ import NewtMark from './NewtMark';
 import styles from './MobileDock.module.css';
 
 /*
- * ── The phone dock: one circle that opens into a pill ──
+ * ── The phone dock: one circle that opens into a pill of doors ──
  *
- * The shape is borrowed from the apps that do this best (see the Reddit tab
- * bar): collapsed it is a single floating circle - the newt's mark, with the
- * reading list's count straddling its shoulder - and one tap expands it into
- * a labelled pill: Notes, Reading list, Filters, and Ask when a model is
- * connected. Pick a destination and it performs and folds away; tap the cap,
- * the page, or press Escape and it folds too. Scroll away from the top of the
- * page and it folds, because an expanded pill sitting over the cards you are
- * reading is covering the thing you came for.
+ * The shape is borrowed from the apps that do this best: collapsed it is a
+ * single floating circle - the newt's mark - and one tap expands it into a
+ * rounded pill of labelled destinations, icon over text the way a tab bar
+ * carries them. Pick a destination and it performs and folds away; tap the
+ * cap, the page, or press Escape and it folds too. Scroll away from the top
+ * of the page and it folds, because an expanded pill sitting over the cards
+ * you are reading is covering the thing you came for.
  *
- * The circle is also why the old three-button composition is gone: an oval
- * tucked behind a disc reads as jewellery in a screenshot and as a target
- * you have to aim at with a thumb. One thing, opened deliberately, is a
- * thing you can find again without looking.
- *
- * The newt button's own menu does not live here any more - on a phone it
- * does not exist: Notes and New note were its only two rows, and both are
- * destinations now, reached from the pill instead of from a popover that
- * collided with the keyboard. Ask keeps its own entrance (the cards' caret
- * and the ask page), and the pill carries it too when there is a model to
- * talk to.
+ * What is in the pill is not the dock's decision: the destinations are the
+ * doors appropriate to where the reader is, and the shell decides them (see
+ * dockItems in NewTabPage). The dock is deliberately dumb about them - a
+ * list of items, each an icon, a label and a press - because the same
+ * circle means different things on the feed, on the ask page, over a
+ * comment, and inside the reading list.
  */
+
+export type DockIconName = 'notes' | 'bookmark' | 'funnel' | 'spark' | 'feed';
+
+export interface DockItem {
+  key: string;
+  label: string;
+  icon: DockIconName;
+  onClick: () => void;
+  /** Straddles the item's top-right corner: the reading list's pile count. */
+  badge?: number;
+}
 
 interface Props {
   open: boolean;
   onToggle: () => void;
-  /** Articles on the reading-list pile, for the cap's badge and the row's. */
-  rlCount: number;
-  onOpenReadingList: () => void;
-  onOpenNotes: () => void;
-  /** Absent when the feed is switched off in settings: there is nothing to
-   *  filter, so the destination is not drawn. */
-  onOpenFilters?: () => void;
-  /** Absent when no model is connected: the Ask destination is not drawn. */
-  onOpenAsk?: () => void;
+  /** The pile's count for the collapsed circle's shoulder badge. */
+  pileCount?: number;
+  items: DockItem[];
 }
 
 const NoteIcon = () => (
@@ -70,6 +69,22 @@ const SparkIcon = () => (
   </svg>
 );
 
+const FeedIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M3 10.5L12 3l9 7.5" />
+    <path d="M5 9.5V21h14V9.5" />
+  </svg>
+);
+
+const ICONS: Record<DockIconName, () => ReturnType<typeof NoteIcon>> = {
+  notes: NoteIcon,
+  bookmark: BookmarkIcon,
+  funnel: FunnelIcon,
+  spark: SparkIcon,
+  feed: FeedIcon,
+};
+
 const XIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth="2.4" strokeLinecap="round" aria-hidden>
@@ -77,7 +92,7 @@ const XIcon = () => (
   </svg>
 );
 
-export default function MobileDock({ open, onToggle, rlCount, onOpenReadingList, onOpenNotes, onOpenFilters, onOpenAsk }: Props) {
+export default function MobileDock({ open, onToggle, pileCount, items }: Props) {
   // A destination performs and then folds: the pill is a doorway, not a room
   // you live in. Opening the thing it opens is the whole press.
   const pick = (fn: () => void) => () => { fn(); onToggle(); };
@@ -100,33 +115,29 @@ export default function MobileDock({ open, onToggle, rlCount, onOpenReadingList,
       {open && <div className={styles.catcher} onClick={onToggle} aria-hidden />}
 
       <div className={`${styles.dock} ${open ? styles.open : ''}`}>
-        {/* The track that morphs: cap and destinations, clipped to the
-            circle when closed. The badge lives OUTSIDE it, on the dock
-            itself - a badge straddling the circle's edge is the design, and
-            a clipping ancestor would cut it in half. */}
+        {/* The track that morphs: destinations and cap, clipped to the circle
+            when closed. The badge lives OUTSIDE it, on the dock itself - a
+            badge straddling the circle's edge is the design, and a clipping
+            ancestor would cut it in half. */}
         <div className={styles.clip}>
           <div className={styles.items}>
-            <button type="button" className={styles.item} onClick={pick(onOpenNotes)}>
-              <NoteIcon />
-              <span className={styles.itemLabel}>Notes</span>
-            </button>
-            <button type="button" className={styles.item} onClick={pick(onOpenReadingList)}>
-              <BookmarkIcon />
-              <span className={styles.itemLabel}>Reading list</span>
-              {rlCount > 0 && <span className={styles.itemBadge}>{rlCount}</span>}
-            </button>
-            {onOpenFilters && (
-            <button type="button" className={styles.item} onClick={pick(onOpenFilters)}>
-              <FunnelIcon />
-              <span className={styles.itemLabel}>Filters</span>
-            </button>
-            )}
-            {onOpenAsk && (
-            <button type="button" className={styles.item} onClick={pick(onOpenAsk)}>
-              <SparkIcon />
-              <span className={styles.itemLabel}>Ask</span>
-            </button>
-            )}
+            {items.map(item => {
+              const Icon = ICONS[item.icon];
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={styles.item}
+                  onClick={pick(item.onClick)}
+                >
+                  <Icon />
+                  <span className={styles.itemLabel}>{item.label}</span>
+                  {item.badge != null && item.badge > 0 && (
+                    <span className={styles.itemBadge}>{item.badge}</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
           {/* The close button, last in the row: destinations first, the way
@@ -137,17 +148,19 @@ export default function MobileDock({ open, onToggle, rlCount, onOpenReadingList,
             type="button"
             className={styles.cap}
             onClick={onToggle}
-            aria-label={open ? 'Close the dock' : 'Open the dock - notes, reading list, filters'}
+            aria-label={open ? 'Close the dock' : 'Open the dock'}
             aria-expanded={open}
           >
             {open ? <XIcon /> : <NewtMark className={styles.mark} />}
           </button>
         </div>
 
-        {/* The pile's count, on the cap's shoulder while the dock is a circle
-            - the one glance the collapsed form is for. Open, the reading-list
-            row carries its own. */}
-        {!open && rlCount > 0 && <span className={styles.badge}>{rlCount}</span>}
+        {/* The pile's count on the cap's shoulder while the dock is a circle -
+            the one glance the collapsed form is for. Open, the reading-list
+            item carries its own. */}
+        {!open && pileCount != null && pileCount > 0 && (
+          <span className={styles.badge}>{pileCount}</span>
+        )}
       </div>
     </>
   );

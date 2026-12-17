@@ -299,10 +299,14 @@ interface Props {
    */
   openRequest?: number;
   /**
-   * Tells the page when the room opens and closes. The phone dock hides
-   * itself while the room is up: two reading lists on screen at once - the
-   * room and the dock's button to it - is one too many, and the dock
-   * floating over a full overlay is how that looked.
+   * Bumped to close the room from outside - the phone dock's Feed
+   * destination, which lives under the room's sheet and offers the way out
+   * of it. The mirror of openRequest.
+   */
+  closeRequest?: number;
+  /**
+   * Tells the page when the room opens and closes, so the dock can change
+   * what it carries while the room is up (its doors become the room's).
    */
   onOpenChange?: (open: boolean) => void;
   /**
@@ -736,7 +740,7 @@ function ReadingCard({ item, variant, ghost, filing, onCancelFiling, onConfirmFi
   );
 }
 
-function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, onAddToLibrary, readingFolders = [], onMoveToFolder, onOpenLibrary, articleOpenMode, onOpenArticle, layout = 'magazine', onLayoutChange, commentPrefs, onViewProfile, onAsk, favoriteTags = [], onToggleFavoriteTag, onSetFavoriteTags, onCreateFolder, onOpenSite, favoriteDomains, openRequest, onOpenChange, onRefresh }: Props) {
+function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, onAddToLibrary, readingFolders = [], onMoveToFolder, onOpenLibrary, articleOpenMode, onOpenArticle, layout = 'magazine', onLayoutChange, commentPrefs, onViewProfile, onAsk, favoriteTags = [], onToggleFavoriteTag, onSetFavoriteTags, onCreateFolder, onOpenSite, favoriteDomains, openRequest, closeRequest, onOpenChange, onRefresh }: Props) {
   // The list is a room you go into now, not a drawer under the feed. See
   // ReadingListLauncher for why.
   const [open, setOpen] = useState(false);
@@ -746,11 +750,20 @@ function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, 
     if (openRequest) setOpen(true);
   }, [openRequest]);
 
-  // And the page hears about it either way, so the dock can get out of the
-  // room's way while it is up.
+  // And the dock's Feed destination - which lives under the room's sheet -
+  // closes it from outside, the same shape in the other direction.
+  useEffect(() => {
+    if (closeRequest) setOpen(false);
+  }, [closeRequest]);
+
+  // And the page hears about it either way, so the dock can change what it
+  // carries while the room is up. The unmount half matters as much as the
+  // open half: navigating away takes the room with it, and if the page
+  // never hears that, its state keeps believing in a room that is gone.
   useEffect(() => {
     onOpenChange?.(open);
   }, [open, onOpenChange]);
+  useEffect(() => () => onOpenChange?.(false), [onOpenChange]);
   const [shelfKey, setShelfKey] = useState<ShelfKey>(PILE);
   // Cards that have left the list but are still drawn where they were. Local
   // and deliberately not persisted: a reload is what clears them, which is also

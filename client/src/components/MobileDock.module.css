@@ -24,8 +24,11 @@
 
 .dock {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
+  /* Right, not centred: the corner is where the thumb rests and where the
+     newt button has always lived on the wide screens, so the circle is the
+     same door in the same place at every width - and an open pill grows
+     leftward from it rather than spreading over the middle of the page. */
+  right: calc(12px + env(safe-area-inset-right, 0px));
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   z-index: var(--z-page-float);
   display: flex;

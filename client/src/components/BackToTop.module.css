@@ -58,9 +58,14 @@
 /* Above the phone's dock (--dock-h, published by MobileDock) rather than
    above the corner button it used to stack on: on a phone the newt button
    moved into the dock, and the dock is the thing at the bottom now. */
+/* Left, not stacked over the dock: the dock owns the right corner on a
+   phone now, and two circles in one column read as one control that failed
+   to open. The scroll-to-top is a left-thumb reach when the right thumb is
+   on the dock. */
 @media (max-width: 640px) {
   .btn {
-    right: max(26px, env(safe-area-inset-right, 0px));
+    left: max(26px, env(safe-area-inset-left, 0px));
+    right: auto;
     bottom: calc(var(--dock-h, 60px) + 14px + env(safe-area-inset-bottom, 0px));
     width: 44px;
     height: 44px;

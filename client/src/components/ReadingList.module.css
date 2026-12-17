@@ -24,6 +24,17 @@
   animation: fade 0.18s ease;
 }
 
+/* On a phone the dock lives under the room like a tab bar: the sheet stops
+   at the dock's zone (--dock-h, published by MobileDock) so the circle and
+   its pill stay live beneath the room, carrying the room's doors - Feed to
+   come back out, Ask to carry on from in here. Above 620px there is no dock
+   and the room is full-bleed as it always was. */
+@media (max-width: 620px) {
+  .backdrop {
+    bottom: max(var(--dock-h, 72px), var(--kb-inset, 0px));
+  }
+}
+
 .modal {
   display: flex;
   flex-direction: column;
