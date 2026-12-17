@@ -1342,6 +1342,10 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                   // the feed does — the article's text and its comment thread,
                   // over the conversation rather than away from it.
                   onOpenArticle={openThread}
+                  // Saving a citation goes through the one save pipeline in the
+                  // shell, so a cited article lands in the reading list exactly
+                  // the way every other Save button here lands one.
+                  onSaveSource={handleSaveArticle}
                 />
               </Suspense>
             )}

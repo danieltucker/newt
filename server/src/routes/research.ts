@@ -86,6 +86,14 @@ interface SourceJson {
   url: string;
   source: string;
   pubDate: string | null;
+  /**
+   * The article's lead as it stood when the answer was written, so a cited
+   * card can show what the model actually saw - and offer to expand it - on a
+   * thread opened months later, long after the river has moved on. Absent on
+   * rows written before this field existed and on attached references, which
+   * were never given text; the card renders without its expander then.
+   */
+  snippet?: string | null;
 }
 
 /**
@@ -102,12 +110,18 @@ function toSourcesJson(raw: unknown): SourceJson[] {
     if (typeof item !== 'object' || item === null) return [];
     const s = item as Record<string, unknown>;
     if (typeof s.url !== 'string' || !s.url) return [];
-    return [{
+    const out: SourceJson = {
       title: typeof s.title === 'string' ? s.title : '',
       url: s.url,
       source: typeof s.source === 'string' ? s.source : '',
       pubDate: typeof s.pubDate === 'string' ? s.pubDate : null,
-    }];
+    };
+    // Only ever publisher-sourced plain text (the ingest snippet or
+    // htmlToText), capped where feedContext caps it - but read it as if it
+    // could be anything, because it might have been hand-edited into the
+    // column by something other than the route that writes it.
+    if (typeof s.snippet === 'string') out.snippet = s.snippet.slice(0, 800);
+    return [out];
   });
 }
 
@@ -524,7 +538,7 @@ router.post('/threads/:id/messages', researchLimiter, async (req: AuthRequest, r
   // the feed since. Only the feed hits are sources; the reading-list slate is
   // suggestions, and suggestions are not claims an answer stands on.
   const sources: SourceJson[] = feedHits.map(h => ({
-    title: h.title, url: h.url, source: h.source, pubDate: h.pubDate,
+    title: h.title, url: h.url, source: h.source, pubDate: h.pubDate, snippet: h.snippet,
   }));
   if (feedHits.length > 0 || savedHits.length > 0) {
     if (feedHits.length > 0) {

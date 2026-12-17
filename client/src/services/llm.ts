@@ -44,6 +44,12 @@ export interface ResearchSource {
   url: string;
   source: string;
   pubDate: string | null;
+  /**
+   * The lead as it stood when the answer was written, so a cited card can
+   * expand inline without another request. Absent on older threads and on
+   * attached references; the card renders without its expander then.
+   */
+  snippet?: string | null;
 }
 
 export interface Credential {
