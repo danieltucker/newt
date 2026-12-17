@@ -110,6 +110,11 @@ interface Props {
   onCreateFolder?: (name: string) => Promise<string>;
   refreshKey?: number;
   pageSize?: number;
+  /** The subscription fetch itself failed. Different from following nothing
+      yet - only one of those has an answer the reader can act on here. */
+  feedsFailed?: boolean;
+  /** Refetches the subscription list; rides with feedsFailed as its way out. */
+  onRetryFeeds?: () => void;
   layout?: RssLayout;
   onLayoutChange?: (layout: RssLayout) => void;
   markReadOnScroll?: boolean;
@@ -290,13 +295,18 @@ export function magazineVariants(articles: FeedArticle[]): MagVariant[] {
 // on this set, and a fresh empty one every render would re-run it every render.
 const NO_SAVED_KEYS: Set<string> = new Set();
 
-function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, layout = 'magazine', onLayoutChange, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, onOpenSite, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite, mobileFiltersOpen = false, onMobileFiltersClose, onScrollAway }: Props) {
+function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, feedsFailed = false, onRetryFeeds, layout = 'magazine', onLayoutChange, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, onOpenSite, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite, mobileFiltersOpen = false, onMobileFiltersClose, onScrollAway }: Props) {
   const [readIds, setReadIds]           = useState<Set<string>>(new Set());
   const [articles, setArticles]         = useState<FeedArticle[]>([]);
   const [total, setTotal]               = useState(0);
   const [loading, setLoading]           = useState(true);
   const [loadingMore, setLoadingMore]   = useState(false);
   const [error, setError]               = useState('');
+  // A failed "load more" is not a failed feed. The full-screen branch below is
+  // for page one - there is nothing to keep - but tearing down thirty loaded
+  // cards because page four hit a blip costs the reader their whole position.
+  // Deeper failures surface beside the button instead, with the list intact.
+  const [moreError, setMoreError]       = useState('');
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   // A subscription id, not a source name. Site joined Category on the server
   // in v1.25.0; see the scope note on `load` below for why it had to.
@@ -487,20 +497,55 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
 
+  // Request sequencing, in refs because state flips a render late and the race
+  // is decided inside one frame. `reqSeqRef` makes last-request-wins: filter
+  // switches fire overlapping loads, and whichever response resolves last must
+  // not be whichever left the wire first. The busy flag is the same guard for
+  // the duplicate-page problem from the other side: the manual button and the
+  // IntersectionObserver can both fire within one render, both seeing an
+  // unchanged `loadingMore` of false, and fetch the same offset twice. A ref
+  // answers at the moment of the call, which is when the decision happens.
+  const reqSeqRef = useRef(0);
+  const busyRef = useRef(false);
+
   const load = useCallback(async (offset = 0, existing: FeedArticle[] = []) => {
+    // One page fetch at a time; a fresh first page always goes through - it
+    // bumps the sequence and orphans whatever was in flight.
+    if (busyRef.current && offset > 0) return;
+    busyRef.current = true;
+    const seq = ++reqSeqRef.current;
     offset === 0 ? setLoading(true) : setLoadingMore(true);
     setError('');
+    setMoreError('');
     try {
       const r = await apiFetch(`/api/v1/feeds/articles?offset=${offset}&limit=${effectivePageSize}${scope}`);
-      if (!r.ok) { setError('Could not load feed'); return; }
-      const data: { articles: FeedArticle[]; total: number; unread?: number; loadedAt?: string } = await r.json();
-      const merged = offset === 0 ? data.articles : [...existing, ...data.articles];
-      setArticles(merged);
-      // The click-through denominator, one event per page of cards.
-      if (data.articles.length > 0) {
-        track('cards_shown', { surface: 'feed', layout: layoutRef.current, count: data.articles.length });
+      // A superseded request says nothing about its own outcome to anyone. Its
+      // flags belong to whoever took the sequence number after it.
+      if (seq !== reqSeqRef.current) return;
+      if (!r.ok) {
+        offset === 0 ? setError('Could not load feed') : setMoreError('Could not load more');
+        return;
       }
-      setTotal(data.total);
+      const data: { articles: FeedArticle[]; total?: number; unread?: number; loadedAt?: string } = await r.json();
+      // Dedupe by id. Paging is offset-based, so articles landing between page
+      // fetches shift the river down and the next page re-deals rows this list
+      // already holds; appending those raw deals the same card twice under one
+      // React key. Only genuinely new arrivals are appended.
+      let added: FeedArticle[] = data.articles ?? [];
+      if (offset > 0) {
+        const have = new Set(existing.map(a => a.id));
+        added = added.filter(a => !have.has(a.id));
+      }
+      const merged = offset === 0 ? added : [...existing, ...added];
+      setArticles(merged);
+      // The click-through denominator, one event per page of cards actually
+      // shown - deduped, so a re-dealt row does not inflate it.
+      if (added.length > 0) {
+        track('cards_shown', { surface: 'feed', layout: layoutRef.current, count: added.length });
+      }
+      // Totals arrive with the first page only - see the server's counting
+      // note. Deeper pages keep what page one measured.
+      if (typeof data.total === 'number') setTotal(data.total);
       if (typeof data.unread === 'number') setUnreadTotal(data.unread);
       // Only a fresh first page is a new watermark. A "load more" is this same
       // view reaching further down it, and taking its timestamp would forgive
@@ -512,13 +557,20 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
       }
       // Union rather than replace - ids marked read locally this session may not
       // have reached the server yet
-      const serverRead = data.articles.filter(a => a.read).map(a => a.id);
+      const serverRead = added.filter(a => a.read).map(a => a.id);
       if (serverRead.length > 0) setReadIds(prev => new Set([...prev, ...serverRead]));
     } catch {
-      setError('Could not load feed');
+      if (seq === reqSeqRef.current) {
+        offset === 0 ? setError('Could not load feed') : setMoreError('Could not load more');
+      }
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      // Same ownership rule as above: only the request holding the latest
+      // sequence number clears the flags it raised.
+      if (reqSeqRef.current === seq) {
+        busyRef.current = false;
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
   }, [scope, effectivePageSize]);
 
@@ -561,6 +613,13 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     // sweep seeds it - the other order wiped the seeding on every reload.
     seenRef.current = new Set();
     setNewCount(0);
+    // Queued reads belonged to the old scope's river. They are dropped, not
+    // flushed: a flush would POST them and then decrement THIS scope's
+    // unreadTotal by a batch measured against the one being left. The articles
+    // re-earn their place in the queue naturally if they turn out unread here.
+    pendingRef.current.clear();
+    if (flushTimer.current) { clearTimeout(flushTimer.current); flushTimer.current = null; }
+    setMoreError('');
     load(0, []);
     // Every server-side filter is listed here. favoritesScope was missing when it
     // arrived in v2, so picking "All favorite sites" changed the chip and left
@@ -850,7 +909,12 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     };
   }, [onScrollAway]);
 
-  // Don't lose queued ids to a tab close or a category switch
+  // Don't lose queued ids to a tab close or a panel going away. Deliberately
+  // NOT keyed on the category/site filters any more: a scope switch discards
+  // the queue in the reset effect above instead, and flushing here would POST
+  // the old scope's ids moments into the new one's life - decrementing its
+  // unreadTotal by a batch counted against the scope being left. What survives
+  // a scope switch is re-earned; what leaves with the panel is not lost.
   useEffect(() => {
     const onHide = () => { if (document.visibilityState === 'hidden') flushRef.current(); };
     document.addEventListener('visibilitychange', onHide);
@@ -858,7 +922,7 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
       document.removeEventListener('visibilitychange', onHide);
       flushRef.current();
     };
-  }, [activeFeedFolder, activeFeedId]);
+  }, []);
 
 
   const observeCard = useCallback((el: HTMLDivElement | null, id: string) => {
@@ -872,13 +936,20 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = sentinelRef.current;
-    if (!el || !hasMore || loading) return;
+    // ...and quiet while its last attempt failed. Recreating the observer is
+    // how it survives dep changes, but a fresh observation re-fires on the
+    // sentinel's CURRENT position - and after a failure the sentinel is still
+    // right there. Without the moreError gate, a persistently failing page
+    // becomes a retry storm: fail -> flags flip -> effect re-runs -> observe
+    // -> fire -> fail. The way back out is a hand ('Try again', the button),
+    // which calls load directly and needs no permission from this effect.
+    if (!el || !hasMore || loading || moreError) return;
     const obs = new IntersectionObserver(entries => {
       if (entries[0].isIntersecting && !loadingMore) load(articles.length, articles);
     }, { rootMargin: '300px' });
     obs.observe(el);
     return () => obs.disconnect();
-  }, [hasMore, loading, loadingMore, articles, load]);
+  }, [hasMore, loading, loadingMore, moreError, articles, load]);
 
   // One list of links, counted two ways: both hooks batch a screenful into a
   // single request, so they take the same memo rather than each rebuilding it.
@@ -945,9 +1016,9 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     return savedOverride.get(key) ?? savedKeys.has(key);
   }, [savedOverride, savedKeys]);
 
-  function setSavedFlag(url: string, value: boolean) {
+  const setSavedFlag = useCallback((url: string, value: boolean) => {
     setSavedOverride(prev => new Map(prev).set(canonicalArticleKey(url), value));
-  }
+  }, []);
 
   // `dest` is what the Save button's caret picked: absent means the reading
   // list, which is what pressing the label alone does. A Library shelf skips
@@ -958,7 +1029,12 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   // card greyed out and the next refresh took it away - which made a save an
   // exit as much as a save, and there was nothing to press if you had filed the
   // wrong thing. It is a toggle now, and the card is just a card that is saved.
-  function handleSave(a: FeedArticle, dest?: { folderId: string | null; label: string }) {
+  //
+  // These handlers take the article as their argument and hold a stable
+  // identity, so memo(ArticleCard) can shallow-compare its props: the per-card
+  // closures they replaced were rebuilt every render and defeated the compare,
+  // re-drawing the whole river whenever anything inside this panel moved.
+  const handleSave = useCallback((a: FeedArticle, dest?: { folderId: string | null; label: string }) => {
     // What the button was showing before this press: a failed save puts that
     // back rather than assuming "not saved", since a copy may already be filed
     // somewhere else and this press only added a second one.
@@ -978,12 +1054,12 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
       },
       dest ? { folderId: dest.folderId } : undefined
     );
-  }
+  }, [isSaved, onSaveArticle, adjustSaveCount, setSavedFlag]);
 
   // Pressing a filled Save button. The card fills out again on its own if the
   // parent's delete fails, because the override is dropped the moment the
   // reading list disagrees with it.
-  function handleUnsave(a: FeedArticle) {
+  const handleUnsave = useCallback((a: FeedArticle) => {
     if (!onUnsaveArticle) return;
     setSavedFlag(a.link, false);
     // Follows the button for the same reason the button doesn't wait: a number
@@ -992,7 +1068,19 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     // count one low until the next load refetches it.
     adjustSaveCount(a.link, -1);
     onUnsaveArticle(a.link);
-  }
+  }, [onUnsaveArticle, adjustSaveCount, setSavedFlag]);
+
+  // Opening the reader and clicking through both mark the article read - one
+  // stable handler each, taking the article, for the same memo reason.
+  const openReader = useCallback((a: FeedArticle) => {
+    markRead([a.id]);
+    setReading(a);
+  }, [markRead]);
+
+  const openLinkMarkRead = useCallback((a: FeedArticle) => {
+    markRead([a.id]);
+    track('article_click', { surface: 'feed', layout: layoutRef.current, domain: hostOf(a.link), feedItemId: a.id });
+  }, [markRead]);
 
   function toggleUnreadOnly() {
     if (unreadOnly) { setUnreadOnly(false); return; }
@@ -1023,10 +1111,13 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   // The byline star. The parent's site list is the one record of what's a
   // favorite (it updates at once and puts itself back on failure), and every
   // card reads from it, so favoriting here, in the sidebar or on a site page
-  // all show up on every card from that site straight away.
-  const toggleFavoriteSite = onToggleFavoriteSite && ((subscriptionId: string, favorite: boolean) => {
-    onToggleFavoriteSite(subscriptionId, favorite).catch(() => { /* rolled back by the parent */ });
-  });
+  // all show up on every card from that site straight away. Stable identity
+  // for the memoized card - a fresh wrapper per render defeated its compare.
+  const toggleFavoriteSite = useMemo(() => onToggleFavoriteSite
+    ? (subscriptionId: string, favorite: boolean) => {
+        onToggleFavoriteSite(subscriptionId, favorite).catch(() => { /* rolled back by the parent */ });
+      }
+    : undefined, [onToggleFavoriteSite]);
 
   // ── Favorites, sites and tags in one place (v2) ──
   // Everything starred, in one group at the head of the bar: favorite sites,
@@ -1286,18 +1377,34 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   );
 
   // Following nothing and following feeds that haven't published are different
-  // problems: only the first one has an answer the user can act on.
+  // problems: only the first one has an answer the user can act on. A fetch
+  // that failed is a third problem again - the pitch below would be telling
+  // someone with thirty sites that they follow none, and "Add feeds" is not
+  // the way out of it; trying again is.
   if (subscriptions.length === 0) return (
     <div className={styles.wrap}>
       {controlBar}
       {mobileFilters}
       <div className={styles.emptyPitch}>
-        <div className={styles.emptyTitle}>Your feed is empty</div>
-        <div className={styles.emptyText}>
-          Follow a few sites and their new articles land here — no need to go
-          looking for them.
-        </div>
-        <button className={styles.emptyBtn} onClick={onManageFeeds}>Add feeds</button>
+        {feedsFailed ? (
+          <>
+            <div className={styles.emptyTitle}>Your feeds didn't load</div>
+            <div className={styles.emptyText}>
+              The list of sites you follow couldn't be fetched. That's this
+              connection or this server — not your feeds going missing.
+            </div>
+            <button className={styles.emptyBtn} onClick={onRetryFeeds}>Try again</button>
+          </>
+        ) : (
+          <>
+            <div className={styles.emptyTitle}>Your feed is empty</div>
+            <div className={styles.emptyText}>
+              Follow a few sites and their new articles land here — no need to go
+              looking for them.
+            </div>
+            <button className={styles.emptyBtn} onClick={onManageFeeds}>Add feeds</button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -1336,6 +1443,14 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   const loadMoreBlock = hasMore ? (
     <>
       <div ref={sentinelRef} aria-hidden />
+      {moreError && (
+        // Beside the button, not instead of the feed: the cards above are
+        // still here, and the retry is the same press that just failed.
+        <div className={styles.status}>
+          {moreError}.{' '}
+          <button className={styles.inlineBtn} onClick={() => load(articles.length, articles)}>Try again</button>
+        </div>
+      )}
       <button
         className={styles.moreBtn}
         onClick={() => load(articles.length, articles)}
@@ -1376,17 +1491,14 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
             read={readIds.has(a.id)}
             saved={isSaved(a.link)}
             cardRef={markReadOnScroll ? observeCard : undefined}
-            onSave={dest => handleSave(a, dest)}
-            onUnsave={onUnsaveArticle && (() => handleUnsave(a))}
+            onSave={handleSave}
+            onUnsave={onUnsaveArticle ? handleUnsave : undefined}
             readingFolders={readingFolders}
             onCreateFolder={onCreateFolder}
             commentCount={commentCounts[a.link] ?? 0}
             saveCount={saveCounts[a.link] ?? 0}
-            onOpenReader={() => { markRead([a.id]); setReading(a); }}
-            onOpenLink={() => {
-              markRead([a.id]);
-              track('article_click', { surface: 'feed', layout, domain: hostOf(a.link), feedItemId: a.id });
-            }}
+            onOpenReader={openReader}
+            onOpenLink={openLinkMarkRead}
             onViewProfile={onViewProfile}
             onOpenSite={onOpenSite}
             onAsk={onAsk}
@@ -1450,8 +1562,16 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
  * they would be signing up for, not a mock-up of it. Everything that needs an
  * account is a callback, so that page can answer each with a prompt to create
  * one instead of a request that would fail.
+ *
+ * Memoized, and the callbacks below take the article as their argument rather
+ * than closing over it - two halves of one rule. The shell re-renders this
+ * panel for reasons that change nothing in a given card (a notes autosave, an
+ * arrivals poll), and the river is the biggest tree in the app; inline
+ * per-card closures defeated the shallow compare and made every such render
+ * reconcile thousands of nodes. Handlers that are stable and data that changes
+ * are what the compare actually works with. Callers: keep them stable.
  */
-export function ArticleCard({ article, variant, isNew, read, saved, cardRef, onSave, onUnsave, readingFolders = [], onCreateFolder, commentCount, saveCount, onOpenReader, onOpenLink, onViewProfile, onOpenSite, onAsk, onRepost, favHits, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite }: {
+export const ArticleCard = memo(function ArticleCard({ article, variant, isNew, read, saved, cardRef, onSave, onUnsave, readingFolders = [], onCreateFolder, commentCount, saveCount, onOpenReader, onOpenLink, onViewProfile, onOpenSite, onAsk, onRepost, favHits, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite }: {
   article: FeedArticle; variant?: MagVariant; isNew?: boolean;
   /**
    * Replaces the repost the card otherwise starts itself, which opens the
@@ -1470,17 +1590,18 @@ export function ArticleCard({ article, variant, isNew, read, saved, cardRef, onS
   /** This article is in the reading list or the Library already. */
   saved?: boolean;
   cardRef?: (el: HTMLDivElement | null, id: string) => void;
-  onSave: (dest?: { folderId: string | null; label: string }) => void;
+  /** Takes the article first, so one stable handler serves every card. */
+  onSave: (article: FeedArticle, dest?: { folderId: string | null; label: string }) => void;
   /** Takes it back out. Absent leaves Save one-way. */
-  onUnsave?: () => void;
+  onUnsave?: (article: FeedArticle) => void;
   readingFolders?: ReadingFolder[];
   onCreateFolder?: (name: string) => Promise<string>;
   commentCount: number;
   /** How many people have saved this article. 0 draws no badge. */
   saveCount: number;
-  onOpenReader: () => void;
+  onOpenReader: (article: FeedArticle) => void;
   /** Followed the article out to its own site - counts as having viewed it. */
-  onOpenLink?: () => void;
+  onOpenLink?: (article: FeedArticle) => void;
   onViewProfile?: (username: string) => void;
   onOpenSite?: (domain: string) => void;
   /** Opens an Explore thread. Undefined when the account has no model. */
@@ -1515,8 +1636,8 @@ export function ArticleCard({ article, variant, isNew, read, saved, cardRef, onS
   // feed encourages - onAuxClick catches that half.
   const openLink = onOpenLink
     ? {
-      onClick: () => onOpenLink(),
-      onAuxClick: (e: React.MouseEvent) => { if (e.button === 1) onOpenLink(); },
+      onClick: () => onOpenLink(article),
+      onAuxClick: (e: React.MouseEvent) => { if (e.button === 1) onOpenLink(article); },
     }
     : {};
 
@@ -1710,7 +1831,7 @@ export function ArticleCard({ article, variant, isNew, read, saved, cardRef, onS
               metadata the reader would embed. */}
           <CommentBar
             count={commentCount}
-            onClick={onOpenReader}
+            onClick={() => onOpenReader(article)}
             onAsk={onAsk && (() => onAsk(article.link, article.title))}
             onRepost={onRepost ?? (() => startRepost({
               title: article.title,
@@ -1734,25 +1855,26 @@ export function ArticleCard({ article, variant, isNew, read, saved, cardRef, onS
             icon={<BookmarkIcon />}
             savedIcon={<BookmarkFilledIcon />}
             saved={saved}
-            onUnsave={onUnsave}
+            onUnsave={onUnsave && (() => onUnsave(article))}
             menuLabel="Save to…"
             defaultId={READING_LIST_DEST}
             destinations={destinations}
             onSelect={id => onSave(
+              article,
               id === READING_LIST_DEST
                 ? undefined
                 : { folderId: id || null, label: destinations.find(d => d.id === id)?.label ?? 'Unsorted' }
             )}
             onCreateDestination={onCreateFolder && (async name => {
               const folderId = await onCreateFolder(name);
-              onSave({ folderId, label: name });
+              onSave(article, { folderId, label: name });
             })}
           />
         </div>
       </div>
     </div>
   );
-}
+});
 
 // Memoized: the shell above re-renders whenever any of its state moves - and a
 // notes autosave landing does exactly that, repeatedly while someone writes.
