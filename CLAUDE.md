@@ -4,19 +4,22 @@ A visual RSS reader (formerly a new-tab / bookmark dashboard). npm-workspaces
 monorepo: `client/` (React 18 + Vite + CSS Modules) and `server/` (Express 4 +
 Prisma 7 + PostgreSQL 17). Hosted at newt.page, self-hostable via Docker Compose.
 
-**v2.3.0 shipped**: Settings found its shape - Search and Appearance are pills
-of their own and Reading gave up two settings nobody steered by - Explore tiles
-open a preview of a site's newest stories before you follow it, the directory
-grew shelves (Books, Film & TV, Music, Food, Travel, AI) with every feed swept
-first, and Ask became your context: recency questions get your newest articles,
-your reading list rides along as suggestions, and citation cards expand, save
-and fork. v2.2.1 before that: the phone's magazine pager is gone - one column
-of natural-height cards, nothing clipped - the dock became an island in the
-shell bar's paper, and it hides while the reading list room is up. v2.2.0: the
-phone got a bottom dock, and the magazine pager's cards scroll their words
-instead of clipping them. Before that, v2.1.0 (PR #44): the feed's three views
-were synced, the app's footer moved to Settings, and the version check reads
-the tag's own tree, not just the working tree's.
+**v2.3.1 shipped**: Explore's directory tiles open the site's own `/s/` page -
+which now shows a directory site's newest stories even before you follow, from
+rows already stored and never fetched on demand - and v2.3.0's preview dialog
+went with them. Before that, **v2.3.0**: Settings found its shape (Search and
+Appearance are pills of their own, Reading gave up two settings nobody steered
+by), Explore gained clickable directory tiles plus shelves (Books, Film & TV,
+Music, Food, Travel, AI) with every feed swept first, and Ask became your
+context: recency questions get your newest articles, your reading list rides
+along as suggestions, and citation cards expand, save and fork. v2.2.1: the
+phone's magazine pager is gone - one column of natural-height cards, nothing
+clipped - the dock became an island in the shell bar's paper, and it hides while
+the reading list room is up. v2.2.0: the phone got a bottom dock, and the
+magazine pager's cards scroll their words instead of clipping them. Before that,
+v2.1.0 (PR #44): the feed's three views were synced, the app's footer moved to
+Settings, and the version check reads the tag's own tree, not just the working
+tree's.
 [docs/v2-plan.md](docs/v2-plan.md)
 is the v2.0 milestone's completed plan - its **Decision log** is still the
 record of why things are the way they are, so read it before changing anything
