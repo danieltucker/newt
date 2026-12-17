@@ -1,133 +1,219 @@
-/* The phone dock - the app's bottom bar.
-   Painted off the same paper as the shell bar at the top of the page: the
-   same two-step translucent surface, the same blur, the same hairline - a
-   dock that reads as the bar's twin at the other end of the screen rather
-   than as a third surface of its own. It floats inset from the edges with
-   rounded corners, the shape an iOS dock has, and its buttons wear the
-   shell bar's icon-button paper exactly: no fill at rest, the same wash on
-   hover, the same corner radius. The row is centred, not spread to the
-   edges - a dock is an island, not a footer. */
+/* The phone dock: one circle that opens into a pill.
+   Painted off the same paper as the shell bar and the filter sheet - the
+   two-step translucent surface, the same blur, the same hairline - because it
+   is the same family of surface: glass over content, floating over the page.
 
-/* The dock's height, published for everything that has to sit above or
-   beside it: the filter sheet's bottom edge, BackToTop's offset, the page's
-   bottom padding. One number, read in three places: the control height the
-   shell bar's buttons use (40px on a phone), two 9px of padding, and the
-   hairline. */
+   The morph is the whole design. Collapsed it is a 56px circle, the newt's
+   mark and nothing else, with the pile's count on its shoulder. Open it is a
+   rounded pill of labelled destinations. Only width and radius move through
+   the morph - the height is 56px closed AND open - so the dock unrolls along
+   its own baseline instead of growing upwards off it: the circle is the pill
+   rolled up, and it stays on the same line all the way through.
+
+   Width is content-driven when open and clamped when closed - max-width
+   animates from the circle's diameter to past the pill's natural width, so
+   the pill grows to exactly what its destinations need, with or without the
+   Ask item, and no number here has to know what four buttons weigh. */
+
+/* The zone the dock owns, published for everything that sits above it: the
+   filter sheet's bottom edge, the page's bottom padding. The dock's height -
+   the one size it is ever - plus the air under it, so a surface parked above
+   keeps the same slack whatever the dock is doing. */
 :global(:root) {
-  --dock-h: 60px;
+  --dock-h: 64px;
 }
 
 .dock {
   position: fixed;
-  left: 10px;
-  right: 10px;
-  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  /* Left, under the shell bar's newt mark: the app's face and the app's door
+     on one edge of the screen, and an open pill unrolls towards the middle
+     rather than across wherever the reading hand rests. BackToTop takes the
+     opposite corner (see its module), so the two floaters flank the page. */
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  right: auto;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   z-index: var(--z-page-float);
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 9px 12px;
-  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
-  border-radius: 20px;
-  /* The shell bar's own gradient and blur, read straight off its rules so
-     the two stay in step by copying rather than by a variable nobody
-     remembers to update. */
+  width: auto;
+  max-width: 56px;
+  height: 56px;
+  /* Not clipped here: the clip lives on .clip, inside, so the badge on the
+     dock's own shoulder can straddle the circle's edge instead of being cut
+     in half by the ancestor that rounds it. */
+  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+  border-radius: 999px;
   background: linear-gradient(
     180deg,
-    color-mix(in oklab, var(--surface) 78%, transparent),
-    color-mix(in oklab, var(--surface) 58%, transparent)
+    color-mix(in oklab, var(--surface) 88%, transparent),
+    color-mix(in oklab, var(--surface) 72%, transparent)
   );
   backdrop-filter: blur(16px) saturate(1.6);
+  box-shadow: 0 14px 36px color-mix(in oklab, var(--shadow) 55%, transparent);
+  transition:
+    max-width 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-radius 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/* Desktop never sees this: NewTabPage renders the corner button instead, and
-   this rule is the backstop for a resize that leaves the dock mounted. */
+/* No height here on purpose: the open pill stands exactly as tall as the
+   closed circle, so nothing in the corner shifts vertically at any point of
+   the morph - the dock changes shape, never position. */
+.open {
+  max-width: 400px;
+  border-radius: 28px;
+}
+
+/* While a keyboard is up the dock gets out of the way entirely: the sheet it
+   opens rides above the keyboard instead, and a dock under it would be a
+   second thing competing for the thumbs that are typing. */
+:global(html.kb-open) .dock { display: none; }
+
+/* Desktop never sees this: the corner button is the desktop's dock. */
 @media (min-width: 621px) {
   .dock { display: none; }
 }
 
-/* The shell bar's .iconBtn, copied: square to --ctl-h, a hairline that is
-   invisible at rest and drawn on hover, no fill of its own. */
-.item {
+/* The morphing track: cap and destinations, clipped to the circle when
+   closed and to the pill when open. Everything that must not be cut - the
+   badge, above all - lives outside this box.
+
+   Plain row, cap first: the cap IS the circle, so it holds the pinned edge
+   for the whole morph and the destinations unroll to its right, revealed as
+   the clip widens - the pressed thing stays under the thumb instead of
+   walking across the screen. (Reversing the row instead would lay the row
+   out from the RIGHT edge, which is exactly the walk-away this avoids.) */
+.clip {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+/* ── The cap: the circle's whole body, and the pill's first slot ── */
+.cap {
   position: relative;
-  display: inline-flex;
+  flex: none;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: var(--ctl-h);
-  height: var(--ctl-h);
-  border: 1px solid transparent;
-  border-radius: var(--ctl-r);
+  width: 56px;
+  height: 56px;
+  border: none;
+  border-radius: 999px;
   background: none;
-  color: var(--muted);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
-}
-
-.item:hover,
-.moreOn {
-  background: var(--surface2);
-  border-color: var(--border);
   color: var(--text);
+  cursor: pointer;
 }
 
-.item:focus-visible {
+.cap:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
-/* The reading-list button, arriving. It is in the dock's flow the whole time
-   and collapses to nothing when it is not: width and opacity animate with a
-   little scale, so the neighbours slide over rather than jump. */
-.listBtn {
-  opacity: 0;
-  transform: translateY(10px) scale(0.9);
-  max-width: 0;
-  border-color: transparent;
-  overflow: hidden;
-  pointer-events: none;
-  transition:
-    opacity 0.22s ease,
-    transform 0.22s ease,
-    max-width 0.22s ease;
-}
+.mark { width: 30px; height: 30px; }
 
-.listIn {
-  opacity: 1;
-  transform: none;
-  max-width: var(--ctl-h);
-  pointer-events: auto;
-}
-
-/* The pile's count, on the bell's badge: same accent pill, same corner, top
-   right of the control it counts. Zero draws no badge - an empty list is a
-   clean button, not a button with a 0 on it. */
-.listCount {
+/* The pile's count on the cap's shoulder, straddling the circle's edge the
+   way a notification badge straddles an icon: the one glance the collapsed
+   form exists for. */
+.badge {
   position: absolute;
-  top: 1px;
-  right: 1px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
+  top: -2px;
+  right: -2px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border: 1.5px solid color-mix(in oklab, var(--surface) 85%, transparent);
   border-radius: 999px;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 700;
   line-height: 14px;
   text-align: center;
 }
 
-/* The … that holds the filter bar wears its open state: while the sheet is
-   up the button is lit, because pressing it again is how the sheet closes. */
-.moreBtn { padding: 0; }
-
-.moreOn {
-  color: var(--accent);
-  border-color: color-mix(in oklab, var(--accent) 40%, transparent);
+/* ── The destinations ──
+   Icon over label, the tab-bar arrangement, at a thumb's width each. They
+   exist only while the pill is open: collapsed, the dock is the circle and
+   the circle is the cap, and a row of invisible-but-space-occupying
+   destinations would shove the circle off the pinned edge of its own clip. */
+.items {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 8px;
 }
 
+.dock:not(.open) .items {
+  display: none;
+}
+
+.item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 68px;
+  height: 56px;
+  flex: none;
+  border: none;
+  border-radius: 18px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.item:hover {
+  background: color-mix(in oklab, var(--surface2) 70%, transparent);
+  color: var(--text);
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.itemLabel {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+/* The reading-list row carries its own count once the pill is open, because
+   the cap's badge is not there any more: the cap is a close button now. */
+.itemBadge {
+  position: absolute;
+  top: 5px;
+  right: 12px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+
+/* The tap surface around an open pill: transparent, and one z-step under the
+   dock so the pill stays pressable while the page around it folds the dock. */
+.catcher {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-page-float) - 1);
+}
+
+:global(html.kb-open) .catcher { display: none; }
+
 @media (prefers-reduced-motion: reduce) {
-  .listBtn { transition: opacity 0.22s ease; }
-  .listIn { transform: none; }
+  .dock { transition: none; }
+  .items { transition: none; }
 }

@@ -41,15 +41,27 @@ export function useFeeds(accessToken: string | null) {
   const [folders, setFolders] = useState<FeedFolder[]>([]);
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  // The fetch failed, as opposed to following nothing. The panel's empty pitch
+  // is for the second case only; this is how it tells them apart.
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     if (!accessToken) return;
     setLoading(true);
     try {
       const data = await apiGet<FeedsResponse>('/api/v1/feeds');
-      setFolders(byPosition(data.folders));
-      setSubscriptions(byPosition(data.subscriptions));
+      // ?? [] for the same reason every other list-fetch in the app guards its
+      // lists: a reply without the key would otherwise poison the state with
+      // undefined and crash every render that reads it.
+      setFolders(byPosition(data.folders ?? []));
+      setSubscriptions(byPosition(data.subscriptions ?? []));
+      setFailed(false);
       setLoaded(true);
+    } catch {
+      // A rejected promise from an effect is a console error nobody can act
+      // on; the panel needs to know instead, and offer a retry rather than
+      // telling a reader with thirty sites that they follow none.
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -213,7 +225,7 @@ export function useFeeds(accessToken: string | null) {
   }, []);
 
   return {
-    subscriptions, folders, loading, loaded,
+    subscriptions, folders, loading, loaded, failed,
     addFeed, addFeeds, updateFeed, removeFeed,
     setFavorite, reorderSites, applyUnreadCounts, markFolderRead,
     createFolder, updateFolder, removeFolder, reorderFolders,

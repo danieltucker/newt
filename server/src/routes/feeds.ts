@@ -974,6 +974,29 @@ async function scopedFeeds(userId: string, folderParam: unknown, feedParam?: unk
   return subs;
 }
 
+/**
+ * The Feed ids reachable through subscriptions this caller follows.
+ *
+ * Read-state writes act on item ids the client sends up, and they must be
+ * anchored to something the caller actually follows before they land - see
+ * POST /articles/read for why. Resolved through the same canonical-key bridge
+ * lib/unread's badge counts use: a subscription names a URL, the shared Feed
+ * table owns the ids the items hang off.
+ */
+async function ownedFeedIds(userId: string): Promise<string[]> {
+  const subs = await prisma.feedSubscription.findMany({
+    where: { userId },
+    select: { url: true },
+  });
+  if (subs.length === 0) return [];
+  const keys = [...new Set(subs.map(s => canonicalFeedKey(s.url)))];
+  const feeds = await prisma.feed.findMany({
+    where: { canonicalKey: { in: keys } },
+    select: { id: true },
+  });
+  return feeds.map(f => f.id);
+}
+
 // ── Search ───────────────────────────────────────────────────────────────────
 
 // Metered even though it's a GET, which the write limiter above deliberately
@@ -1028,7 +1051,12 @@ const TRUNCATED_SNIPPET = /(…|\.\.\.)\s*$/;
 const LONG_SNIPPET_CHARS = 600;
 
 router.get('/articles', async (req: AuthRequest, res: Response): Promise<void> => {
-  const offset     = Math.max(0, parseInt(req.query.offset as string || '0') || 0);
+  // A page of the river costs the database a full DISTINCT ON sort; nobody
+  // legitimately pages five thousand articles deep in one sitting, so a cap
+  // here keeps a hand-built offset from being a cheap load's shape. The limit
+  // was already clamped below; this closes the other axis.
+  const MAX_OFFSET = 5000;
+  const offset     = Math.min(MAX_OFFSET, Math.max(0, parseInt(req.query.offset as string || '0') || 0));
   const limit      = Math.min(200, Math.max(1, parseInt(req.query.limit as string || '10') || 10));
   const includeAll = req.query.includeAll === 'true';
   // Stamped before the query, not after: anything that lands between here and
@@ -1046,8 +1074,14 @@ router.get('/articles', async (req: AuthRequest, res: Response): Promise<void> =
     const feeds = await ensureFeeds(subs.map(s => s.url));
     const neverFetched = feeds.some(f => !f.lastCheckedAt);
     if (neverFetched) {
-      // First load of at least one feed — wait so the user doesn't see an empty list
-      await refreshStaleFeeds(feeds);
+      // First load of at least one feed — wait, but not indefinitely. A dead
+      // origin must not hold the river's first paint hostage any longer than
+      // an OPML import makes anyone wait (WARMUP_MS above); whatever hasn't
+      // arrived finishes in the background and the next load picks it up.
+      await Promise.race([
+        refreshStaleFeeds(feeds),
+        new Promise(resolve => setTimeout(resolve, WARMUP_MS)),
+      ]);
     } else {
       // Data exists — serve immediately, refresh stale feeds behind the scenes
       refreshStaleFeeds(feeds).catch(() => {});
@@ -1064,9 +1098,15 @@ router.get('/articles', async (req: AuthRequest, res: Response): Promise<void> =
     // shows it on the Unread filter chip, which sits next to site tiles whose
     // badges are counted the same way (see lib/unread.ts) — a chip counting only
     // the ten loaded articles would say "1" beside a tile saying "19".
-    const [items, { total, unread }] = await Promise.all([
+    //
+    // Counted on the first page only: the totals describe the scope, and a
+    // "load more" cannot change what page one measured within a session —
+    // arrivals wait behind the banner by design. Skipping the scan on deeper
+    // pages cuts one of three full-archive queries per request; the client
+    // keeps page one's numbers and measures hasMore against them either way.
+    const [items, counts] = await Promise.all([
       storyPage(req.userId!, feedIds, includeAll, offset, limit),
-      countStories(req.userId!, feedIds, includeAll),
+      offset === 0 ? countStories(req.userId!, feedIds, includeAll) : null,
     ]);
 
     const reads = await prisma.readFeedItem.findMany({
@@ -1135,8 +1175,13 @@ router.get('/articles', async (req: AuthRequest, res: Response): Promise<void> =
     });
 
     res.json({
-      articles, total, unread,
-      hasMore: offset + articles.length < total,
+      articles,
+      // Present on the first page only - see the counting note above. The
+      // client's types treat them as optional for exactly this reason.
+      ...(counts ? { total: counts.total, unread: counts.unread } : {}),
+      // Only meaningful alongside the totals; the client measures hasMore
+      // against its own loaded count either way.
+      ...(counts ? { hasMore: offset + articles.length < counts.total } : {}),
       // The watermark the client hands back to /articles/new-count. Only page 0
       // is a load; a "load more" is the same view reaching further down it, and
       // adopting its timestamp would quietly forgive everything that arrived in
@@ -1234,10 +1279,26 @@ router.post('/articles/read', async (req: AuthRequest, res: Response): Promise<v
   if (itemIds.length === 0) { res.json({ sites: [] }); return; }
 
   try {
+    // Anchor to the caller's own feeds BEFORE widening to story siblings.
+    // Item ids reach the client through public endpoints, so an authenticated
+    // caller could otherwise post ids from feeds it does not follow and
+    // pre-mark a publisher's future arrivals read or dismissed before ever
+    // subscribing - news that shows up already invisible, indistinguishable
+    // from a broken feed, on data the reader cannot audit. Widening to
+    // siblings stays deliberate ("I'm done with this" is about the article),
+    // but the anchor keeps the entry honest: only stories the caller's own
+    // feeds deal can be acted on. See ownedFeedIds.
+    const owned = await ownedFeedIds(req.userId!);
+    const anchored = owned.length === 0 ? [] : (await prisma.feedItem.findMany({
+      where: { id: { in: itemIds }, feedId: { in: owned } },
+      select: { id: true },
+    })).map(r => r.id);
+    if (anchored.length === 0) { res.json({ sites: [] }); return; }
+
     // Every copy of each story, not just the card that was scrolled past — the
     // river shows one card per story and the Unread chip counts stories, so
     // marking one row read has to mean the story is read. See storyItemIds.
-    const allIds = await storyItemIds(itemIds);
+    const allIds = await storyItemIds(anchored);
 
     // Only items becoming read for the first time can move a badge; a re-scroll
     // over already-read items is a no-op.
@@ -1323,10 +1384,27 @@ async function badgeUpdates(userId: string, feedIds: string[]) {
 
 router.delete('/articles/:articleId', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    const target = await prisma.feedItem.findUnique({
+      where: { id: req.params.articleId },
+      select: { id: true, linkKey: true },
+    });
+    if (!target) { res.status(404).json({ error: 'Not found' }); return; }
+
+    // The same anchor as mark-read: an article is dismissible because it is
+    // yours. A story qualifies when any feed you follow carries a copy of it -
+    // the pressed one included - so ids lifted from public endpoints cannot
+    // pre-dismiss a publisher's future arrivals (see POST /articles/read).
+    const owned = await ownedFeedIds(req.userId!);
+    const anchored = owned.length > 0 && !!(await prisma.feedItem.findFirst({
+      where: { linkKey: target.linkKey, feedId: { in: owned } },
+      select: { id: true },
+    }));
+    if (!anchored) { res.status(404).json({ error: 'Not found' }); return; }
+
     // All copies. Dismissing only the one the card happened to be drawn from
     // would promote its twin into the same slot on the next load, and the
     // article you just threw away would come back.
-    const ids = await storyItemIds([req.params.articleId]);
+    const ids = await storyItemIds([target.id]);
     await prisma.dismissedFeedItem.createMany({
       data: ids.map(itemId => ({ userId: req.userId!, itemId })),
       skipDuplicates: true,
@@ -1342,9 +1420,24 @@ router.delete('/articles/:articleId', async (req: AuthRequest, res: Response): P
 // is reloaded, and this is what its Undo calls.
 router.post('/articles/:articleId/restore', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    const target = await prisma.feedItem.findUnique({
+      where: { id: req.params.articleId },
+      select: { id: true, linkKey: true },
+    });
+    if (!target) { res.status(404).json({ error: 'Not found' }); return; }
+
+    // The same anchor as the dismissal it undoes - an undo that accepted ids
+    // the dismissal refused would just move the poisoning somewhere quieter.
+    const owned = await ownedFeedIds(req.userId!);
+    const anchored = owned.length > 0 && !!(await prisma.feedItem.findFirst({
+      where: { linkKey: target.linkKey, feedId: { in: owned } },
+      select: { id: true },
+    }));
+    if (!anchored) { res.status(404).json({ error: 'Not found' }); return; }
+
     // Undo has to cover exactly what the dismissal covered, or a restored
     // article stays half-dismissed and never comes back.
-    const ids = await storyItemIds([req.params.articleId]);
+    const ids = await storyItemIds([target.id]);
     await prisma.dismissedFeedItem.deleteMany({
       where: { userId: req.userId!, itemId: { in: ids } },
     });

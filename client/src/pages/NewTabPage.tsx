@@ -26,7 +26,7 @@ import SaveArticleModal from '../components/SaveArticleModal';
 import NotificationsModal from '../components/NotificationsModal';
 import ArticleDetailModal from '../components/ArticleDetailModal';
 import NewtButton from '../components/NewtButton';
-import MobileDock from '../components/MobileDock';
+import MobileDock, { type DockItem } from '../components/MobileDock';
 import ProfilePage from './ProfilePage';
 import BlogPostPage from './BlogPostPage';
 import MyBlogPage from './MyBlogPage';
@@ -232,11 +232,11 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // The sites you follow and their folders. In v2 this is what the sidebar is
   // (sites replaced bookmarks) as well as what the river reads from.
   const {
-    subscriptions, folders: feedFolders, loaded: feedsLoaded,
+    subscriptions, folders: feedFolders, loaded: feedsLoaded, failed: feedsFailed,
     addFeed, addFeeds, updateFeed, removeFeed,
     setFavorite, reorderSites, applyUnreadCounts, markFolderRead,
     createFolder: createFeedFolder, updateFolder: updateFeedFolder, removeFolder: removeFeedFolder,
-    reorderFolders: reorderFeedFolders,
+    reorderFolders: reorderFeedFolders, reload: reloadFeeds,
   } = useFeeds(accessToken);
   // The favorite sites' domains, for the reading list's magazine view: a saved
   // article from a favorite site gets the same feature spacing the feed gives
@@ -297,16 +297,30 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // away. One control per place, never two: the corner button and the dock's
   // are the same instance moved, and the bar and the sheet are one state.
   const isPhone = useMediaQuery('(max-width: 620px)');
+  // The dock is one circle that opens into a labelled pill (see MobileDock):
+  // Notes, Reading list, Filters, Ask. It is a doorway, not a room - every
+  // press either performs or folds.
+  const [dockOpen, setDockOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  // Bumped by the dock's reading-list button; ReadingList opens on the change.
+  // Bumped by the dock's reading-list destination; ReadingList opens on the change.
   const [rlOpenRequest, setRlOpenRequest] = useState(0);
   // FeedPanel answers "has the reader moved away from the top of the page,
   // window or pager" - see its onScrollAway note.
   const [feedScrolledAway, setFeedScrolledAway] = useState(false);
   const onScrollAway = useCallback((away: boolean) => setFeedScrolledAway(away), []);
-  // The reading list room is up: the dock hides itself while it is, so the
-  // screen never carries both the room and the button that opens it.
+  // An open pill sitting over the cards being read covers the thing they came
+  // for: scrolling away from the top folds it.
+  useEffect(() => {
+    if (feedScrolledAway) setDockOpen(false);
+  }, [feedScrolledAway]);
+  // The reading list room is up: the dock lives UNDER its sheet like a tab
+  // bar (the room's backdrop stops at the dock's zone), carrying the room's
+  // doors instead of the feed's.
   const [rlRoomOpen, setRlRoomOpen] = useState(false);
+  // Bumped by the dock's Feed destination while the room is up: closes it,
+  // the mirror of openRequest.
+  const [rlCloseRequest, setRlCloseRequest] = useState(0);
+
   // The dock's badge: the same pile the launcher in the page counts.
   const pileCount = useMemo(() => readingList.filter(i => !i.inLibrary).length, [readingList]);
   // Shelves, so an article filed from the reading list can be dropped straight
@@ -657,6 +671,71 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     setNotesNew(true);
     setShowNotes(true);
   }, []);
+
+  // ── The dock's destinations, per where the reader is ──
+  // The circle is one door everywhere; what is behind it is not. Filters is
+  // meaningless off the feed, Ask is redundant on the ask page, and inside
+  // the reading list the way out is the feed underneath the sheet - so each
+  // surface gets the doors appropriate to it, and the dock itself stays dumb
+  // about them (see MobileDock). The comment that justifies a set lives with
+  // the set, because the set is the design.
+  const goFeed = useCallback(() => navigate('/'), [navigate]);
+  const goAskPage = useCallback(() => navigate('/ask'), [navigate]);
+  const dockItems = useMemo<DockItem[]>(() => {
+    const notes: DockItem = { key: 'notes', label: 'Notes', icon: 'notes', onClick: openNotes };
+    const reading: DockItem = {
+      key: 'reading', label: 'Reading list', icon: 'bookmark',
+      onClick: () => setRlOpenRequest(n => n + 1), badge: pileCount,
+    };
+    const filters: DockItem | null = rssOn
+      ? { key: 'filters', label: 'Filters', icon: 'funnel', onClick: () => setFiltersOpen(true) }
+      : null;
+    const ask: DockItem | null = llm.hasModel
+      ? { key: 'ask', label: 'Ask', icon: 'spark', onClick: goAskPage }
+      : null;
+    const feed: DockItem = { key: 'feed', label: 'Feed', icon: 'feed', onClick: goFeed };
+
+    // Inside the reading list: the way out, and onward from there. The Feed
+    // door CLOSES the room rather than navigating - the feed is already
+    // underneath the sheet, and a navigate to '/' while already on it is a
+    // no-op that leaves the room up. Notes is deliberately absent - a
+    // console over the room would be two overlays fighting for one screen,
+    // and the room's own × and ⋯ cover its needs.
+    if (rlRoomOpen) {
+      const out: DockItem = {
+        key: 'feed', label: 'Feed', icon: 'feed',
+        onClick: () => setRlCloseRequest(n => n + 1),
+      };
+      return ask ? [out, ask] : [out];
+    }
+
+    // The feed is the only surface where every door belongs.
+    if (view == null) {
+      return [notes, reading, ...(filters ? [filters] : []), ...(ask ? [ask] : [])];
+    }
+
+    switch (view.kind) {
+      case 'ask':
+        // On the ask page, Ask is redundant and Filters has no feed: the
+        // doors are back to the river and into the two overlays.
+        return [feed, notes, reading];
+      case 'post':
+        // A comment surface carries its own bar (discuss, save, share); the
+        // dock offers the way out, the pile, and a way to jot.
+        return [feed, reading, notes];
+      case 'site':
+      case 'search':
+        // Browsing surfaces: the way out and a way to jot; the page carries
+        // its own controls.
+        return [feed, notes];
+      case 'profile':
+        // The shelves live here: the way out, notes, and ask from a profile.
+        return [feed, notes, ...(ask ? [ask] : [])];
+      default:
+        // Settings, admin, the editor, explore: a way home and a way to jot.
+        return [feed, notes];
+    }
+  }, [view, rlRoomOpen, rssOn, llm.hasModel, pileCount, openNotes, goFeed, goAskPage]);
 
   // Go and read the notes again whenever the console opens. Settings are
   // fetched once, at sign-in, so a tab that has been open since this morning is
@@ -1299,6 +1378,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onSetFavoriteTags={handleSetFavoriteTags}
                 favoriteDomains={favoriteDomains}
                 openRequest={rlOpenRequest}
+                closeRequest={rlCloseRequest}
                 onOpenChange={setRlRoomOpen}
               />
             </div>
@@ -1338,6 +1418,8 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onCreateFolder={handleCreateReadingFolder}
                 refreshKey={feedRefreshKey}
                 pageSize={settings.rssFeedPageSize ?? 10}
+                feedsFailed={feedsFailed}
+                onRetryFeeds={reloadFeeds}
                 layout={settings.rssLayout ?? 'magazine'}
                 onLayoutChange={handleFeedLayoutChange}
                 markReadOnScroll={settings.markReadOnScroll !== false}
@@ -1377,16 +1459,18 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           for. The dock also carries the reading-list button and the … that
           holds the filter bar, both phone-only; with the notes console up
           there is no button to host and the dock goes with it. */}
-      {isPhone && newtButton ? (
-        rlRoomOpen ? null : (
+      {isPhone ? (
+        // The notes console is a full-screen overlay: the dock gets out of
+        // its way. The reading list is not - the room's sheet stops at the
+        // dock's zone (see ReadingList's backdrop) and the dock lives under
+        // it like a tab bar, carrying the room's own doors. The keyboard's
+        // way is the stylesheet's business (html.kb-open).
+        showNotes ? null : (
           <MobileDock
-            rlCount={pileCount}
-            rlIn={feedScrolledAway}
-            onOpenReadingList={() => setRlOpenRequest(n => n + 1)}
-            filtersOpen={filtersOpen}
-            onToggleFilters={() => setFiltersOpen(v => !v)}
-            showFilters={rssOn}
-            newt={newtButton}
+            open={dockOpen}
+            onToggle={() => setDockOpen(v => !v)}
+            pileCount={pileCount}
+            items={dockItems}
           />
         )
       ) : newtButton}

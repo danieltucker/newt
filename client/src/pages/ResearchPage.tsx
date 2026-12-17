@@ -654,8 +654,12 @@ export default function ResearchPage({
   const loadThreads = useCallback(async () => {
     try {
       const { threads: list } = await listThreads();
-      setThreads(list);
-      return list;
+      // ?? [] for the same reason useMyPosts guards its list: a reply without
+      // the key - a proxy, a broken gateway, a test mock - would otherwise
+      // poison the state with undefined and crash every render that reads it.
+      const safe = list ?? [];
+      setThreads(safe);
+      return safe;
     } catch {
       setError('Could not load your threads.');
       return [];
