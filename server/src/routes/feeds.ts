@@ -142,6 +142,114 @@ router.get('/suggested', async (req: AuthRequest, res: Response): Promise<void> 
   });
 });
 
+// ── Preview before following ─────────────────────────────────────────────────
+//
+// What an Explore directory tile opens: enough of the site's newest stories to
+// read before committing, instead of trusting a blurb. The rows served are ones
+// this instance has already fetched — the front-page river keeps every
+// directory feed warm whether or not anyone follows it (lib/frontPage), and
+// ensureFeeds below stamps the demand that keeps the scheduler interested the
+// same way every other entrance does.
+//
+// **Only addresses in the suggested directory, and only what is already in the
+// database.** Not because directory URLs are magically safe - they went through
+// the same gate as everything else when they were added - but because this
+// route would otherwise be an authenticated "go fetch this URL and show me
+// what comes back", which is exactly the surface lib/safeFetch exists to make
+// expensive. A directory entry was reviewed by a person before it got here;
+// every other address still goes through POST / with its checks and blocklist.
+const PREVIEW_LIMIT_DEFAULT = 8;
+const PREVIEW_LIMIT_MAX = 20;
+
+// Metered like search: the client caches per modal open, but opening and closing
+// previews quickly is precisely keystroke-shaped traffic.
+const previewLimiter = perUserLimiter({
+  windowMs: 60_000, max: 60,
+  message: 'Too many previews — please slow down for a moment.',
+});
+
+router.get('/suggested/articles', previewLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+  const typed = normalizeFeedUrl(rawUrl);
+  const key = typed ? canonicalFeedKey(typed) : '';
+  // Matched canonically, so https/www/case spellings of the same address find
+  // the entry - the client sends the directory's own string, a hand-edited
+  // request may not.
+  const entry = SUGGESTED_FEEDS.find(f => canonicalFeedKey(f.url) === key);
+  if (!entry) {
+    res.status(404).json({ error: 'That site is not in the suggested directory' });
+    return;
+  }
+
+  try {
+    const feeds = await ensureFeeds([entry.url]);
+    const feed = feeds[0];
+    if (!feed) { res.json({ articles: [] }); return; }
+
+    if (!feed.lastCheckedAt) {
+      // Nothing has ever been fetched for this one. Wait briefly rather than
+      // answering empty on a brand-new instance; a dead origin must not hold
+      // the modal open past WARMUP_MS either (same shape as /batch above).
+      await Promise.race([
+        refreshStaleFeeds(feeds),
+        new Promise(resolve => setTimeout(resolve, WARMUP_MS)),
+      ]);
+    } else {
+      // Data exists - serve it now, catch up behind the scenes.
+      refreshStaleFeeds(feeds).catch(() => {});
+    }
+
+    // Newest stories first, one card per story (the river's linkKey rule), no
+    // paging: this is a preview, and the follow decision does not need more
+    // than a screenful. NULLS LAST for the same reason the front page asks
+    // for it - the undated item belongs at the bottom of a preview.
+    const limit = Math.min(PREVIEW_LIMIT_MAX, Math.max(1,
+      parseInt(req.query.limit as string || '') || PREVIEW_LIMIT_DEFAULT));
+    const rows = await prisma.$queryRaw<PreviewRow[]>`
+      SELECT i."id", i."title", i."link", i."pubDate", i."fetchedAt",
+             i."readTime", i."snippet", i."imageUrl"
+      FROM (
+        SELECT DISTINCT ON (inner_i."linkKey")
+               inner_i."id", inner_i."title", inner_i."link", inner_i."pubDate",
+               inner_i."fetchedAt", inner_i."firstSeenAt",
+               inner_i."readTime", inner_i."snippet", inner_i."imageUrl"
+        FROM "FeedItem" inner_i
+        WHERE inner_i."feedId" = ${feed.id}
+        ORDER BY inner_i."linkKey", inner_i."pubDate" DESC, inner_i."firstSeenAt" DESC, inner_i."id" ASC
+      ) i
+      ORDER BY i."pubDate" DESC NULLS LAST, i."firstSeenAt" DESC, i."id" ASC
+      LIMIT ${limit}
+    `;
+
+    res.json({
+      articles: rows.map(r => ({
+        id: r.id,
+        title: r.title,
+        link: r.link,
+        pubDate: r.pubDate,
+        fetchedAt: r.fetchedAt,
+        readTime: r.readTime,
+        snippet: r.snippet,
+        imageUrl: r.imageUrl,
+      })),
+    });
+  } catch (err) {
+    logger.error(err, 'Feed preview error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+interface PreviewRow {
+  id: string;
+  title: string;
+  link: string;
+  pubDate: Date | null;
+  fetchedAt: Date;
+  readTime: number | null;
+  snippet: string | null;
+  imageUrl: string | null;
+}
+
 /**
  * Follow a site.
  *
