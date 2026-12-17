@@ -43,7 +43,43 @@ describe('parseScreening', () => {
     });
 
     it('for a truncated reply', () => {
-      expect(parseScreening('{"verdict":"allow"')).toBeNull();
+      // Cut inside the verdict token itself: the model never finished saying
+      // it, so there is nothing to salvage. A cut *after* a complete token is
+      // the salvage case below, not this one.
+      expect(parseScreening('{"verdict":"allo')).toBeNull();
+      expect(parseScreening('{"verdict":')).toBeNull();
+    });
+  });
+
+  // The fallback, and the bar it holds. The format asks the model to quote the
+  // part of the comment it is reacting to, and small models do not always
+  // escape the quotes inside that string — a verdict that was given and then
+  // made unreadable by a character. When balanced-JSON scanning finds nothing,
+  // the reply is scanned for the verdict key itself: the token must still be
+  // present, complete, and from the vocabulary. Everything the broken JSON
+  // made unreadable comes back empty, and confidence 0 sorts the row to the
+  // top of a certainty-ordered queue — looked at, not trusted.
+  describe('salvages a verdict from JSON that will not parse', () => {
+    it('when unescaped quotes broke the reason string', () => {
+      const out = parseScreening('{"verdict": "allow", "category": "", "confidence": 0.9, "reason": "he calls the lawsuits "nasty lawsuits" but means it kindly"}');
+      expect(out?.verdict).toBe('allow');
+      expect(out).toEqual({ verdict: 'allow', category: '', confidence: 0, reason: '' });
+    });
+
+    it('when the reply was cut off after the verdict was complete', () => {
+      expect(parseScreening('{"verdict": "review", "reason": "borderline becaus')?.verdict).toBe('review');
+    });
+
+    it('but not for prose that merely contains the word', () => {
+      // The shape asked for is the JSON key with a quoted value. "verdict:
+      // allow" in a sentence is the model talking about the format, not
+      // answering it — the same bar the parse above sets.
+      expect(parseScreening('The verdict: allow, because it is fine.')).toBeNull();
+      expect(parseScreening('verdict: allow')).toBeNull();
+    });
+
+    it('and not for a vocabulary word that is not one', () => {
+      expect(parseScreening('{"verdict": "delete", "reason": "x "y"}')).toBeNull();
     });
   });
 

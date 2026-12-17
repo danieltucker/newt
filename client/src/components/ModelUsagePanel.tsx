@@ -181,8 +181,11 @@ export default function ModelUsagePanel() {
           <div className={styles.sectionTitle}>By task</div>
           <div className={styles.tableWrap}>
             <table className={styles.table}>
+              {/* "Task or persona": persona generations log under the persona's
+                  name with no task behind them, and the row should say what it
+                  is without the reader opening Recent to find out. */}
               <thead>
-                <tr><th>Task</th><th className={styles.numCol}>Calls</th><th className={styles.numCol}>Failed</th></tr>
+                <tr><th>Task / persona</th><th className={styles.numCol}>Calls</th><th className={styles.numCol}>Failed</th></tr>
               </thead>
               <tbody>
                 {stats.byTask.map(p => (

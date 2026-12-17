@@ -270,7 +270,63 @@ model Persona {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  runs PersonaRun[]
+
   @@index([enabled])
+}
+
+// One generation run: what a persona was asked to write, what landed, and why
+// anything didn't.
+//
+// The persona counterpart to AiJob — and deliberately *not* rows in that table:
+// AiJob.taskId is a required key to an AiTask and the worker dispatches on
+// task.kind, so hanging persona runs off it would mean bending the task
+// machinery around something that is not a task. This table answers the same
+// question the queue answers for tasks ("did the instance try, and did it
+// work?") for the one kind of generation that runs inline: the daily pass and
+// the Generate now button.
+//
+// A run is recorded whether it worked or not, and a failure to record is never
+// fatal (see lib/personas.ts) — this is bookkeeping about a generation, the
+// same contract SiteModelUsage makes. The per-call model rows live there; this
+// row is about the run as a whole, including the failures that never reached a
+// model at all ("no uncovered articles", "no site model configured"), which is
+// exactly the half the usage table cannot see.
+model PersonaRun {
+  id        String   @id @default(cuid())
+  // SetNull, like every other log row here: the record of what a persona did
+  // outlives the persona. The label is denormalised so the row stays readable
+  // once the account is gone.
+  personaId String?
+  persona   Persona? @relation(fields: [personaId], references: [id], onDelete: SetNull)
+  label     String   @default("")
+
+  // What was asked for, per kind, and what landed. The difference between the
+  // two is the story: due 3/1/0 and landed 0/0/0 with notes is a persona that
+  // is configured but not writing, and the notes say why.
+  dueComments Int @default(0)
+  dueAsks     Int @default(0)
+  duePosts    Int @default(0)
+  comments    Int @default(0)
+  asks        Int @default(0)
+  posts       Int @default(0)
+
+  // Why a unit produced nothing, joined. Empty when everything landed.
+  notes String @default("")
+
+  // 'manual' — the button in the panel — or 'scheduled' — the daily pass.
+  origin String @default("scheduled")
+
+  // The run threw before producing anything: most often "no site model is
+  // configured", which is a setup problem wearing a failure's clothes.
+  failed Boolean @default(false)
+  error  String  @default("")
+
+  durationMs Int     @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([personaId, createdAt])
+  @@index([createdAt])
 }
 
 // A job the instance runs against its own model: the prompt, the endpoint, and

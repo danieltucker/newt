@@ -148,6 +148,31 @@ export function parseScreening(raw: string): Screening | null {
       reason: typeof o.reason === 'string' ? o.reason.trim().slice(0, 400) : '',
     };
   }
+
+  // The fallback, and why it is not a loosening of the rule above.
+  //
+  // The format asks the model to quote the part of the comment it is reacting
+  // to, and small models do not always escape the quotes inside that string:
+  // {"verdict": "allow", "reason": "he calls the lawsuits "nasty"…"} is a
+  // verdict that was given and then made unreadable by a character. Balanced
+  // JSON scanning finds nothing in a reply like that, and the job failed over
+  // a word the model did say.
+  //
+  // So when no parseable object carries a verdict, the reply is scanned for the
+  // verdict key itself. The bar stays the same one the parse above sets: the
+  // token must be present, in the shape that was asked for, with a value from
+  // the vocabulary — "verdict": "approve" in prose still fails, and a reply
+  // with no verdict anywhere still fails. Only the *other* fields are lost
+  // here: category and reason come back empty and confidence 0, which is the
+  // same reading a malformed-but-present verdict would get, and 0 sorts the
+  // row to the top of a certainty-ordered queue — looked at, not trusted.
+  const quoted = /"verdict"\s*:\s*"([^"]+)"/.exec(raw);
+  if (quoted) {
+    const verdict = quoted[1].trim().toLowerCase();
+    if ((VERDICTS as string[]).includes(verdict)) {
+      return { verdict: verdict as Verdict, category: '', confidence: 0, reason: '' };
+    }
+  }
   return null;
 }
 

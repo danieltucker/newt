@@ -67,6 +67,10 @@ export default function FrontPage({ navigate }: Props) {
   const [hasMore, setHasMore] = useState(false);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadingMore, setLoadingMore] = useState(false);
+  // Why the last automatic load-more failed, empty when it did not. The
+  // observer stands down while it is set; the button does not.
+  const [moreError, setMoreError] = useState('');
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
   const [layout, setLayout] = useState<RssLayout>(storedLayout);
   // Read by `load`, which is created once and would otherwise see only the
   // layout the page opened with.
@@ -110,10 +114,38 @@ export default function FrontPage({ navigate }: Props) {
     load(0).then(() => setState('ready')).catch(() => setState('error'));
   }, [load]);
 
-  const loadMore = () => {
+  const loadMore = useCallback(() => {
+    // A ref, not just the state: the observer and a hand press can land in
+    // the same tick, and two fetches at the same offset are two fetches for
+    // nothing.
+    if (loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
-    load(articles.length).catch(() => {}).finally(() => setLoadingMore(false));
-  };
+    setMoreError('');
+    load(articles.length)
+      .catch(() => setMoreError('The next page didn’t load.'))
+      .finally(() => {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      });
+  }, [load, articles.length]);
+  const loadingMoreRef = useRef(false);
+
+  // Infinite scroll, the way the signed-in river does it: a sentinel below
+  // the last card, watched against the window with a 300px runway, and the
+  // button kept underneath as the manual fallback. A failed attempt stops the
+  // observer — a persistently failing page must not become a retry storm —
+  // and the hand (the button, or Try again) is the way back out. See the same
+  // arrangement in FeedPanel.
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasMore || loadingMore || moreError) return;
+    const obs = new IntersectionObserver(entries => {
+      if (entries[0].isIntersecting) loadMore();
+    }, { rootMargin: '300px' });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [hasMore, loadingMore, moreError, loadMore]);
 
   const changeLayout = (next: RssLayout) => {
     setLayout(next);
@@ -217,9 +249,21 @@ export default function FrontPage({ navigate }: Props) {
               ))}
             </div>
             {hasMore && (
-              <button className={feedStyles.moreBtn} onClick={loadMore} disabled={loadingMore}>
-                {loadingMore ? 'Loading…' : 'Load more'}
-              </button>
+              <>
+                <div ref={sentinelRef} aria-hidden />
+                {moreError && (
+                  // Beside the button, not instead of the feed: the cards above
+                  // are still here, and the retry is the same press that just
+                  // failed. Same arrangement as the river's.
+                  <div className={feedStyles.status}>
+                    {moreError}{' '}
+                    <button className={feedStyles.inlineBtn} onClick={loadMore}>Try again</button>
+                  </div>
+                )}
+                <button className={feedStyles.moreBtn} onClick={loadMore} disabled={loadingMore}>
+                  {loadingMore ? 'Loading…' : 'Load more'}
+                </button>
+              </>
             )}
             {!hasMore && (
               <div className={styles.end}>

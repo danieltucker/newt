@@ -38,6 +38,31 @@ export interface Persona {
   lastName: string | null;
   sites: PersonaSite[];
   counts: { comments: number; posts: number; asks: number };
+  /** The most recent run, or null until the persona has run once. */
+  lastRun: PersonaLastRun | null;
+}
+
+/** The slice of a run the persona row shows. */
+export interface PersonaLastRun {
+  origin: string;
+  comments: number;
+  asks: number;
+  posts: number;
+  notes: string;
+  failed: boolean;
+  error: string;
+  createdAt: string;
+}
+
+/** One recorded run, as the Queue section's list reads it. */
+export interface PersonaRunRow extends PersonaLastRun {
+  id: string;
+  personaId: string | null;
+  label: string;
+  dueComments: number;
+  dueAsks: number;
+  duePosts: number;
+  durationMs: number;
 }
 
 export interface PersonaList {
@@ -73,6 +98,11 @@ const BASE = '/api/v1/admin/personas';
 
 export function fetchPersonas(): Promise<PersonaList> {
   return apiGet<PersonaList>(BASE);
+}
+
+/** The recent runs, newest first — the Queue section's window onto them. */
+export function fetchPersonaRuns(): Promise<{ runs: PersonaRunRow[] }> {
+  return apiGet<{ runs: PersonaRunRow[] }>(`${BASE}/runs`);
 }
 
 export function createPersona(draft: PersonaDraft): Promise<{ id: string; username: string }> {

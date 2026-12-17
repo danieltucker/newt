@@ -5,6 +5,7 @@ import {
   listJobs, runScheduledPass, publishThread, discardThread, rerunJob,
 } from '../services/aiTasks';
 import { apiErrorText } from '../services/api';
+import { fetchPersonaRuns, type PersonaRunRow } from '../services/personas';
 import SiteModelsPanel from './SiteModelsPanel';
 import ModelUsagePanel from './ModelUsagePanel';
 import LocalModelsPanel from './LocalModelsPanel';
@@ -580,6 +581,7 @@ function NowRunning({ stats }: { stats: QueueStats }) {
 function QueueSection() {
   const [jobs, setJobs] = useState<AiJob[]>([]);
   const [stats, setStats] = useState<QueueStats | null>(null);
+  const [runs, setRuns] = useState<PersonaRunRow[]>([]);
   const [status, setStatus] = useState('all');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -587,9 +589,13 @@ function QueueSection() {
 
   const reload = useCallback(async () => {
     try {
-      const res = await listJobs({ status });
+      // The runs ride along with the jobs: this screen is where "did the
+      // instance's AI manage to do its work" is asked, and persona generation
+      // is part of the instance's AI work even though it is not queued.
+      const [res, runRes] = await Promise.all([listJobs({ status }), fetchPersonaRuns()]);
       setJobs(res.jobs);
       setStats(res.stats);
+      setRuns(runRes.runs);
     } catch (e) {
       setError(apiErrorText(e, 'Could not load the queue.'));
     }
@@ -679,7 +685,53 @@ function QueueSection() {
       {jobs.map(job => (
         <JobRow key={job.id} job={job} onChanged={reload} onNotice={setNotice} />
       ))}
+
+      {/* Persona runs, under the jobs. They are not queued work — generation
+          happens inline, in the daily pass and behind the Generate now button
+          — but this is where an operator asks "did it work, and if not why
+          not", and every run is recorded whether it landed or not. */}
+      {runs.length > 0 && (
+        <>
+          <div className={styles.sectionTitle}>
+            Persona runs
+            <span className={styles.sectionNote}>recorded whether they worked or not</span>
+          </div>
+          {runs.map(run => (
+            <PersonaRunRow key={run.id} run={run} />
+          ))}
+        </>
+      )}
     </>
+  );
+}
+
+function countWord(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? '' : 's'}`;
+}
+
+function PersonaRunRow({ run }: { run: PersonaRunRow }) {
+  const landed = run.comments + run.asks + run.posts;
+  const summary = run.failed
+    ? run.error
+    : landed > 0
+      ? `wrote ${countWord(run.comments, 'comment')}, ${countWord(run.asks, 'ask')}, ${countWord(run.posts, 'post')}` +
+        ` · due ${run.dueComments}/${run.dueAsks}/${run.duePosts}` +
+        (run.notes ? ` · ${run.notes}` : '')
+      : `due ${run.dueComments}/${run.dueAsks}/${run.duePosts} · nothing landed` +
+        (run.notes ? `: ${run.notes}` : '');
+
+  return (
+    <div className={styles.row}>
+      <div className={styles.rowHead}>
+        <span className={`${styles.status} ${run.failed ? styles.status_failed : landed > 0 ? styles.shadow : styles.paused}`}>
+          {run.failed ? 'failed' : landed > 0 ? 'wrote' : 'nothing landed'}
+        </span>
+        <span className={styles.label}>{run.label}</span>
+        <span className={styles.model}>{run.origin === 'manual' ? 'manual' : 'scheduled'}</span>
+        <span className={styles.model}>{ageText(Date.now() - new Date(run.createdAt).getTime())}</span>
+      </div>
+      <div className={styles.triggers}>{summary}</div>
+    </div>
   );
 }
 

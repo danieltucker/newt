@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { apiErrorText } from '../services/api';
 import { fetchSiteModels, type SiteModel } from '../services/siteModels';
 import {
-  type Persona, type PersonaList, type PersonaDraft,
+  type Persona, type PersonaLastRun, type PersonaList, type PersonaDraft,
   fetchPersonas, createPersona, updatePersona, deletePersona, generatePersona,
 } from '../services/personas';
 import styles from './AiTasksPanel.module.css';
@@ -151,6 +151,24 @@ function paceSummary(p: Persona): string {
   return parts.length > 0 ? parts.join(' · ') + ' per week' : 'no targets set';
 }
 
+/** What a run landed, in the words the pace summary already uses. */
+function runSummary(r: PersonaLastRun): string {
+  const parts: string[] = [];
+  if (r.comments > 0) parts.push(`${r.comments} comment${r.comments === 1 ? '' : 's'}`);
+  if (r.asks > 0) parts.push(`${r.asks} ask${r.asks === 1 ? '' : 's'}`);
+  if (r.posts > 0) parts.push(`${r.posts} post${r.posts === 1 ? '' : 's'}`);
+  return parts.length > 0 ? `wrote ${parts.join(', ')}` : 'wrote nothing';
+}
+
+function ago(iso: string): string {
+  const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
 function PersonaRow({ persona, configured, onEdit, onNotice, onChanged, onError }: {
   persona: Persona;
   configured: boolean;
@@ -221,6 +239,18 @@ function PersonaRow({ persona, configured, onEdit, onNotice, onChanged, onError 
         {' '}wrote {persona.counts.comments} comment{persona.counts.comments === 1 ? '' : 's'},{' '}
         {persona.counts.asks} ask{persona.counts.asks === 1 ? '' : 's'},{' '}
         {persona.counts.posts} post{persona.counts.posts === 1 ? '' : 's'}
+      </div>
+
+      {/* The last run, so "is it working?" is answered here rather than by
+          pressing Generate and watching. A failed run says why in the same
+          line — the error the engine recorded, not a generic failure. */}
+      <div className={`${styles.hint} ${persona.lastRun?.failed ? styles.status_failed : ''}`}>
+        {persona.lastRun
+          ? persona.lastRun.failed
+            ? `last run failed ${ago(persona.lastRun.createdAt)} · ${persona.lastRun.error}`
+            : `last run ${ago(persona.lastRun.createdAt)} · ${persona.lastRun.origin === 'manual' ? 'manual' : 'scheduled'} · ${runSummary(persona.lastRun)}` +
+              (persona.lastRun.notes ? ` · ${persona.lastRun.notes}` : '')
+          : 'has not run yet'}
       </div>
 
       {persona.personality && (
