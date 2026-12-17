@@ -14,6 +14,7 @@ import app from '../app';
 import { prismaMock, resetPrismaMock } from '../test/prismaMock';
 import { signAccess } from '../lib/jwt';
 import { clearTrustCache } from '../lib/trust';
+import { canonicalFeedKey } from '../lib/feedUtils';
 
 const ME = 'me-id';
 const auth = { Authorization: `Bearer ${signAccess(ME)}` };
@@ -335,5 +336,168 @@ describe('GET /feeds/articles — the favorite longSnippet', () => {
     const res = await request(app).get('/api/v1/feeds/articles').set(auth).expect(200);
     expect(res.body.articles[0].longSnippet).toBeNull();
     expect(res.body.articles[0].snippet).toBe(CUT);
+  });
+});
+
+/**
+ * Read-state writes act on item ids the client sends up, and those ids travel
+ * through public endpoints too - so the writes anchor them to feeds the caller
+ * actually follows before widening to story siblings. Without the anchor an
+ * authenticated caller could pre-mark a publisher's future arrivals read or
+ * dismissed before ever subscribing, and their news would show up already
+ * invisible, on rows the reader cannot audit. See ownedFeedIds in routes/feeds.
+ */
+describe('read-state writes are anchored to the caller\'s feeds', () => {
+  // ownedFeedIds resolves subscriptions through canonical keys into shared Feed
+  // ids; both lookups are stubbed so "owned" is simply feed-mine.
+  function ownFeeds() {
+    prismaMock.feedSubscription.findMany.mockResolvedValue([
+      { id: 'sub-mine', url: 'https://a.example/feed', name: 'A' },
+    ]);
+    // One stub answering both shapes the route asks of the shared Feed table:
+    // ids by canonical key (the anchor), and canonical keys by id (the badge
+    // recompute). The key must be the real normalization or the bridge between
+    // subscription URL and feed id doesn't close.
+    const key = canonicalFeedKey('https://a.example/feed');
+    prismaMock.feed.findMany.mockResolvedValue([{ id: 'feed-mine', canonicalKey: key }]);
+    // The badge recompute groups items per feed; unstubbed it answers {} and
+    // the route's error branch would swallow the very assertion being made.
+    prismaMock.feedItem.groupBy.mockResolvedValue([]);
+  }
+
+  // The read route asks feedItem.findMany four different questions in sequence
+  // (anchor, siblings-resolution, sibling-ids, fresh lookup); the select clause
+  // is what tells them apart.
+  function readRouteQueries(anchorRows: { id: string }[], siblings: { id: string }[]) {
+    prismaMock.feedItem.findMany.mockImplementation((args: { where?: Record<string, unknown>; select?: Record<string, unknown> }) => {
+      const sel = args?.select ?? {};
+      if (sel.linkKey) return Promise.resolve([{ linkKey: 'https://a.example/1' }]);
+      if (sel.id && args.where?.linkKey) return Promise.resolve(siblings);
+      if (sel.feedId) return Promise.resolve(siblings.map(s => ({ ...s, feedId: 'feed-mine' })));
+      if (args.where?.feedId && args.where?.id) return Promise.resolve(anchorRows);
+      return Promise.resolve([]);
+    });
+  }
+
+  it('ignores item ids that belong to no feed the caller follows', async () => {
+    ownFeeds();
+    readRouteQueries([], []);
+    const res = await request(app)
+      .post('/api/v1/feeds/articles/read')
+      .set(auth)
+      .send({ itemIds: ['theirs-1'] })
+      .expect(200);
+    expect(res.body).toEqual({ sites: [] });
+    expect(prismaMock.readFeedItem.createMany).not.toHaveBeenCalled();
+  });
+
+  it('marks every copy of a story the caller\'s feeds deal', async () => {
+    ownFeeds();
+    readRouteQueries([{ id: 'mine-1' }], [{ id: 'mine-1' }, { id: 'mine-2' }]);
+    const res = await request(app)
+      .post('/api/v1/feeds/articles/read')
+      .set(auth)
+      .send({ itemIds: ['mine-1'] })
+      .expect(200);
+    const call = prismaMock.readFeedItem.createMany.mock.calls[0]![0] as { data: { userId: string; itemId: string }[] };
+    expect(call.data.map(d => d.itemId)).toEqual(expect.arrayContaining(['mine-1', 'mine-2']));
+    expect(call.data.every(d => d.userId === ME)).toBe(true);
+    expect(res.body.sites).toHaveLength(1);
+  });
+
+  // Dismiss and restore carry the same anchor: an undo that accepted ids the
+  // dismissal refused would only move the poisoning somewhere quieter.
+  it('refuses to dismiss an article none of the caller\'s feeds carries', async () => {
+    ownFeeds();
+    prismaMock.feedItem.findUnique.mockResolvedValue({ id: 'theirs-1', linkKey: 'https://b.example/9' });
+    prismaMock.feedItem.findFirst.mockResolvedValue(null);
+    await request(app).delete('/api/v1/feeds/articles/theirs-1').set(auth).expect(404);
+    expect(prismaMock.dismissedFeedItem.createMany).not.toHaveBeenCalled();
+  });
+
+  it('dismisses every copy once one of the caller\'s feeds carries the story', async () => {
+    ownFeeds();
+    prismaMock.feedItem.findUnique.mockResolvedValue({ id: 'twin-1', linkKey: 'https://shared.example/1' });
+    prismaMock.feedItem.findFirst.mockResolvedValue({ id: 'mine-9' });
+    prismaMock.feedItem.findMany.mockImplementation((args: { where?: Record<string, unknown>; select?: Record<string, unknown> }) => {
+      const sel = args?.select ?? {};
+      if (sel.linkKey) return Promise.resolve([{ linkKey: 'https://shared.example/1' }]);
+      if (sel.id && args.where?.linkKey) return Promise.resolve([{ id: 'twin-1' }, { id: 'mine-9' }]);
+      if (sel.feedId) return Promise.resolve([{ feedId: 'feed-mine' }]);
+      return Promise.resolve([]);
+    });
+    const res = await request(app).delete('/api/v1/feeds/articles/twin-1').set(auth).expect(200);
+    expect(res.body.ok).toBe(true);
+    const created = prismaMock.dismissedFeedItem.createMany.mock.calls[0]![0] as { data: { itemId: string }[] };
+    expect(created.data.map(d => d.itemId)).toEqual(expect.arrayContaining(['twin-1', 'mine-9']));
+  });
+
+  it('restores exactly what the dismissal covered, under the same anchor', async () => {
+    ownFeeds();
+    prismaMock.feedItem.findUnique.mockResolvedValue({ id: 'twin-1', linkKey: 'https://shared.example/1' });
+    prismaMock.feedItem.findFirst.mockResolvedValue({ id: 'mine-9' });
+    prismaMock.feedItem.findMany.mockImplementation((args: { where?: Record<string, unknown>; select?: Record<string, unknown> }) => {
+      const sel = args?.select ?? {};
+      if (sel.linkKey) return Promise.resolve([{ linkKey: 'https://shared.example/1' }]);
+      if (sel.id && args.where?.linkKey) return Promise.resolve([{ id: 'twin-1' }, { id: 'mine-9' }]);
+      return Promise.resolve([]);
+    });
+    await request(app).post('/api/v1/feeds/articles/twin-1/restore').set(auth).expect(200);
+    const undone = prismaMock.dismissedFeedItem.deleteMany.mock.calls[0]![0] as { where: { userId: string; itemId: { in: string[] } } };
+    expect(undone.where.userId).toBe(ME);
+    expect(undone.where.itemId.in).toEqual(expect.arrayContaining(['twin-1', 'mine-9']));
+  });
+});
+
+/**
+ * The pagination guardrails: totals are counted once per session, not once per
+ * request, and the offset axis is capped the way the limit axis always was.
+ */
+describe('GET /feeds/articles — paging guardrails', () => {
+  function rawResults(page: unknown[], counts?: { total: number; unread: number }) {
+    prismaMock.$queryRaw.mockImplementation((strings: TemplateStringsArray) => {
+      const sql = strings.join(' ');
+      if (/DISTINCT ON/.test(sql)) return Promise.resolve(page);
+      const c = counts ?? { total: page.length, unread: page.length };
+      return Promise.resolve([{ total: BigInt(c.total), unread: BigInt(c.unread) }]);
+    });
+  }
+  const ITEM = {
+    id: 'i1', feedId: 'feed-a', title: 'Headline', link: 'https://a.example/1',
+    pubDate: new Date('2026-08-01'), fetchedAt: new Date('2026-08-02'),
+    firstSeenAt: new Date('2026-08-01'), readTime: 4, snippet: 's',
+    imageUrl: null, categories: ['tech'],
+  };
+
+  // A "load more" cannot change what page one measured within a session, and
+  // the totals scan is one of three full-archive queries per page. Deeper pages
+  // answer without it; the client keeps page one's numbers.
+  it('skips the totals scan on load-more pages', async () => {
+    rawResults([ITEM]);
+    const res = await request(app).get('/api/v1/feeds/articles?offset=10&limit=5').set(auth).expect(200);
+    expect(res.body.total).toBeUndefined();
+    expect(res.body.unread).toBeUndefined();
+    const counting = prismaMock.$queryRaw.mock.calls
+      .filter(c => /COUNT\(DISTINCT/.test((c[0] as TemplateStringsArray).join(' ')));
+    expect(counting).toHaveLength(0);
+  });
+
+  it('counts the totals on the first page', async () => {
+    rawResults([ITEM], { total: 42, unread: 7 });
+    const res = await request(app).get('/api/v1/feeds/articles').set(auth).expect(200);
+    expect(res.body.total).toBe(42);
+    expect(res.body.unread).toBe(7);
+    expect(res.body.hasMore).toBe(true);
+  });
+
+  // The limit axis was always clamped; the offset axis now is too. A hand-built
+  // deep offset should cost one bounded query, not the shape of a cheap DoS.
+  it('caps how deep a page may be requested', async () => {
+    rawResults([ITEM]);
+    await request(app).get('/api/v1/feeds/articles?offset=99999&limit=5').set(auth).expect(200);
+    const params = prismaMock.$queryRaw.mock.calls
+      .find(c => /DISTINCT ON/.test((c[0] as TemplateStringsArray).join(' ')))!
+      .slice(1);
+    expect(params).toContain(5000);
   });
 });

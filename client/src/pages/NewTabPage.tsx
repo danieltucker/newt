@@ -232,11 +232,11 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // The sites you follow and their folders. In v2 this is what the sidebar is
   // (sites replaced bookmarks) as well as what the river reads from.
   const {
-    subscriptions, folders: feedFolders, loaded: feedsLoaded,
+    subscriptions, folders: feedFolders, loaded: feedsLoaded, failed: feedsFailed,
     addFeed, addFeeds, updateFeed, removeFeed,
     setFavorite, reorderSites, applyUnreadCounts, markFolderRead,
     createFolder: createFeedFolder, updateFolder: updateFeedFolder, removeFolder: removeFeedFolder,
-    reorderFolders: reorderFeedFolders,
+    reorderFolders: reorderFeedFolders, reload: reloadFeeds,
   } = useFeeds(accessToken);
   // The favorite sites' domains, for the reading list's magazine view: a saved
   // article from a favorite site gets the same feature spacing the feed gives
@@ -1338,6 +1338,8 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onCreateFolder={handleCreateReadingFolder}
                 refreshKey={feedRefreshKey}
                 pageSize={settings.rssFeedPageSize ?? 10}
+                feedsFailed={feedsFailed}
+                onRetryFeeds={reloadFeeds}
                 layout={settings.rssLayout ?? 'magazine'}
                 onLayoutChange={handleFeedLayoutChange}
                 markReadOnScroll={settings.markReadOnScroll !== false}
