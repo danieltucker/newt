@@ -120,6 +120,23 @@ export default function MobileDock({ open, onToggle, pileCount, items }: Props) 
             badge straddling the circle's edge is the design, and a clipping
             ancestor would cut it in half. */}
         <div className={styles.clip}>
+          {/* The cap leads the row because it IS the circle: collapsed - the
+              dock's only other form - this same button is the whole control,
+              wearing the newt's mark, and open it holds the pinned edge while
+              the destinations unroll to its right. Leading here is what keeps
+              the pressed thing under the thumb through the morph; when the
+              dock hung on the right edge this slot was the row's LAST child,
+              playing the same anchor role from the other corner. */}
+          <button
+            type="button"
+            className={styles.cap}
+            onClick={onToggle}
+            aria-label={open ? 'Close the dock' : 'Open the dock'}
+            aria-expanded={open}
+          >
+            {open ? <XIcon /> : <NewtMark className={styles.mark} />}
+          </button>
+
           <div className={styles.items}>
             {items.map(item => {
               const Icon = ICONS[item.icon];
@@ -139,20 +156,6 @@ export default function MobileDock({ open, onToggle, pileCount, items }: Props) 
               );
             })}
           </div>
-
-          {/* The close button, last in the row: destinations first, the way
-              the row reads left to right, and the way out at the end of it.
-              Collapsed - the dock's only other form - this same button is the
-              circle itself, wearing the newt's mark. */}
-          <button
-            type="button"
-            className={styles.cap}
-            onClick={onToggle}
-            aria-label={open ? 'Close the dock' : 'Open the dock'}
-            aria-expanded={open}
-          >
-            {open ? <XIcon /> : <NewtMark className={styles.mark} />}
-          </button>
         </div>
 
         {/* The pile's count on the cap's shoulder while the dock is a circle -

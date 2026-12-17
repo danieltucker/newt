@@ -211,11 +211,12 @@
    for refetching to mean anything - see PAGE_STALE_MS in FeedPanel.tsx for why
    this is not a toolbar button.
 
-   Bottom *centre* specifically: the right-hand column of that edge is spoken
-   for by the back-to-top button and the notes launcher, which stack there (see
-   BackToTop.module.css). Same glass as those, and the same --z-page-float band
-   - above the page, below every modal, since a reader open over the top of this
-   has nothing to do with it. */
+   Bottom *centre* specifically: the bottom edge belongs to its floaters
+   already - the dock holds the left corner and back-to-top the right one on a
+   phone (see MobileDock and BackToTop modules), and centre is the one line no
+   corner control reaches. Same glass as those, and the same --z-page-float
+   band - above the page, below every modal, since a reader open over the top
+   of this has nothing to do with it. */
 .floatingRefresh {
   position: fixed;
   bottom: calc(24px + env(safe-area-inset-bottom, 0px));
