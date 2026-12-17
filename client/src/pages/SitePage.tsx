@@ -5,6 +5,7 @@ import { SiteOverview, SiteArticle, ReadingListItem } from '../types';
 import { faviconUrl } from '../utils/color';
 import { relTime } from '../utils/notifications';
 import { threadPathFor } from '../utils/articleUrl';
+import { accessBadge } from '../utils/feedAccess';
 import LayoutSwitch, { ListIcon, CardsIcon, MagazineIcon } from '../components/LayoutSwitch';
 
 // One publisher, gathered up. Reached from any byline in the app: the domain
@@ -280,6 +281,21 @@ export default function SitePage({ domain, navigate, onOpenThread, onFollowSite,
 
       {subscribeError && <div className={styles.error}>{subscribeError}</div>}
 
+      {/* The directory sample's own words, when this page is showing one: the
+          publisher's pitch and whatever the paywall looks like from this side.
+          Followed sites answer for themselves and carry none of this. */}
+      {site.directory && (
+        <div className={styles.directoryNote}>
+          <p className={styles.blurb}>{site.directory.blurb}</p>
+          {(() => {
+            const paywall = accessBadge(site.directory.access);
+            return paywall
+              ? <span className={styles.badge} title={paywall.title}>{paywall.label}</span>
+              : null;
+          })()}
+        </div>
+      )}
+
       {/* Where this site already sits in the account: that you follow it, which
           folder it's in, and whether it's a favorite. */}
       <div className={styles.badges}>
@@ -332,8 +348,9 @@ export default function SitePage({ domain, navigate, onOpenThread, onFollowSite,
         <div className={styles.centered}>
           <div className={styles.big}>Nothing from {site.domain} yet</div>
           <p className={styles.emptyHint}>
-            You don’t follow this site and haven’t saved anything from it. Following it puts its
-            articles in your feed.
+            {site.directory
+              ? 'Newt hasn’t picked anything up from this site yet - on a fresh instance it takes a moment for a feed to arrive. Following it starts the fetch.'
+              : 'You don’t follow this site and haven’t saved anything from it. Following it puts its articles in your feed.'}
           </p>
         </div>
       )}
