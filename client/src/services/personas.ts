@@ -117,7 +117,16 @@ export function deletePersona(id: string): Promise<{ ok: boolean }> {
   return apiDelete<{ ok: boolean }>(`${BASE}/${id}`);
 }
 
-/** One of each positive target, now — the manual path around the nightly roll. */
-export function generatePersona(id: string): Promise<GenerationResult> {
-  return apiPost<GenerationResult>(`${BASE}/${id}/generate`, {});
+/** One unit of each named kind, now — the manual path around the nightly roll.
+ * Without `kinds`, one of each positive target, as before. */
+export function generatePersona(
+  id: string,
+  kinds?: Array<'comment' | 'ask' | 'post'>,
+): Promise<GenerationResult> {
+  return apiPost<GenerationResult>(`${BASE}/${id}/generate`, kinds ? { kinds } : {});
+}
+
+/** One comment on a named article, as this persona — the thread-side control. */
+export function commentAsPersona(id: string, url: string): Promise<GenerationResult> {
+  return apiPost<GenerationResult>(`${BASE}/${id}/comment`, { url });
 }

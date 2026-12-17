@@ -309,3 +309,71 @@ describe('POST /:id/generate', () => {
     });
   });
 });
+describe('POST /:id/generate with kinds', () => {
+  it('400s on a kind outside the vocabulary and on an empty list', async () => {
+    prismaMock.persona.findUnique.mockResolvedValue(personaRow());
+    expect((await request(app).post('/api/v1/admin/personas/p1/generate').set(auth)
+      .send({ kinds: ['retweet'] })).status).toBe(400);
+    expect((await request(app).post('/api/v1/admin/personas/p1/generate').set(auth)
+      .send({ kinds: [] })).status).toBe(400);
+    expect((await request(app).post('/api/v1/admin/personas/p1/generate').set(auth)
+      .send({ kinds: 'comment' })).status).toBe(400);
+  });
+
+  it('writes one unit of each named kind, ignoring the targets', async () => {
+    // A persona with no targets at all: the press is intent, the pace governs
+    // the nightly pass, and an explicit request outranks both.
+    prismaMock.persona.findUnique.mockResolvedValue(personaRow({
+      commentsPerWeek: 0, asksPerWeek: 0, postsPerWeek: 0,
+    }));
+    prismaMock.siteModel.findMany.mockResolvedValue([{
+      id: 'm1', label: 'Studio', baseUrl: 'http://localhost:11434/v1', model: 'llama3',
+      keyCipher: '', keyIv: '', keyTag: '',
+    }]);
+    // No subscriptions, so nothing lands; the wiring is what is under test.
+    prismaMock.feedSubscription.findMany.mockResolvedValue([]);
+    const { status, body } = await request(app).post('/api/v1/admin/personas/p1/generate').set(auth)
+      .send({ kinds: ['comment', 'ask'] });
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ comments: 0, asks: 0, posts: 0 });
+    const [runArg] = prismaMock.personaRun.create.mock.calls[0];
+    expect(runArg.data).toMatchObject({
+      origin: 'manual', dueComments: 1, dueAsks: 1, duePosts: 0,
+    });
+  });
+});
+
+describe('POST /:id/comment', () => {
+  it('404s an unknown persona and 400s a missing or malformed url', async () => {
+    expect((await request(app).post('/api/v1/admin/personas/nope/comment').set(auth)
+      .send({ url: 'https://example.com/a' })).status).toBe(404);
+    prismaMock.persona.findUnique.mockResolvedValue(personaRow());
+    expect((await request(app).post('/api/v1/admin/personas/p1/comment').set(auth)
+      .send({})).status).toBe(400);
+    expect((await request(app).post('/api/v1/admin/personas/p1/comment').set(auth)
+      .send({ url: 'not-a-url' })).status).toBe(400);
+  });
+
+  it('runs the generation against the named article and audits the url', async () => {
+    prismaMock.persona.findUnique.mockResolvedValue(personaRow());
+    prismaMock.siteModel.findMany.mockResolvedValue([{
+      id: 'm1', label: 'Studio', baseUrl: 'http://localhost:11434/v1', model: 'llama3',
+      keyCipher: '', keyIv: '', keyTag: '',
+    }]);
+    // Nothing readable at that address (feed copy, post and fetch all miss),
+    // so the run stands down with a note — the route's job here is the wiring:
+    // validation, the audit row carrying the url, and the failed-read note.
+    prismaMock.feedItem.findFirst.mockResolvedValue(null);
+    prismaMock.blogPost.findFirst.mockResolvedValue(null);
+    const { status, body } = await request(app).post('/api/v1/admin/personas/p1/comment').set(auth)
+      .send({ url: 'https://unresolvable.invalid/a' });
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ comments: 0 });
+    expect(body.notes.join(' ')).toMatch(/could not read/);
+    const [audit] = audits();
+    expect(audit.action).toBe('persona.generate');
+    expect((audit.metadata as Record<string, unknown>).url).toBe('https://unresolvable.invalid/a');
+    const [runArg] = prismaMock.personaRun.create.mock.calls[0];
+    expect(runArg.data.origin).toBe('manual');
+  });
+});

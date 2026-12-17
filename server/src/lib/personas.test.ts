@@ -263,3 +263,83 @@ describe('generateForPersona', () => {
     expect(result.notes.join(' ')).toMatch(/readable post/i);
   });
 });
+// The thread-side control names an article: "write as Maya, on *this* piece."
+// That promise is only real if the named article is what gets written about —
+// not a substitute from the persona's feeds, because being pointed at a piece
+// is the whole request.
+describe('generateForPersona with an explicitly named article', () => {
+  const FORCED = 'https://example.com/a-piece-nobody-subscribed-to';
+
+  it('writes on the named feed article and never scans the river', async () => {
+    prismaMock.persona.findUnique.mockResolvedValue(personaRow());
+    prismaMock.siteModel.findMany.mockResolvedValue([{
+      id: 'm1', label: 'Studio', baseUrl: 'http://localhost:11434/v1', model: 'llama3',
+      keyCipher: '', keyIv: '', keyTag: '',
+    }]);
+    // A subscription exists, and must be ignored: the admin pointed at one piece.
+    prismaMock.feedSubscription.findMany.mockResolvedValue([{ url: VERGE }]);
+    prismaMock.feedItem.findFirst.mockResolvedValue({
+      id: 'i9', title: 'A piece nobody subscribed to', link: FORCED, snippet: 'Its summary.',
+      categories: [], pubDate: null, firstSeenAt: new Date('2026-12-16T00:00:00Z'),
+      feed: { title: 'Example Weekly' },
+    });
+    model.mockResolvedValueOnce('A comment on the named piece.');
+
+    const result = await generateForPersona(
+      'p1', { comment: 1, ask: 0, post: 0 }, 'manual', { articleUrl: FORCED },
+    );
+    expect(result.comments).toBe(1);
+    const [arg] = prismaMock.comment.create.mock.calls[0];
+    expect(arg.data.articleKey).toBe(canonicalArticleKey(FORCED));
+    expect(arg.data.articleTitle).toBe('A piece nobody subscribed to');
+    expect(arg.data.visibility).toBe('public');
+    // No river scan happened: the named article bypassed loadMaterial entirely.
+    expect(prismaMock.feedItem.findMany).not.toHaveBeenCalled();
+  });
+
+  it('falls back to a post written here when there is no feed copy', async () => {
+    prismaMock.persona.findUnique.mockResolvedValue(personaRow());
+    prismaMock.siteModel.findMany.mockResolvedValue([{
+      id: 'm1', label: 'Studio', baseUrl: 'http://localhost:11434/v1', model: 'llama3',
+      keyCipher: '', keyIv: '', keyTag: '',
+    }]);
+    prismaMock.feedItem.findFirst.mockResolvedValue(null);
+    prismaMock.blogPost.findFirst.mockResolvedValue({
+      id: 'bp1', title: 'My post', url: 'https://newt.page/blog/mayalin/my-post',
+      excerpt: 'An excerpt.', publishedAt: new Date('2026-12-15T00:00:00Z'),
+      createdAt: new Date('2026-12-15T00:00:00Z'),
+      user: { username: 'mayalin', firstName: 'Maya', lastName: 'Lin' },
+    });
+    model.mockResolvedValueOnce('A comment on the post.');
+
+    const result = await generateForPersona(
+      'p1', { comment: 1, ask: 0, post: 0 }, 'manual',
+      { articleUrl: 'https://newt.page/blog/mayalin/my-post' },
+    );
+    expect(result.comments).toBe(1);
+    const [arg] = prismaMock.comment.create.mock.calls[0];
+    expect(arg.data.articleUrl).toBe('https://newt.page/blog/mayalin/my-post');
+    expect(arg.data.articleTitle).toBe('My post');
+  });
+
+  it('says so and writes nothing when the named article cannot be read', async () => {
+    prismaMock.persona.findUnique.mockResolvedValue(personaRow());
+    prismaMock.siteModel.findMany.mockResolvedValue([{
+      id: 'm1', label: 'Studio', baseUrl: 'http://localhost:11434/v1', model: 'llama3',
+      keyCipher: '', keyIv: '', keyTag: '',
+    }]);
+    prismaMock.feedItem.findFirst.mockResolvedValue(null);
+    prismaMock.blogPost.findFirst.mockResolvedValue(null);
+    // publicArticleContext is mocked to null above, so nothing readable exists.
+
+    const result = await generateForPersona(
+      'p1', { comment: 1, ask: 0, post: 0 }, 'manual',
+      { articleUrl: 'https://unresolvable.invalid/a' },
+    );
+    expect(result.comments).toBe(0);
+    expect(result.notes.join(' ')).toMatch(/could not read/);
+    expect(prismaMock.comment.create).not.toHaveBeenCalled();
+    // The model was never called: there was nothing to write about.
+    expect(model).not.toHaveBeenCalled();
+  });
+});
