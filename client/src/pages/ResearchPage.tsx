@@ -20,6 +20,9 @@ import NewtMark from '../components/NewtMark';
 import ExploreShareModal from '../components/ExploreShareModal';
 import CloseButton from '../components/CloseButton';
 import { VIS_META } from '../components/VisibilityMeta';
+// Type only, erased at compile time: the save fields a cited card fills in are
+// the shell's own shape (SearchPage owns it), not a second copy of one.
+import type { SaveFields } from './SearchPage';
 import styles from './ResearchPage.module.css';
 
 /**
@@ -78,6 +81,14 @@ interface Props {
    * back to linking out to the publisher.
    */
   onOpenArticle?: (url: string) => void;
+  /**
+   * Saves a cited article to the reading list, through the shell's own pipeline
+   * — review dialog and shelves included, whatever Settings says it means to
+   * save. `card` is the same optimistic-feedback contract every surface hands
+   * it: markSaved fires when the save commits, restore when it fails. Absent
+   * hides the affordance rather than offering a button that goes nowhere.
+   */
+  onSaveSource?: (a: SaveFields, card: { markSaved: () => void; restore: () => void }) => void;
 }
 
 /**
@@ -282,23 +293,119 @@ function SourceCard({ url, title, onOpen }: {
 }
 
 /**
- * The feed articles an answer was given, as things you can go and read.
+ * One cited article: where you can go and read it, and what else is worth
+ * doing about it once you have. Named for what it is - the citation cards -
+ * to keep it apart from the thread's own pinned SourceCard above.
  *
- * These were a row of one-line chips linking out to the publisher, which
- * undersold them twice over. They are articles from your own subscriptions, so
- * Newt has the text and the comment thread and can open both in the reader —
- * and the answer citing them is usually the moment you most want to read one.
- * Sending you to the publisher's site instead was the long way round to a place
- * you already were.
+ * These were flat links-to-the-reader, which undersold them twice over. They
+ * are articles from your own subscriptions, so Newt has the text and the
+ * comment thread — and an answer citing one is usually the moment you most
+ * want to act on it: read it here, skim what the model actually saw without
+ * leaving the thread (the stored lead), keep it for later (the reading list),
+ * or turn it into the next question ("ask about this" attaches it and drafts
+ * the ask). Every affordance here goes through plumbing that already existed
+ * somewhere else in the app — the reader, the shell's save pipeline with its
+ * review dialog, the composer's /reference attachments — rather than inventing
+ * a second copy of any of them.
  *
- * The list is stored with the message now (see the sources column), so it is
- * still here on a thread opened next month rather than vanishing when the
- * stream ends — which is exactly when a citation stops being decoration and
- * starts being the thing you came back to check.
+ * The list is stored with the message (see the sources column), snippets and
+ * all, so it is still here on a thread opened next month rather than vanishing
+ * when the stream ends — which is exactly when a citation stops being
+ * decoration and starts being the thing you came back to check.
  */
-function FeedSources({ sources, onOpen }: {
+function CitedSourceCard({ s, onOpen, onSave, saved, onAskAbout }: {
+  s: ResearchSource;
+  onOpen?: (url: string) => void;
+  onSave?: (s: ResearchSource) => void;
+  saved: boolean;
+  onAskAbout?: (s: ResearchSource) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const domain = domainOf(s.url);
+  const when = shortDate(s.pubDate);
+
+  // The card opens the reader where there is one. Where there isn't, the same
+  // region is a plain link out — the affordance stays put and only the
+  // destination changes.
+  const main = (
+    <>
+      <span className={styles.feedCardKicker}>
+        {domain && (
+          <img className={styles.feedCardFavicon} src={faviconUrl(domain)} alt="" onError={hideBroken} />
+        )}
+        <span className={styles.feedCardSource}>{s.source || domain}</span>
+        {when && <><span className={styles.cardDot}>·</span><span>{when}</span></>}
+      </span>
+      <span className={styles.feedCardTitle}>{s.title || s.url}</span>
+    </>
+  );
+
+  const hasActions = Boolean(s.snippet) || Boolean(onSave) || Boolean(onAskAbout);
+
+  return (
+    <div className={styles.feedCard}>
+      {onOpen
+        ? (
+          <button type="button" className={styles.feedCardMain} onClick={() => onOpen(s.url)} title={s.title}>
+            {main}
+          </button>
+        )
+        : (
+          <a
+            className={styles.feedCardMain}
+            href={s.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={s.title}
+          >
+            {main}
+          </a>
+        )}
+
+      {/* What the model saw, skippably. Plain text — these leads come out of
+          the ingest extractor, never raw HTML — so nothing here needs
+          sanitising before it lands in the DOM. */}
+      {expanded && s.snippet && <p className={styles.feedCardSnippet}>{s.snippet}</p>}
+
+      {hasActions && (
+        <div className={styles.feedCardActions}>
+          {s.snippet && (
+            <button
+              type="button"
+              className={styles.feedCardAction}
+              aria-expanded={expanded}
+              onClick={() => setExpanded(v => !v)}
+            >
+              {expanded ? 'Less' : 'What it saw'}
+            </button>
+          )}
+          {onSave && (
+            <button
+              type="button"
+              className={`${styles.feedCardAction} ${saved ? styles.feedCardActionOn : ''}`}
+              onClick={() => { if (!saved) onSave(s); }}
+              disabled={saved}
+            >
+              {saved ? 'Saved ✓' : 'Save'}
+            </button>
+          )}
+          {onAskAbout && (
+            <button type="button" className={styles.feedCardAction} onClick={() => onAskAbout(s)}>
+              Ask about this
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FeedSources({ sources, onOpen, onSave, savedUrls, onAskAbout }: {
   sources: ResearchSource[];
   onOpen?: (url: string) => void;
+  onSave?: (s: ResearchSource) => void;
+  savedUrls?: ReadonlySet<string>;
+  onAskAbout?: (s: ResearchSource) => void;
 }) {
   if (sources.length === 0) return null;
 
@@ -308,47 +415,16 @@ function FeedSources({ sources, onOpen }: {
         Read {sources.length} article{sources.length === 1 ? '' : 's'} from your feed
       </span>
       <div className={styles.sourceGrid}>
-        {sources.map(s => {
-          const domain = domainOf(s.url);
-          const when = shortDate(s.pubDate);
-          // The card opens the reader where there is one. Where there isn't,
-          // the same card is a plain link out — the affordance stays put and
-          // only the destination changes.
-          const inner = (
-            <>
-              <span className={styles.feedCardKicker}>
-                {domain && (
-                  <img className={styles.feedCardFavicon} src={faviconUrl(domain)} alt="" onError={hideBroken} />
-                )}
-                <span className={styles.feedCardSource}>{s.source || domain}</span>
-                {when && <><span className={styles.cardDot}>·</span><span>{when}</span></>}
-              </span>
-              <span className={styles.feedCardTitle}>{s.title || s.url}</span>
-            </>
-          );
-
-          return onOpen ? (
-            <button
-              key={s.url}
-              className={styles.feedCard}
-              onClick={() => onOpen(s.url)}
-              title={s.title}
-            >
-              {inner}
-            </button>
-          ) : (
-            <a
-              key={s.url}
-              className={styles.feedCard}
-              href={s.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={s.title}
-            >
-              {inner}
-            </a>
-          );
-        })}
+        {sources.map(s => (
+          <CitedSourceCard
+            key={s.url}
+            s={s}
+            onOpen={onOpen}
+            onSave={onSave}
+            saved={savedUrls?.has(s.url) ?? false}
+            onAskAbout={onAskAbout}
+          />
+        ))}
       </div>
     </div>
   );
@@ -418,19 +494,28 @@ function AttachedRefs({ refs, onOpen, onRemove }: {
  * Real questions, not templates: a chip sends the moment it is clicked, so
  * "explain something everyone assumes I already know" would be a question the
  * model has to guess the subject of. They also have to be questions this can
- * actually answer — an earlier draft offered "what happened this week in what I
- * follow?", which reads perfectly and cannot work: the feed is searched by
- * keyword, and that question has no keywords in it to search for.
+ * actually answer.
+ *
+ * The first one was struck from an earlier draft of this list for a reason
+ * that has since been fixed: "what happened across my feeds today?" reads
+ * perfectly and cannot work when the feed is only searched by keyword - that
+ * question has no keywords in it to search for. The planner now recognises
+ * recency questions and hands over the newest articles instead (see the digest
+ * mode in lib/llm/prompts), which makes it the one question every reader
+ * actually has, and it is back. The last chip points at the shelf the reader
+ * filled themselves, because suggesting from saved articles now travels with
+ * every grounded answer.
  */
 const STARTERS = [
+  'What happened across my feeds today?',
   'Explain how large language models actually work',
-  'What is the strongest case against nuclear power?',
   'What changed in web browsers over the last year?',
-  'Give me a reading list on the history of the internet',
+  'Which of the articles I saved are worth reading right now?',
 ];
 
 export default function ResearchPage({
   navigate, threadId, seed, seedRefs, references = [], hasModel, onOpenSettings, onOpenArticle,
+  onSaveSource,
 }: Props) {
   const [threads, setThreads] = useState<ResearchThread[]>([]);
   /**
@@ -625,6 +710,59 @@ export default function ResearchPage({
 
   const detachRef = useCallback((url: string) => {
     setRefs(prev => prev.filter(r => r.url !== url));
+  }, []);
+
+  // ── Cited-source actions ─────────────────────────────────────────────────
+
+  /**
+   * Which cited articles have been saved this session, so their cards can say
+   * so. Optimistic like every other save surface here: markSaved fires when
+   * the shell's pipeline commits, restore if the write fails. The reading list
+   * remains the source of truth for whether one is actually on it - a stale ✓
+   * only means this page hasn't heard about something you did somewhere else.
+   */
+  const [savedSources, setSavedSources] = useState<ReadonlySet<string>>(new Set());
+  const markSourceSaved = useCallback((url: string) => setSavedSources(prev => {
+    const next = new Set(prev); next.add(url); return next;
+  }), []);
+  const unmarkSourceSaved = useCallback((url: string) => setSavedSources(prev => {
+    if (!prev.has(url)) return prev;
+    const next = new Set(prev); next.delete(url); return next;
+  }), []);
+
+  /** Saving a citation goes through the shell's own pipeline, dialog and shelves included. */
+  const saveCitedSource = useCallback((s: ResearchSource) => {
+    if (!onSaveSource) return;
+    const domain = domainOf(s.url);
+    onSaveSource(
+      {
+        url: s.url,
+        title: s.title.trim() || domain || s.url,
+        source: s.source || domain || '',
+        categories: [],
+        readTime: null,
+        imageUrl: null,
+        // What the model saw becomes what the saved row leads with; absent
+        // saves the column's empty default, the same as any feed-less save.
+        snippet: s.snippet ?? null,
+      },
+      { markSaved: () => markSourceSaved(s.url), restore: () => unmarkSourceSaved(s.url) },
+    );
+  }, [onSaveSource, markSourceSaved, unmarkSourceSaved]);
+
+  /**
+   * "Ask about this": attach the cited article the way /reference would and
+   * draft the question around it — but do not send. A suggestion chip is
+   * already a whole question and sends on click; an article alone is not, and
+   * firing one off would spend the turn on words the reader did not choose.
+   */
+  const askAboutSource = useCallback((s: ResearchSource) => {
+    setRefs(prev => (
+      prev.length >= MAX_REFS || prev.some(r => r.url === s.url) ? prev : [...prev, s]
+    ));
+    const subject = s.title.trim() || domainOf(s.url) || s.url;
+    setDraft(`Go deeper on “${subject}” — pull out what matters and what I should watch for.`);
+    inputRef.current?.focus();
   }, []);
 
   /**
@@ -1212,7 +1350,7 @@ export default function ResearchPage({
       >
         <header className={styles.indexHead}>
           <div className={styles.indexHeadText}>
-            <h1 className={styles.indexTitle}>Your conversations</h1>
+            <h1 className={styles.indexTitle}>Previous asks</h1>
             <p className={styles.indexSub}>
               Everything you have asked, kept. Open one to carry it on, or condense it
               into a post.
@@ -1223,7 +1361,7 @@ export default function ResearchPage({
               strokeWidth="2.4" strokeLinecap="round" aria-hidden>
               <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
             </svg>
-            New conversation
+            New ask
           </button>
         </header>
 
@@ -1356,7 +1494,7 @@ export default function ResearchPage({
             className={styles.sheet}
             role="dialog"
             aria-modal="true"
-            aria-label={active ? active.title : 'New conversation'}
+            aria-label={active ? active.title : 'New ask'}
           >
             <header className={styles.head}>
               <div className={styles.headText}>
@@ -1471,7 +1609,13 @@ export default function ResearchPage({
                         was streaming — so the layout does not shuffle the moment
                         the turn is saved. */}
                     {m.role === 'assistant' && (
-                      <FeedSources sources={m.sources} onOpen={onOpenArticle} />
+                      <FeedSources
+                        sources={m.sources}
+                        onOpen={onOpenArticle}
+                        onSave={onSaveSource ? saveCitedSource : undefined}
+                        savedUrls={savedSources}
+                        onAskAbout={askAboutSource}
+                      />
                     )}
                     <div className={styles.turnBody}>
                       {m.role === 'user'
@@ -1497,7 +1641,13 @@ export default function ResearchPage({
                     {/* Shown as soon as the feed search comes back, before the
                         answer starts. It explains the pause, and it is the part
                         that makes a claim about last week checkable. */}
-                    <FeedSources sources={streaming.sources} onOpen={onOpenArticle} />
+                    <FeedSources
+                      sources={streaming.sources}
+                      onOpen={onOpenArticle}
+                      onSave={onSaveSource ? saveCitedSource : undefined}
+                      savedUrls={savedSources}
+                      onAskAbout={askAboutSource}
+                    />
                     <div className={styles.turnBody}>
                       {streaming.text
                         ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{streaming.text}</ReactMarkdown>

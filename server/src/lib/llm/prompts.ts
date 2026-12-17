@@ -43,6 +43,17 @@ export const SUGGESTION_MARKER = '<<<NEXT>>>';
  * article could plausibly help", and the no is reserved for questions a news
  * archive is definitively not about — the monads and the arithmetic.
  *
+ * And when the answer is yes, there are two ways to look, which is the other
+ * half of this call's job. A question about something is searched by keyword;
+ * a question about *recency itself* - "what happened today", "catch me up" -
+ * has no keywords to match, and asking a full-text index for "today" finds
+ * articles that contain the word "today". Those get mode "digest": no queries,
+ * just the newest articles from the feeds handed over, newest first. That is
+ * what makes "what happened across my feeds?" a starter chip instead of the
+ * thing the original starters note struck out as unanswerable. A digest can
+ * carry a subject ("what happened in AI today"), which rides along as "focus"
+ * so the digest narrows rather than dumps.
+ *
  * The queries are short by design. They are joined with OR against a vector
  * built from headline and teaser (see lib/feedSearch and feedContext), so a
  * four-word query is not four times as precise, it is four chances to match —
@@ -50,33 +61,62 @@ export const SUGGESTION_MARKER = '<<<NEXT>>>';
  */
 export const PLANNER_SYSTEM = (
   `You decide whether a reader's own news-feed archive is worth searching to answer their question, ` +
-  `and if so, what to search for.\n` +
-  `\nSearch whenever a news article could plausibly help: current events, recent releases, companies, ` +
+  `and if so, how to search it.\n` +
+  `Search whenever a news article could plausibly help: current events, recent releases, companies, ` +
   `products, technologies, research, politics, people in the news, or any question where something ` +
   `published in the last year would be worth having. When it is a close call, search.\n` +
   `Only decline when a news archive is definitively not the right source: definitions, explanations of ` +
   `stable concepts, maths, code, personal advice, creative writing, or anything about this conversation itself.\n` +
+  `\nThere are two ways to search, and choosing between them is most of the job:\n` +
+  `- "topic": the question is about something. Send one to three short queries for the keyword match.\n` +
+  `- "digest": the question is about recency itself - "what happened today", "catch me up", "anything ` +
+  `interesting lately", "what did I miss" - with no subject to match keywords against. These are answered ` +
+  `by handing over the newest articles from the reader's feeds, so send an empty queries list. A digest can ` +
+  `also carry a subject ("what happened in AI today") - that is still a digest, with the subject word in ` +
+  `"focus".\n` +
   `\nReply with a single JSON object and nothing else:\n` +
-  `{"search": true, "queries": ["…", "…"]}\n` +
+  `{"search": true, "mode": "topic", "queries": ["…", "…"], "focus": ""}\n` +
+  `or\n` +
+  `{"search": true, "mode": "digest", "queries": [], "focus": "ai"}\n` +
   `or\n` +
   `{"search": false, "queries": []}\n` +
-  `\nGive one to three queries of one or two words each — the terms are matched against headlines, so ` +
+  `\nTopic queries are one or two words each — the terms are matched against headlines, so ` +
   `send the names a headline would carry. Strongly prefer proper nouns: companies, products, people, ` +
   `places, technologies. Split distinct subjects into separate queries rather than combining them into ` +
   `one long phrase. Leave out generic words like "news", "latest", "impact" or "future". ` +
-  `Do not repeat the question verbatim, and do not use quotes or operators.`
+  `Do not repeat the question verbatim, and do not use quotes or operators. ` +
+  `"focus" belongs to digests with a subject only: one or two words narrowing which of the newest ` +
+  `articles matter; an empty string otherwise.`
 );
 
-export function parsePlan(raw: string): string[] {
+/** What the planner decided: how to search, and with what. */
+export interface Plan {
+  /** True when the question is about recency itself — hand over the newest articles instead. */
+  digest: boolean;
+  /** Topic queries (ignored in digest mode), cleaned and capped. */
+  queries: string[];
+  /** A digest's subject narrowing; empty when there is none. */
+  focus: string;
+}
+
+const NO_PLAN: Plan = { digest: false, queries: [], focus: '' };
+
+export function parsePlan(raw: string): Plan {
   const parsed = jsonObject(raw);
-  if (!parsed) return [];
-  if (parsed.search === false) return [];
-  if (!Array.isArray(parsed.queries)) return [];
-  return parsed.queries
+  if (!parsed) return NO_PLAN;
+  if (parsed.search === false) return NO_PLAN;
+  // Replies from before the digest path carried no "mode" at all. Absent means
+  // topic, which is what every earlier prompt asked for, so an old-format reply
+  // keeps working unchanged.
+  const digest = parsed.mode === 'digest';
+  const focus = typeof parsed.focus === 'string' ? parsed.focus.trim().slice(0, 80) : '';
+  if (!Array.isArray(parsed.queries)) return { digest, queries: [], focus };
+  const queries = parsed.queries
     .filter((q): q is string => typeof q === 'string')
     .map(q => q.trim())
     .filter(q => q.length > 1 && q.length <= 80)
     .slice(0, 3);
+  return { digest, queries, focus };
 }
 
 export function researchSystemPrompt(source?: { title: string; url: string }): string {
@@ -107,6 +147,11 @@ export function researchSystemPrompt(source?: { title: string; url: string }): s
     `- Be concrete. Name the people, papers, companies, numbers and dates involved rather than gesturing at "studies" and "experts".\n` +
     `- Separate what is established from what is contested or speculative, and say which is which in plain words.\n` +
     `- You cannot browse: everything you have is in this conversation. Some turns arrive with a block of articles from the reader's own feed subscriptions. When it is there it is the newest source you have, so prefer it for anything recent and cite the articles you use as markdown links.\n` +
+    // The reading-list slate arrived with "your context": half of what an ask
+    // is for is suggestions, and the shelf the reader deliberately filled was
+    // the best place to look for them. The rules matter more than the block:
+    // saved says nothing about read, so claiming either would invent history.
+    `- Some turns also carry <from_your_reading_list>: articles the reader saved but may never have opened. When one bears on the question, suggest it plainly - "the piece you saved on this covers it" - and link it. Never say or imply they have read it; saving is all anyone knows.\n` +
     // The failure this is aimed at: asked something the feed search found nothing
     // for, models were reporting the machinery instead of answering — "no
     // from_your_feed block has come through" — and then asking the reader to

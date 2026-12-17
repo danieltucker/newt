@@ -126,10 +126,14 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
   });
 });
 
-// The curated list, minus anything already subscribed to.
+// The curated list, in full.
 //
 // One list, sent whole: the first-run picker and the manager's Discover tab both
-// draw all of it, from a single fetch.
+// draw all of it, from a single fetch. Followed sites come back too, flagged -
+// they used to be filtered out here, which made the directory quietly incompleter
+// ("PC Gamer isn't even there" was a followed PC Gamer). Explore shows them as
+// tiles you already follow; the surfaces that only make sense for adding carry
+// the flag through and filter, exactly where this used to do it for them.
 router.get('/suggested', async (req: AuthRequest, res: Response): Promise<void> => {
   const subs = await prisma.feedSubscription.findMany({
     where: { userId: req.userId! },
@@ -138,7 +142,9 @@ router.get('/suggested', async (req: AuthRequest, res: Response): Promise<void> 
   const subscribed = new Set(subs.map(s => canonicalFeedKey(s.url)));
   res.json({
     categories: SUGGESTED_CATEGORIES,
-    feeds: SUGGESTED_FEEDS.filter(f => !subscribed.has(canonicalFeedKey(f.url))),
+    feeds: SUGGESTED_FEEDS.map(f => (
+      subscribed.has(canonicalFeedKey(f.url)) ? { ...f, subscribed: true } : f
+    )),
   });
 });
 

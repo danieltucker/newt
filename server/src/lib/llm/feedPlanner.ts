@@ -3,7 +3,7 @@ import logger from '../logger';
 import { completeChat, Usage } from './chat';
 import { resolveCredential } from './credentials';
 import { PLANNER_SYSTEM, parsePlan } from './prompts';
-import { searchFeed, hasFeeds, FeedHit } from './feedContext';
+import { searchFeed, latestFeed, readingListHits, hasFeeds, FeedHit, ReadingListHit } from './feedContext';
 import { PLANNER, isDepth, Depth } from './depth';
 import { utilityModelFor } from './providers';
 
@@ -44,15 +44,32 @@ export async function aiPrefs(userId: string): Promise<AiPrefs> {
 }
 
 /**
- * Ask the cheap model what to look for, then go and look.
+ * Everything one turn gets to know about the reader's own reading.
+ *
+ * `feedHits` are the articles worth citing; `savedHits` are the pieces sitting
+ * on the reading list that might be worth suggesting. They are gathered
+ * together because every caller wants both halves of "answer me using what I
+ * already follow and what I already saved" - Ask turns and draft ideas alike.
+ */
+export interface AskContext {
+  feedHits: FeedHit[];
+  savedHits: ReadingListHit[];
+}
+
+const NO_CONTEXT: AskContext = { feedHits: [], savedHits: [] };
+
+/**
+ * Ask the cheap model how to look, then go and look - by keyword when the
+ * question is about something, by recency when it is about "now" - and bring
+ * the reading list along either way.
  *
  * Two calls' worth of latency before the real answer starts, which is the cost
  * of this being useful — so it is skipped entirely when the account has no
  * feeds, when the reader has turned it off, and whenever the planner says the
  * question isn't the kind a news archive answers.
  *
- * Every failure path returns an empty list. A feed search that goes wrong must
- * never take the question down with it: the answer is worse without the
+ * Every failure path returns an empty context. A feed search that goes wrong
+ * must never take the question down with it: the answer is worse without the
  * articles, not impossible.
  *
  * Which is exactly why every step logs. Swallowing the failures is right, but
@@ -65,7 +82,7 @@ export async function aiPrefs(userId: string): Promise<AiPrefs> {
  * At `info` rather than `debug` because the logger runs at `info` in production
  * (see lib/logger), and a diagnostic that only exists in development is no use
  * for the thing it was written to diagnose. The volume is fine: one line per
- * Explore turn, and every one of those turns is already paying for two model
+ * Ask turn, and every one of those turns is already paying for two model
  * calls.
  */
 export async function gatherFeedContext(
@@ -74,10 +91,10 @@ export async function gatherFeedContext(
   question: string,
   prefs: AiPrefs,
   onUsage: (u: Usage, model: string) => void,
-): Promise<FeedHit[]> {
-  if (!prefs.feedSearch) return [];
+): Promise<AskContext> {
+  if (!prefs.feedSearch) return NO_CONTEXT;
   try {
-    if (!(await hasFeeds(userId))) return [];
+    if (!(await hasFeeds(userId))) return NO_CONTEXT;
 
     const utility = utilityModelFor(cred.provider, cred.model);
     const raw = await completeChat({
@@ -92,19 +109,42 @@ export async function gatherFeedContext(
       onUsage: u => onUsage(u, utility),
     });
 
-    const queries = parsePlan(raw);
-    if (queries.length === 0) {
+    const plan = parsePlan(raw);
+    let feedHits: FeedHit[] = [];
+    let failed: string[] = [];
+
+    if (plan.digest) {
+      // "What happened today" has no keywords; the newest slates are the answer
+      // shape, and triage is the research model's job, not the index's. A
+      // digest's focus word, when there is one, narrows within the window.
+      feedHits = await latestFeed(userId, plan.focus);
+      logger.info({ userId, digest: true, focus: plan.focus || null, hits: feedHits.length }, 'Feed digest');
+    } else if (plan.queries.length > 0) {
+      const result = await searchFeed(userId, plan.queries);
+      feedHits = result.hits;
+      failed = result.failed;
+      logger.info({ userId, queries: plan.queries, failed, hits: feedHits.length }, 'Feed search');
+    } else {
       // Covers both a deliberate {"search": false} and a reply that could not be
       // parsed at all — worth telling apart, so the raw head goes in.
       logger.info({ userId, plan: raw.slice(0, 200) }, 'Feed search: planner returned no queries');
-      return [];
     }
 
-    const { hits, failed } = await searchFeed(userId, queries);
-    logger.info({ userId, queries, failed, hits: hits.length }, 'Feed search');
-    return hits;
+    // The reading-list slate rides along with whatever came back above - even
+    // nothing, even a decline. It costs one indexed query and no model calls,
+    // and half of what an ask is for is "and what should I actually read?".
+    // Its own try: a reading list that fails to load must not discard feed
+    // hits that were already paid for.
+    let savedHits: ReadingListHit[] = [];
+    try {
+      savedHits = await readingListHits(userId, feedHits.map(h => h.url));
+    } catch (err) {
+      logger.info({ err, userId }, 'Reading list context failed');
+    }
+
+    return { feedHits, savedHits };
   } catch (err) {
     logger.info({ err, userId }, 'Feed search failed');
-    return [];
+    return NO_CONTEXT;
   }
 }

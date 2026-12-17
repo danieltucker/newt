@@ -597,10 +597,16 @@ router.post('/ideas', askLimiter, async (req: AuthRequest, res: Response): Promi
     // In parallel with the feed search: three page fetches and a planner call
     // one after another is most of ten seconds spent watching a spinner, and
     // none of the four needs anything from the others.
-    const [linkBlocks, feedHits] = await Promise.all([
+    const [linkBlocks, askContext] = await Promise.all([
       Promise.all(links.map(url => linkedContext(url, req.userId!))),
       gatherFeedContext(req.userId!, cred, subject, prefs, () => {}),
     ]);
+    const { feedHits } = askContext;
+    // Not savedHits here on purpose: this prompt lets "related" carry only URLs
+    // copied from <from_your_feed>, and the route rejoins what the model picks
+    // against those same rows so an invented URL cannot survive. A reading-list
+    // URL would fail that join and vanish - the suggestion belongs to Ask's
+    // prose, not to a structured list with a provenance check bolted to it.
     const linked = linkBlocks.filter((b): b is string => b !== null);
 
     const parts: string[] = [];

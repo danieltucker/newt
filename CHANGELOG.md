@@ -2,6 +2,56 @@
 
 Notable changes to Newt, newest first.
 
+## v2.3.0 - Settings found its shape, Explore learned to preview, and Ask became your context
+
+**2026-12-16**
+
+**Settings stopped hiding things behind "New tab".** The pill that held both
+appearance and search is two pills now - Search, holding nothing but what the
+search box does, and Appearance, one click from dark mode instead of two - and
+Reading gave up two settings nobody was steering by: articles-per-page (the feed
+paginates at ten with Load more, and a value you once chose is still honoured)
+and the reader overlay (nearly every site worth saving answers X-Frame-Options,
+so it opened in a new tab anyway, after an animation pretending otherwise).
+
+**Explore tiles open before you follow.** Every directory site is clickable now:
+it opens a preview of the site's newest stories - real headlines and leads, not
+a blurb - and the Follow decision lives at the bottom of the sample. The
+endpoint behind it only answers for suggested-directory addresses and only from
+rows already in the database, so it can never become a "go fetch this URL for
+me" door. Followed sites are no longer hidden from the directory either; they're
+in it, tagged Following, which is where the "PC Gamer isn't even there" reports
+were coming from.
+
+**The directory got shelves.** Five new ones - Books, Film & TV, Music, Food,
+Travel - plus AI, which earned its name rather than living scattered through
+Tech, and additions everywhere the shelves were thin: Kotaku, Krebs, Schneier,
+Vox, The Hill, Mother Jones, Marginal Revolution, Noahpinion, Import AI,
+Interconnects, The Gradient, Microsoft Research and more. Forty-odd candidates
+failed the sweep and went into the do-not-re-add ledger with their reasons, per
+the file's own rule: every entry on the list was fetched and confirmed before
+it went on.
+
+**Ask became your context.** A question about recency itself - "what happened
+today", "catch me up" - has no keywords for the archive search to match, so the
+planner now recognises them and hands the model your newest articles instead:
+newest first, a three-day window that widens to a fortnight rather than answer
+empty, narrowed by a subject word when the question carries one ("what happened
+in AI today"). Your reading list rides along with every grounded answer as
+suggestions - plainly labelled as saved, never as read - because half of what an
+ask is for is "and what should I actually read?". The old index calls itself
+Previous asks, and the starters include the questions this finally makes
+answerable.
+
+**Citations became things you can act on.** The cards under an answer keep what
+the model saw - each cited article's lead, stored with the message - so "What it
+saw" expands inline on a thread opened months later without a single request.
+Each card offers Save (through the shell's one save pipeline, dialog and shelves
+included) and "Ask about this" (attaches the piece like /reference and drafts
+the question around it, without spending the turn on words you didn't choose).
+Draft ideas deliberately kept their feed-only provenance: their anti-hallucinated-URL
+join only works while every candidate URL came from one place.
+
 ## v2.2.1 - The pager is gone, and the dock learned to sit still
 
 **2026-12-08**

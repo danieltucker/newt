@@ -147,36 +147,59 @@ describe('parseProofread', () => {
 describe('parsePlan', () => {
   it('reads the search terms', () => {
     expect(parsePlan('{"search":true,"queries":["iOS 27","Apple battery"]}'))
-      .toEqual(['iOS 27', 'Apple battery']);
+      .toEqual({ digest: false, queries: ['iOS 27', 'Apple battery'], focus: '' });
+  });
+
+  it('reads a digest, with or without a subject to narrow by', () => {
+    // "What happened today" has no keywords - this is the shape that gets the
+    // newest slates handed over instead of a tsquery.
+    expect(parsePlan('{"search":true,"mode":"digest","queries":[],"focus":""}'))
+      .toEqual({ digest: true, queries: [], focus: '' });
+    expect(parsePlan('{"search":true,"mode":"digest","queries":[],"focus":"ai"}'))
+      .toEqual({ digest: true, queries: [], focus: 'ai' });
+  });
+
+  it('keeps a digests subject even when queries arrive too', () => {
+    // The contract says digests send no queries; a model that fills them in
+    // anyway still gets the digest, and the stray words are ignored by design.
+    const plan = parsePlan('{"search":true,"mode":"digest","queries":["ai"],"focus":"ai"}');
+    expect(plan.digest).toBe(true);
   });
 
   it('returns nothing when the planner declines', () => {
     // "Don't search" is a real answer: searching the feed for "explain monads"
     // wastes a query and fills the context with whatever happens to rank.
-    expect(parsePlan('{"search":false,"queries":[]}')).toEqual([]);
-    expect(parsePlan('{"search":false,"queries":["monads"]}')).toEqual([]);
+    expect(parsePlan('{"search":false,"queries":[]}')).toEqual({ digest: false, queries: [], focus: '' });
+    expect(parsePlan('{"search":false,"queries":["monads"]}')).toEqual({ digest: false, queries: [], focus: '' });
   });
 
   it('finds the object through a code fence', () => {
     expect(parsePlan('```json\n{"search":true,"queries":["nvidia earnings"]}\n```'))
-      .toEqual(['nvidia earnings']);
+      .toEqual({ digest: false, queries: ['nvidia earnings'], focus: '' });
   });
 
   it('caps at three and drops junk entries', () => {
     const raw = '{"search":true,"queries":["a","ok one","two","three","four",5,null]}';
     // "a" is a single character — too short to be a useful tsquery term.
-    expect(parsePlan(raw)).toEqual(['ok one', 'two', 'three']);
+    expect(parsePlan(raw)).toEqual({ digest: false, queries: ['ok one', 'two', 'three'], focus: '' });
   });
 
   it('drops an absurdly long query rather than sending it', () => {
-    expect(parsePlan(`{"search":true,"queries":["${'x'.repeat(200)}"]}`)).toEqual([]);
+    expect(parsePlan(`{"search":true,"queries":["${'x'.repeat(200)}"]}`))
+      .toEqual({ digest: false, queries: [], focus: '' });
+  });
+
+  it('treats a reply from before the digest path as a topic search', () => {
+    // No "mode" field is the old contract, not a fault: every prompt before
+    // this one asked for exactly this shape.
+    expect(parsePlan('{"search":true,"queries":["qwen4"]}').digest).toBe(false);
   });
 
   it('returns nothing rather than throwing on nonsense', () => {
     // Every failure here has to be "no feed search", never a broken turn.
-    expect(parsePlan('I would search for iOS 27')).toEqual([]);
-    expect(parsePlan('')).toEqual([]);
-    expect(parsePlan('{"search":true}')).toEqual([]);
+    expect(parsePlan('I would search for iOS 27')).toEqual({ digest: false, queries: [], focus: '' });
+    expect(parsePlan('')).toEqual({ digest: false, queries: [], focus: '' });
+    expect(parsePlan('{"search":true}')).toEqual({ digest: false, queries: [], focus: '' });
   });
 });
 
