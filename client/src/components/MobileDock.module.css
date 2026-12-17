@@ -5,9 +5,10 @@
 
    The morph is the whole design. Collapsed it is a 56px circle, the newt's
    mark and nothing else, with the pile's count on its shoulder. Open it is a
-   rounded pill of labelled destinations. The transition is width, height and
-   radius together, so it reads as one object changing shape rather than one
-   thing swapping for another: the circle is the pill rolled up.
+   rounded pill of labelled destinations. Only width and radius move through
+   the morph - the height is 56px closed AND open - so the dock unrolls along
+   its own baseline instead of growing upwards off it: the circle is the pill
+   rolled up, and it stays on the same line all the way through.
 
    Width is content-driven when open and clamped when closed - max-width
    animates from the circle's diameter to past the pill's natural width, so
@@ -15,20 +16,21 @@
    Ask item, and no number here has to know what four buttons weigh. */
 
 /* The zone the dock owns, published for everything that sits above it: the
-   filter sheet's bottom edge, BackToTop's offset, the page's bottom padding.
-   The dock's open height (64) plus the air under it - the largest the dock
-   ever gets, so a surface parked above it never has to re-measure mid-morph. */
+   filter sheet's bottom edge, the page's bottom padding. The dock's height -
+   the one size it is ever - plus the air under it, so a surface parked above
+   keeps the same slack whatever the dock is doing. */
 :global(:root) {
-  --dock-h: 72px;
+  --dock-h: 64px;
 }
 
 .dock {
   position: fixed;
-  /* Right, not centred: the corner is where the thumb rests and where the
-     newt button has always lived on the wide screens, so the circle is the
-     same door in the same place at every width - and an open pill grows
-     leftward from it rather than spreading over the middle of the page. */
-  right: calc(12px + env(safe-area-inset-right, 0px));
+  /* Left, under the shell bar's newt mark: the app's face and the app's door
+     on one edge of the screen, and an open pill unrolls towards the middle
+     rather than across wherever the reading hand rests. BackToTop takes the
+     opposite corner (see its module), so the two floaters flank the page. */
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  right: auto;
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   z-index: var(--z-page-float);
   display: flex;
@@ -50,13 +52,14 @@
   box-shadow: 0 14px 36px color-mix(in oklab, var(--shadow) 55%, transparent);
   transition:
     max-width 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
-    height 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
     border-radius 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* No height here on purpose: the open pill stands exactly as tall as the
+   closed circle, so nothing in the corner shifts vertically at any point of
+   the morph - the dock changes shape, never position. */
 .open {
   max-width: 400px;
-  height: 64px;
   border-radius: 28px;
 }
 
@@ -72,7 +75,13 @@
 
 /* The morphing track: cap and destinations, clipped to the circle when
    closed and to the pill when open. Everything that must not be cut - the
-   badge, above all - lives outside this box. */
+   badge, above all - lives outside this box.
+
+   Plain row, cap first: the cap IS the circle, so it holds the pinned edge
+   for the whole morph and the destinations unroll to its right, revealed as
+   the clip widens - the pressed thing stays under the thumb instead of
+   walking across the screen. (Reversing the row instead would lay the row
+   out from the RIGHT edge, which is exactly the walk-away this avoids.) */
 .clip {
   display: flex;
   align-items: center;
@@ -129,7 +138,7 @@
    Icon over label, the tab-bar arrangement, at a thumb's width each. They
    exist only while the pill is open: collapsed, the dock is the circle and
    the circle is the cap, and a row of invisible-but-space-occupying
-   destinations would push the circle off the right edge of its own clip. */
+   destinations would shove the circle off the pinned edge of its own clip. */
 .items {
   display: flex;
   align-items: center;

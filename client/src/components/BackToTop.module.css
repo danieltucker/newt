@@ -53,20 +53,17 @@
 }
 
 /* Sized up rather than down on a phone: it used to shrink to 38px here, which
-   is the one place a thumb - not a cursor - is doing the pressing. It still has
-   to clear the notes launcher below it, which grows to 52px on touch. */
-/* Above the phone's dock (--dock-h, published by MobileDock) rather than
-   above the corner button it used to stack on: on a phone the newt button
-   moved into the dock, and the dock is the thing at the bottom now. */
-/* Left, not stacked over the dock: the dock owns the right corner on a
-   phone now, and two circles in one column read as one control that failed
-   to open. The scroll-to-top is a left-thumb reach when the right thumb is
-   on the dock. */
+   is the one place a thumb - not a cursor - is doing the pressing. */
+/* Right, mirroring the dock: on a phone the dock owns the bottom-LEFT corner
+   (under the shell bar's newt mark), so this takes the opposite one instead of
+   stacking above it - two circles in one column read as one control that
+   failed to open. Both floaters sit on the same bottom line, so the corners
+   read as a pair of controls at one height rather than two steps. */
 @media (max-width: 640px) {
   .btn {
-    left: max(26px, env(safe-area-inset-left, 0px));
-    right: auto;
-    bottom: calc(var(--dock-h, 60px) + 14px + env(safe-area-inset-bottom, 0px));
+    right: max(24px, env(safe-area-inset-right, 0px));
+    left: auto;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
     width: 44px;
     height: 44px;
   }
@@ -75,16 +72,9 @@
 /* The newt button can be dragged to the left corner (see utils/newtDock, which
    publishes the side here). This one stays on the right - it has always been a
    right-hand control and the drag was about the other button - but with nothing
-   below it any more it drops into the corner it was stacked above. */
+   below it any more it drops into the corner it was stacked above. No phone
+   branch for the dragged case: the switch is about the desktop corner button,
+   and on a phone that button lives inside the dock on the left edge. */
 :global(html[data-newt-dock='left']) .btn {
   bottom: calc(22px + env(safe-area-inset-bottom, 0px));
-}
-
-@media (max-width: 640px) {
-  :global(html[data-newt-dock='left']) .btn {
-    /* Same offset as the base rule: the left-dock switch is about the newt
-       button, which on a phone lives in the dock and is not draggable to a
-       corner - so there is nothing below this one to drop into. */
-    bottom: calc(var(--dock-h, 60px) + 14px + env(safe-area-inset-bottom, 0px));
-  }
 }
