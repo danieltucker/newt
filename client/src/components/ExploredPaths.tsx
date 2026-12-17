@@ -159,17 +159,24 @@ export default function ExploredPaths({ articleUrl, navigate }: Props) {
                         a deleted account — a person who was there and now is not —
                         and reusing it here would present a machine-written page as
                         an anonymous human one, which is the single thing the
-                        labelling rules across this app exist to prevent. `origin`
-                        is what decides it, not the absence of an author. */}
+                        labelling rules across this app exist to prevent.
+
+                        The instance name is for the ownerless case: an AiTask's
+                        explore, which has no author at all. A persona's ask *has*
+                        an author — the account it was written as — and the
+                        operator's standing decision is that persona content reads
+                        as that account's, unmarked. So the byline follows the
+                        author whenever there is one, and "Newt · generated" only
+                        where there is nobody to name. */}
                     <span className={styles.who}>
-                      {p.origin === 'auto'
+                      {p.origin === 'auto' && !p.author
                         ? 'Newt'
                         : p.own ? 'You' : p.author?.displayName || 'Someone'}
                     </span>
                     {/* Said out loud, not left to be inferred from the name. Sits
                         in the same meta row as the "Friends" marker and works the
                         same way: only the case that needs stating is stated. */}
-                    {p.origin === 'auto' && (
+                    {p.origin === 'auto' && !p.author && (
                       <>
                         <span className={styles.dot}>·</span>
                         <span className={styles.generated} title="Written by this instance's own model, not by a person">

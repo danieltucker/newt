@@ -6,15 +6,31 @@ vi.mock('../lib/prisma', async () => {
   return { default: prismaMock };
 });
 
+// The endpoint check does a real DNS lookup of the base URL's host. The
+// site-model tests below are about the columns the sealed key lands in, not
+// about the gate, so the gate is stubbed to "this address is reachable" and
+// stays hermetic. The private-hosts suites never reach the check, and are
+// untouched by it.
+vi.mock('../lib/isSafeUrl', () => ({
+  resolveSafeAgent: vi.fn(async () => ({ agent: {}, reason: '' })),
+}));
+
 import app from '../app';
 import { prismaMock, resetPrismaMock, uniqueViolation } from '../test/prismaMock';
 import { signAccess } from '../lib/jwt';
 import { clearTrustCache } from '../lib/trust';
 import { invalidatePrivateHostsCache } from '../lib/llm/privateHosts';
 
-// The private-host allowlist endpoints: what an admin can add and remove, what
-// is refused, and that every change is audited. The gate-side behaviour (exact
-// match, merging, failure direction) is lib/llm/privateHosts.test.ts.
+// The site-model endpoints: the private-host allowlist (what an admin can add
+// and remove, what is refused, and that every change is audited), and the
+// endpoint CRUD's sealed-key columns. The gate-side behaviour (exact match,
+// merging, failure direction) is lib/llm/privateHosts.test.ts.
+//
+// The column tests are a regression pin: keyColumns once spread
+// sealSecret's cipher/iv/tag straight into the create data, Prisma refused the
+// unknown `cipher` argument, and every keyed endpoint add answered a bare 500.
+// The keyless path always looked right, which is how it survived on instances
+// whose only endpoint is a local box.
 const ADMIN = 'admin-id';
 const auth = { Authorization: `Bearer ${signAccess(ADMIN)}` };
 
@@ -23,6 +39,16 @@ const saved: Record<string, string | undefined> = {};
 
 function dbRow(host: string, note = '') {
   return { host, note, addedAt: new Date('2026-12-08T00:00:00Z') };
+}
+
+/** A stored site-model row as the route's SELECT returns it. */
+function modelRow(over: Record<string, unknown> = {}) {
+  return {
+    id: 'm1', label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1',
+    model: 'qwen/qwen4-35b-a3b', keyLast4: 'test', isDefault: false, enabled: true,
+    createdAt: new Date('2026-12-17T00:00:00Z'), createdBy: { username: 'root' },
+    ...over,
+  };
 }
 
 function signedIn(isAdmin = true) {
@@ -60,6 +86,13 @@ describe('access', () => {
     signedIn(false);
     expect((await request(app).post('/api/v1/admin/site-models/private-hosts').set(auth).send({ host: 'ollama' })).status).toBe(403);
     expect((await request(app).delete('/api/v1/admin/site-models/private-hosts/ollama')).status).toBe(401);
+  });
+
+  it('refuses a signed-out caller and a non-admin on the endpoint CRUD', async () => {
+    expect((await request(app).get('/api/v1/admin/site-models')).status).toBe(401);
+    signedIn(false);
+    expect((await request(app).get('/api/v1/admin/site-models').set(auth)).status).toBe(403);
+    expect((await request(app).post('/api/v1/admin/site-models').set(auth).send({})).status).toBe(403);
   });
 });
 
@@ -151,5 +184,82 @@ describe('DELETE /private-hosts/:host', () => {
     expect((audit.metadata as { note?: string }).note).toBe('Studio Ollama');
     expect(res.body).toMatchObject({ ok: true });
     expect(res.body.privateHosts).toEqual([]);
+  });
+});
+
+describe('POST /', () => {
+  it('seals a keyed endpoint into the columns the schema actually has', async () => {
+    // One endpoint already exists, so the first-endpoint-becomes-default rule
+    // is not in play and the request's own isDefault stands.
+    prismaMock.siteModel.count.mockResolvedValue(1);
+    prismaMock.siteModel.create.mockResolvedValue(modelRow({ keyLast4: '-key' }));
+
+    const { status, body } = await request(app).post('/api/v1/admin/site-models').set(auth)
+      .send({
+        label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1/',
+        apiKey: 'sk-or-v1-test-key', model: 'qwen/qwen4-35b-a3b',
+      });
+    expect(status).toBe(201);
+    expect(body).toMatchObject({ id: 'm1', model: 'qwen/qwen4-35b-a3b' });
+
+    const [arg] = prismaMock.siteModel.create.mock.calls[0];
+    // The regression: these three names are the schema's. The spread bug put
+    // cipher/iv/tag here instead, and Prisma answered the unknown argument
+    // with a 500.
+    expect(arg.data).not.toHaveProperty('cipher');
+    expect(arg.data).not.toHaveProperty('iv');
+    expect(arg.data).not.toHaveProperty('tag');
+    expect(arg.data.keyCipher).toBeTruthy();
+    expect(arg.data.keyIv).toBeTruthy();
+    expect(arg.data.keyTag).toBeTruthy();
+    expect(arg.data.keyLast4).toBe('-key');
+    expect(audits()[0].action).toBe('model.create');
+  });
+
+  it('stores the cleared trio for a keyless endpoint', async () => {
+    prismaMock.siteModel.count.mockResolvedValue(0);
+    prismaMock.siteModel.create.mockResolvedValue(modelRow({ keyLast4: '', label: 'Studio' }));
+    const { status } = await request(app).post('/api/v1/admin/site-models').set(auth)
+      .send({ label: 'Studio', baseUrl: 'http://localhost:11434/v1', model: 'llama3' });
+    expect(status).toBe(201);
+    const [arg] = prismaMock.siteModel.create.mock.calls[0];
+    expect(arg.data.keyCipher).toBe('');
+    expect(arg.data.keyIv).toBe('');
+    expect(arg.data.keyTag).toBe('');
+    // The first endpoint added becomes the default whatever the request says.
+    expect(arg.data.isDefault).toBe(true);
+    expect(prismaMock.siteModel.updateMany).toHaveBeenCalled();
+  });
+});
+
+describe('PATCH /:id', () => {
+  it('replaces the key through the same three columns', async () => {
+    prismaMock.siteModel.findUnique.mockResolvedValue({
+      id: 'm1', label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1',
+    });
+    prismaMock.siteModel.update.mockResolvedValue(modelRow());
+    const { status } = await request(app).patch('/api/v1/admin/site-models/m1').set(auth)
+      .send({ apiKey: 'sk-or-v1-rotated-key' });
+    expect(status).toBe(200);
+    const [arg] = prismaMock.siteModel.update.mock.calls[0];
+    expect(arg.data).not.toHaveProperty('cipher');
+    expect(arg.data.keyCipher).toBeTruthy();
+    expect(arg.data.keyIv).toBeTruthy();
+    expect(arg.data.keyTag).toBeTruthy();
+    expect(audits()[0].action).toBe('model.update');
+  });
+
+  it('clears the key on an empty string', async () => {
+    prismaMock.siteModel.findUnique.mockResolvedValue({
+      id: 'm1', label: 'Studio', baseUrl: 'http://localhost:11434/v1',
+    });
+    prismaMock.siteModel.update.mockResolvedValue(modelRow({ keyLast4: '' }));
+    const { status } = await request(app).patch('/api/v1/admin/site-models/m1').set(auth)
+      .send({ apiKey: '' });
+    expect(status).toBe(200);
+    const [arg] = prismaMock.siteModel.update.mock.calls[0];
+    expect(arg.data.keyCipher).toBe('');
+    expect(arg.data.keyIv).toBe('');
+    expect(arg.data.keyTag).toBe('');
   });
 });

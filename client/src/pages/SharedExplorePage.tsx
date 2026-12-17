@@ -82,11 +82,14 @@ export default function SharedExplorePage({ threadId, navigate }: Props) {
         </div>
         <h1 className={styles.title}>{thread.title}</h1>
         <div className={styles.byline}>
-          {thread.origin === 'auto' ? (
+          {thread.origin === 'auto' && !thread.author ? (
             <>
               {/* No profile to link to: the instance is not an account. Named
                   and labelled in one breath, because "Newt" alone beside a
-                  transcript reads as a person's handle. */}
+                  transcript reads as a person's handle. This is the ownerless
+                  case — an AiTask's explore. A persona's ask has an author, and
+                  the operator's standing decision is that persona content reads
+                  as that account's, unmarked, so it takes the byline below. */}
               <span className={styles.author}>Newt</span>
               <span className={styles.dot}>·</span>
               <span title="Written by this instance's own model, not by a person">

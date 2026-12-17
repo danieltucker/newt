@@ -359,8 +359,13 @@ export default function SearchPage({
     byline: {
       // "no author" and "the instance wrote it" are different facts, and
       // rendering the first as an anonymous byline is how an AI-written thread
-      // ends up looking like a person's.
-      label: x.origin === 'auto' ? 'Generated' : x.own ? 'You' : x.author ? `@${x.author.username}` : 'Unknown',
+      // ends up looking like a person's. A persona's ask has an author — the
+      // account it was written as — and the operator's standing decision is
+      // that persona content reads as that account's, unmarked; "Generated" is
+      // for the ownerless AiTask explore, where there is nobody to name.
+      label: x.origin === 'auto' && !x.author
+        ? 'Generated'
+        : x.own ? 'You' : x.author ? `@${x.author.username}` : 'Unknown',
     },
     site: null,
     favicon: null,

@@ -104,7 +104,13 @@ export async function runModerateJob(job: {
 
   const { enforce } = readTrigger(task.trigger);
 
-  if (enforce && screening.verdict === 'hide') {
+  // The enforced action, and only for a verdict that parsed. A salvaged
+  // verdict (prompts.ts) is stored and queued for a human — confidence 0
+  // sorts it to the top of a certainty-ordered queue — but it never hides on
+  // its own: mangled text can carry a vocabulary word the model meant as an
+  // example, and a wrongly hidden comment is the cost this whole file is
+  // shaped to avoid.
+  if (enforce && screening.verdict === 'hide' && !screening.salvaged) {
     await prisma.comment.update({
       where: { id: comment.id },
       data: {

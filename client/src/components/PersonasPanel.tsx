@@ -424,9 +424,17 @@ function PersonaForm({ persona, directory, models, onCancel, onSaved }: {
         <select id="persona-model" className={styles.select} value={siteModelId}
           onChange={e => setSiteModelId(e.target.value)}>
           <option value="">Site default</option>
-          {models.filter(m => m.enabled).map(m => (
-            <option key={m.id} value={m.id}>{m.label || m.baseUrl} · {m.model}</option>
-          ))}
+          {/* The assigned model stays listed even once it is disabled, marked
+              as such: a controlled select whose value matches no option renders
+              blank, and a blank select over a real assignment is how a persona
+              quietly keeps writing through an endpoint nobody can see. */}
+          {models
+            .filter(m => m.enabled || m.id === siteModelId)
+            .map(m => (
+              <option key={m.id} value={m.id}>
+                {m.label || m.baseUrl} · {m.model}{m.enabled ? '' : ' (disabled)'}
+              </option>
+            ))}
         </select>
       </div>
 

@@ -588,17 +588,24 @@ function QueueSection() {
   const [notice, setNotice] = useState('');
 
   const reload = useCallback(async () => {
-    try {
-      // The runs ride along with the jobs: this screen is where "did the
-      // instance's AI manage to do its work" is asked, and persona generation
-      // is part of the instance's AI work even though it is not queued.
-      const [res, runRes] = await Promise.all([listJobs({ status }), fetchPersonaRuns()]);
-      setJobs(res.jobs);
-      setStats(res.stats);
-      setRuns(runRes.runs);
-    } catch (e) {
-      setError(apiErrorText(e, 'Could not load the queue.'));
+    // The queue is the primary content and the persona runs are a garnish, so
+    // they are not coupled: a failure of either one must not blind the other.
+    // Promise.all would make the garnish's failure take the whole view down —
+    // and the runs endpoint is new, which is exactly the shape of thing that
+    // fails on a partial deploy.
+    const [jobsRes, runsRes] = await Promise.allSettled([listJobs({ status }), fetchPersonaRuns()]);
+    if (jobsRes.status === 'rejected') {
+      setError(apiErrorText(jobsRes.reason, 'Could not load the queue.'));
+      return;
     }
+    setJobs(jobsRes.value.jobs);
+    setStats(jobsRes.value.stats);
+    // Cleared on every success: a stale banner over a healthy view is worse
+    // than no banner, and an idle queue never polls itself back.
+    setError('');
+    if (runsRes.status === 'fulfilled') setRuns(runsRes.value.runs);
+    // A runs failure leaves the previous list standing rather than erroring
+    // the section: the runs are context, not the queue.
   }, [status]);
 
   useEffect(() => { void reload(); }, [reload]);

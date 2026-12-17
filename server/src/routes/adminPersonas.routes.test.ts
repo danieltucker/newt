@@ -98,25 +98,21 @@ describe('GET /', () => {
   it('attaches the most recent run to each persona', async () => {
     prismaMock.persona.findMany.mockResolvedValue([personaRow()]);
     prismaMock.siteModel.count.mockResolvedValue(1);
-    prismaMock.personaRun.findMany.mockResolvedValue([
-      // Newest first, as the route asks for: the first row per persona wins.
-      {
-        id: 'r2', personaId: 'p1', label: 'Maya Lin',
-        dueComments: 1, dueAsks: 1, duePosts: 0, comments: 1, asks: 1, posts: 0,
-        notes: '', origin: 'manual', failed: false, error: '',
-        durationMs: 1200, createdAt: new Date('2026-12-17T02:00:00Z'),
-      },
-      {
-        id: 'r1', personaId: 'p1', label: 'Maya Lin',
-        dueComments: 1, dueAsks: 0, duePosts: 0, comments: 1, asks: 0, posts: 0,
-        notes: '', origin: 'scheduled', failed: false, error: '',
-        durationMs: 900, createdAt: new Date('2026-12-16T02:00:00Z'),
-      },
-    ]);
+    // One indexed findFirst per persona, newest first — a persona whose runs
+    // have aged out of any global window still gets its own history.
+    prismaMock.personaRun.findFirst.mockResolvedValue({
+      id: 'r2', personaId: 'p1', label: 'Maya Lin',
+      dueComments: 1, dueAsks: 1, duePosts: 0, comments: 1, asks: 1, posts: 0,
+      notes: '', origin: 'manual', failed: false, error: '',
+      durationMs: 1200, createdAt: new Date('2026-12-17T02:00:00Z'),
+    });
     const { body } = await request(app).get('/api/v1/admin/personas').set(auth);
     expect(body.personas[0].lastRun).toMatchObject({
       origin: 'manual', comments: 1, asks: 1, createdAt: '2026-12-17T02:00:00.000Z',
     });
+    const [arg] = prismaMock.personaRun.findFirst.mock.calls[0];
+    expect(arg.where).toEqual({ personaId: 'p1' });
+    expect(arg.orderBy).toEqual({ createdAt: 'desc' });
   });
 });
 
@@ -164,6 +160,17 @@ describe('POST /', () => {
       .send({ firstName: 'Maya', commentsPerWeek: 500 })).status).toBe(400);
     expect((await request(app).post('/api/v1/admin/personas').set(auth)
       .send({ firstName: 'Maya', asksPerWeek: -1 })).status).toBe(400);
+  });
+
+  it('refuses a personality that is not text', async () => {
+    // The regression: readPersonality signalled errors as strings, and the
+    // caller checked typeof !== 'string' — so a number slipped through and
+    // the error message itself was stored as the persona's prompt.
+    const { status, body } = await request(app).post('/api/v1/admin/personas').set(auth)
+      .send({ firstName: 'Maya', personality: 123 });
+    expect(status).toBe(400);
+    expect(body.error).toMatch(/personality must be text/i);
+    expect(prismaMock.user.create).not.toHaveBeenCalled();
   });
 
   it('creates the account, its configuration and its subscriptions in one audited transaction', async () => {

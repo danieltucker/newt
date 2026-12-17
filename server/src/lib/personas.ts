@@ -44,6 +44,7 @@ import { titleFromQuestion } from './llm/prompts';
 import { canonicalArticleKey, sanitizeCommentHtml, isBlankHtml } from './comments';
 import {
   sanitizeBlogHtml, excerptOf, slugify, uniqueSlug, postUrlFor, MAX_BLOG_TITLE,
+  blogTextLength,
 } from './blog';
 import { invalidateBlogFeeds } from './blogFeed';
 import { syncPostReferences } from './exploredPaths';
@@ -384,7 +385,12 @@ async function writeAsk(
       sharedAt: new Date(),
       messages: {
         create: [
-          { role: 'user', body: question },
+          // Staggered, not one timestamp: the transcript orders on createdAt,
+          // and one nested statement would stamp both rows with the same
+          // clock value and leave the order to insertion luck. The gap is the
+          // latency a real ask has between question and answer — the seed
+          // showcase staggers its own by the same 40 seconds.
+          { role: 'user', body: question, createdAt: new Date(Date.now() - 40_000) },
           {
             role: 'assistant',
             body: answer.trim(),
@@ -395,6 +401,7 @@ async function writeAsk(
               source: item.source,
               pubDate: (item.pubDate ?? item.firstSeenAt).toISOString(),
             }] : [],
+            createdAt: new Date(),
           },
         ],
       },
@@ -448,6 +455,15 @@ async function writePost(
 
   const title = parsed.title.slice(0, MAX_BLOG_TITLE);
   const clean = sanitizeBlogHtml(markdownToHtml(parsed.body));
+  // A post that sanitizes down to nothing is not a post — the same guard
+  // writeComment has with isBlankHtml. Measured with blogTextLength rather
+  // than the blogs route's isBlankHtml on purpose: an embed-only body is a
+  // post a human can make, and never one a persona's model should leave
+  // behind, so the persona path is the stricter of the two.
+  if (blogTextLength(clean) === 0) {
+    notes.push('the model returned a post with no readable text');
+    return false;
+  }
   const taken = new Set(
     (await prisma.blogPost.findMany({
       where: { userId: persona.user.id }, select: { slug: true },
@@ -499,6 +515,19 @@ async function writePost(
  */
 export type RunOrigin = 'manual' | 'scheduled';
 
+/**
+ * Personas with a run in flight, one entry per generating persona.
+ *
+ * The nightly pass and a manual press can overlap, and without this both
+ * would write the same units: the pass rolls a persona's pace while the
+ * button is mid-flight, and the account gets two of everything. The set is
+ * per-process and the pass is per-instance (one container drains the queue),
+ * so a module-level set is the whole claim needed — a second container would
+ * have the same problem the AI queue's claim row solves, and would solve it
+ * the same way when it exists.
+ */
+const inFlight = new Set<string>();
+
 export async function generateForPersona(
   personaId: string,
   units: PersonaTargets,
@@ -512,6 +541,11 @@ export async function generateForPersona(
   // Nothing to record a run against, and nothing the panel can show: the route
   // answers 404 before it gets here in normal use.
   if (!persona) throw new LlmError('That persona no longer exists.', 404);
+
+  if (inFlight.has(personaId)) {
+    throw new LlmError('That persona is already generating — wait for the run in flight.', 409);
+  }
+  inFlight.add(personaId);
 
   const result: GenerationResult = { comments: 0, asks: 0, posts: 0, notes: [] };
   const name = personaDisplayName(persona.user);
@@ -552,6 +586,8 @@ export async function generateForPersona(
       err instanceof Error ? err.message : String(err),
     );
     throw err;
+  } finally {
+    inFlight.delete(personaId);
   }
 }
 
