@@ -11,8 +11,10 @@ import { canonicalFeedKey } from '../lib/feedUtils';
 import { slugify } from '../lib/blog';
 import { LlmError } from '../lib/llm/chat';
 import { siteModelConfigured } from '../lib/llm/siteModels';
+import { isHttpUrl } from '../lib/comments';
 import {
   MAX_PERSONALITY, MAX_TARGET_PER_WEEK, personaDisplayName, generateForPersona,
+  type PersonaTargets,
 } from '../lib/personas';
 
 /**
@@ -544,39 +546,55 @@ router.delete('/:id', writeLimiter, async (req: AuthRequest, res: Response): Pro
   }
 });
 
-/**
- * POST /:id/generate — one of each positive target, now.
- *
- * The manual path around the nightly roll: an admin who just configured a
- * persona wants to see it write, not wait for the interval. Awaited rather
- * than queued — up to three short calls, and the button's whole value is the
- * answer coming back.
- */
-router.post('/:id/generate', generateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
-  const existing = await loadPersona(req.params.id);
-  if (!existing) { res.status(404).json({ error: 'Not found' }); return; }
+/** The kinds a manual generate may name, and their wire names. */
+const GENERATE_KINDS = ['comment', 'ask', 'post'] as const;
 
-  const units = {
-    comment: existing.commentsPerWeek > 0 ? 1 : 0,
-    ask: existing.asksPerWeek > 0 ? 1 : 0,
-    post: existing.postsPerWeek > 0 ? 1 : 0,
-  };
-  if (units.comment + units.ask + units.post === 0) {
-    res.status(400).json({ error: 'This persona has no targets — give it at least one comment, ask or post per week first.' });
-    return;
+function unitsFromKinds(raw: unknown): PersonaTargets | string {
+  if (!Array.isArray(raw)) return 'kinds must be a list of comment, ask and post';
+  const seen = new Set<string>();
+  for (const k of raw) {
+    if (typeof k !== 'string' || !(GENERATE_KINDS as readonly string[]).includes(k)) {
+      return 'kinds must be comment, ask and post';
+    }
+    seen.add(k);
   }
+  if (seen.size === 0) return 'name at least one kind: comment, ask or post';
+  return {
+    comment: seen.has('comment') ? 1 : 0,
+    ask: seen.has('ask') ? 1 : 0,
+    post: seen.has('post') ? 1 : 0,
+  };
+}
 
+/**
+ * The shared body of the two manual routes: generate, answer with what landed,
+ * and land the admin-action row either way.
+ *
+ * Both audit writes are best-effort, including the one beside a success: the
+ * content is already written by the time the audit runs, and a bookkeeping
+ * failure must not turn a generation that happened into an error the admin
+ * reads. The same bargain recordUsage and recordRun make.
+ */
+async function runManualGeneration(
+  req: AuthRequest,
+  res: Response,
+  persona: { id: string; user: { username: string; firstName: string | null; lastName: string | null } },
+  units: PersonaTargets,
+  extraMeta?: Record<string, unknown>,
+  opts?: { articleUrl?: string },
+): Promise<void> {
+  const label = personaDisplayName(persona.user);
   try {
-    const result = await generateForPersona(existing.id, units, 'manual');
+    const result = await generateForPersona(persona.id, units, 'manual', opts);
     await recordAdminAction(prisma, {
       actorId: req.userId!,
       actorUsername: req.username ?? 'unknown',
       action: ADMIN_ACTIONS.personaGenerate,
       targetType: 'persona',
-      targetId: existing.id,
-      targetLabel: personaDisplayName(existing.user),
-      metadata: { comments: result.comments, asks: result.asks, posts: result.posts },
-    });
+      targetId: persona.id,
+      targetLabel: label,
+      metadata: { comments: result.comments, asks: result.asks, posts: result.posts, ...(extraMeta ?? {}) },
+    }).catch(auditErr => logger.warn(auditErr, 'Persona generate audit failed'));
     res.json(result);
   } catch (err) {
     // The router's claim is that every manual use lands in the audit log, and
@@ -588,11 +606,12 @@ router.post('/:id/generate', generateLimiter, async (req: AuthRequest, res: Resp
       actorUsername: req.username ?? 'unknown',
       action: ADMIN_ACTIONS.personaGenerate,
       targetType: 'persona',
-      targetId: existing.id,
-      targetLabel: personaDisplayName(existing.user),
+      targetId: persona.id,
+      targetLabel: label,
       metadata: {
         failed: true,
         error: (err instanceof Error ? err.message : String(err)).slice(0, 500),
+        ...(extraMeta ?? {}),
       },
     }).catch(auditErr => logger.warn(auditErr, 'Persona generate audit failed'));
     if (err instanceof LlmError) {
@@ -602,6 +621,65 @@ router.post('/:id/generate', generateLimiter, async (req: AuthRequest, res: Resp
     logger.error(err, 'Admin persona generate error');
     res.status(500).json({ error: 'Server error' });
   }
+}
+
+/**
+ * POST /:id/generate — one of each named kind, now.
+ *
+ * The manual path around the nightly roll: an admin who just configured a
+ * persona wants to see it write, not wait for the interval. With `kinds` the
+ * body names what to write — one unit of each — and the targets do not bind:
+ * they govern the scheduled pace, while an explicit press is intent. Without
+ * `kinds`, the original behavior: one of each positive target, refused when
+ * there are none. Awaited rather than queued — up to three short calls, and
+ * the button's whole value is the answer coming back.
+ */
+router.post('/:id/generate', generateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const existing = await loadPersona(req.params.id);
+  if (!existing) { res.status(404).json({ error: 'Not found' }); return; }
+
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  let units: PersonaTargets;
+  if (body.kinds !== undefined) {
+    const parsed = unitsFromKinds(body.kinds);
+    if (typeof parsed === 'string') { res.status(400).json({ error: parsed }); return; }
+    units = parsed;
+  } else {
+    units = {
+      comment: existing.commentsPerWeek > 0 ? 1 : 0,
+      ask: existing.asksPerWeek > 0 ? 1 : 0,
+      post: existing.postsPerWeek > 0 ? 1 : 0,
+    };
+    if (units.comment + units.ask + units.post === 0) {
+      res.status(400).json({ error: 'This persona has no targets — give it at least one comment, ask or post per week first.' });
+      return;
+    }
+  }
+  await runManualGeneration(req, res, existing, units);
+});
+
+/**
+ * POST /:id/comment — write one comment on a named article, as this persona.
+ *
+ * The thread-side control: an admin reading a discussion picks a persona and
+ * presses Comment, and the instance writes on *that* article — feed copy, post
+ * written here, or a fresh read of the open web, in that order. The named
+ * article is never swapped for one from the persona's feeds: being pointed at
+ * a piece is the whole request.
+ */
+router.post('/:id/comment', generateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const existing = await loadPersona(req.params.id);
+  if (!existing) { res.status(404).json({ error: 'Not found' }); return; }
+
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const url = typeof body.url === 'string' ? body.url.trim() : '';
+  if (!url || !isHttpUrl(url)) {
+    res.status(400).json({ error: 'An http(s) URL to comment on is required' });
+    return;
+  }
+  await runManualGeneration(
+    req, res, existing, { comment: 1, ask: 0, post: 0 }, { url }, { articleUrl: url },
+  );
 });
 
 export default router;

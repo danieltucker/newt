@@ -16,6 +16,13 @@ export function setAccessToken(token: string | null) {
   accessToken = token;
 }
 
+/** Whether a session is present right now. Surfaces that gate on being signed
+ * in use this instead of calling useAuth again: the hook owns its own refresh
+ * round-trip, and a second one per mount races the first for token rotation. */
+export function hasAccessToken(): boolean {
+  return accessToken !== null;
+}
+
 async function refreshSession(): Promise<boolean> {
   try {
     const res = await fetch('/api/v1/auth/refresh', { method: 'POST', credentials: 'include' });

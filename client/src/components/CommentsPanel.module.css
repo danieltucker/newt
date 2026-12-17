@@ -669,6 +669,47 @@
   .promptBtn { padding: 8px 12px; }
 }
 
+/* ── The admin-only "write as" row ──
+   Same flex rhythm as the resting composer above, with a select where the
+   field goes: the choice here is a person, not a sentence. Draws nothing at
+   all unless an admin session can answer for it — see PersonaCommentControl. */
+.personaRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.personaLabel {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.personaSelect {
+  min-width: 0;
+  max-width: 220px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.personaSelect:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The same green the trend badges and the 2FA mark use: a confirmation, not
+   an alert, and not the accent's job. */
+.personaOk {
+  font-size: 12px;
+  color: #1DB954;
+}
+
 .composer {
   display: flex;
   flex-direction: column;

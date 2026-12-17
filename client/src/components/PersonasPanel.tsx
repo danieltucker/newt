@@ -15,8 +15,8 @@ import styles from './AiTasksPanel.module.css';
  * model in schema.prisma — brought back on the operator's decision of
  * 2026-12-17, with the badge question settled there too. The shape follows the
  * rest of this screen: a row per persona with its pace and what it has written,
- * a form that owns one persona's whole configuration, and Generate now as the
- * manual path around the nightly roll.
+ * a form that owns one persona's whole configuration, and a Comment / Ask /
+ * Post button per row as the manual path around the nightly roll.
  */
 
 export default function PersonasPanel() {
@@ -178,11 +178,15 @@ function PersonaRow({ persona, configured, onEdit, onNotice, onChanged, onError 
   onError: (message: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  // Which kind is in flight, so its own button says so while the others stay
+  // pressable-looking but disabled.
+  const [busyKind, setBusyKind] = useState<'comment' | 'ask' | 'post' | null>(null);
 
-  async function generate() {
+  async function generate(kind: 'comment' | 'ask' | 'post') {
     setBusy(true);
+    setBusyKind(kind);
     try {
-      const result = await generatePersona(persona.id);
+      const result = await generatePersona(persona.id, [kind]);
       const parts: string[] = [];
       if (result.comments > 0) parts.push(`${result.comments} comment${result.comments === 1 ? '' : 's'}`);
       if (result.asks > 0) parts.push(`${result.asks} ask${result.asks === 1 ? '' : 's'}`);
@@ -195,6 +199,7 @@ function PersonaRow({ persona, configured, onEdit, onNotice, onChanged, onError 
       onError(apiErrorText(e, 'Generation failed.'));
     } finally {
       setBusy(false);
+      setBusyKind(null);
     }
   }
 
@@ -260,15 +265,22 @@ function PersonaRow({ persona, configured, onEdit, onNotice, onChanged, onError 
       )}
 
       <div className={styles.rowActions}>
-        <button
-          type="button"
-          className={styles.btn}
-          onClick={generate}
-          disabled={busy || !configured || persona.commentsPerWeek + persona.asksPerWeek + persona.postsPerWeek === 0}
-          title={configured ? 'Write one of each today, now' : 'No site model is configured'}
-        >
-          Generate now
-        </button>
+        {/* One button per kind, because the kinds are what an operator wants
+            to summon: "write a comment today" is a different intent from
+            "write everything you can". The targets do not gate these — they
+            govern the scheduled pace, and an explicit press is intent. */}
+        {(['comment', 'ask', 'post'] as const).map(kind => (
+          <button
+            key={kind}
+            type="button"
+            className={styles.btn}
+            onClick={() => generate(kind)}
+            disabled={busy || !configured}
+            title={configured ? `Write one ${kind} now` : 'No site model is configured'}
+          >
+            {busyKind === kind ? 'Writing…' : kind[0].toUpperCase() + kind.slice(1)}
+          </button>
+        ))}
         <button type="button" className={styles.btn} onClick={onEdit} disabled={busy}>Edit</button>
         <button type="button" className={styles.btn} onClick={toggle} disabled={busy}>
           {persona.enabled ? 'Pause' : 'Resume'}
@@ -343,7 +355,7 @@ function PersonaForm({ persona, directory, models, onCancel, onSaved }: {
         await onSaved(changed.length > 0 ? `Saved ${persona.displayName}.` : `${persona.displayName} was already like that.`);
       } else {
         await createPersona(draft);
-        await onSaved(`${firstName.trim()} can start writing on the next pass — or press Generate now on their row.`);
+        await onSaved(`${firstName.trim()} can start writing on the next pass — or ask it to write right away from their row (Comment, Ask or Post).`);
       }
     } catch (e) {
       setFormError(apiErrorText(e, 'Could not save the persona.'));

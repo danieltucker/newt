@@ -275,6 +275,64 @@ async function loadMaterial(userId: string): Promise<MaterialItem[]> {
     }));
 }
 
+/**
+ * Resolve one article for an explicitly named comment: the feed copy first,
+ * then a post written here, then a fresh read of whatever is out there. Null
+ * when none of them carries enough text to comment on.
+ *
+ * This exists because an admin naming an article in a thread means *that*
+ * article: falling back to the persona's subscribed feeds would answer with a
+ * different piece under the name of the one they pointed at.
+ */
+async function resolveArticleForUrl(url: string): Promise<MaterialItem | null> {
+  const key = canonicalArticleKey(url);
+  if (!key) return null;
+
+  const item = await prisma.feedItem.findFirst({
+    where: { linkKey: key },
+    select: {
+      id: true, title: true, link: true, snippet: true, categories: true,
+      pubDate: true, firstSeenAt: true, feed: { select: { title: true } },
+    },
+  });
+  if (item) {
+    let host = '';
+    try { host = new URL(item.link).hostname; } catch { /* the source line goes without */ }
+    return {
+      id: item.id, title: item.title, link: item.link, snippet: item.snippet,
+      categories: item.categories, pubDate: item.pubDate, firstSeenAt: item.firstSeenAt,
+      source: item.feed?.title || host || 'an article not on Newt',
+    };
+  }
+
+  const post = await prisma.blogPost.findFirst({
+    where: { articleKey: key },
+    select: {
+      id: true, title: true, url: true, excerpt: true, publishedAt: true, createdAt: true,
+      user: { select: { username: true, firstName: true, lastName: true } },
+    },
+  });
+  if (post) {
+    return {
+      id: post.id, title: post.title, link: post.url, snippet: post.excerpt,
+      categories: [], pubDate: post.publishedAt, firstSeenAt: post.createdAt,
+      source: personaDisplayName(post.user),
+    };
+  }
+
+  const ctx = await publicArticleContext(url).catch(() => null);
+  if (ctx && ctx.text.length >= 200) {
+    let host = '';
+    try { host = new URL(url).hostname; } catch { /* as above */ }
+    return {
+      id: `web:${key}`, title: ctx.title || url, link: ctx.url || url,
+      snippet: ctx.text.slice(0, 800), categories: [], pubDate: null,
+      firstSeenAt: new Date(), source: host || 'an article not on Newt',
+    };
+  }
+  return null;
+}
+
 async function writeComment(
   persona: PersonaRecord, model: ResolvedSiteModel, name: string,
   material: MaterialItem[], used: Set<string>, notes: string[],
@@ -532,6 +590,7 @@ export async function generateForPersona(
   personaId: string,
   units: PersonaTargets,
   origin: RunOrigin = 'scheduled',
+  opts?: { articleUrl?: string },
 ): Promise<GenerationResult> {
   const started = Date.now();
   const persona = await prisma.persona.findUnique({
@@ -551,7 +610,23 @@ export async function generateForPersona(
   const name = personaDisplayName(persona.user);
   try {
     const model = await resolveSiteModel(persona.siteModelId);
-    const material = await loadMaterial(persona.user.id);
+    let material: MaterialItem[];
+    if (opts?.articleUrl) {
+      // An explicitly named article. Either it resolves and becomes the only
+      // material, or the comment unit stands down with a note — falling back
+      // to the subscribed feeds would answer with a different piece under the
+      // name of the one the admin pointed at.
+      const forced = await resolveArticleForUrl(opts.articleUrl);
+      if (forced) {
+        material = [forced];
+      } else {
+        units = { ...units, comment: 0 };
+        result.notes.push(`could not read ${opts.articleUrl} — nothing to write about`);
+        material = [];
+      }
+    } else {
+      material = await loadMaterial(persona.user.id);
+    }
     // Links already spent in this run, so three units are three stories.
     const used = new Set<string>();
 

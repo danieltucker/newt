@@ -7,6 +7,7 @@ import { uploadImage } from '../utils/imageUpload';
 import { fetchPageMeta } from '../utils/pageMeta';
 import { VIS_ORDER, VIS_META } from './VisibilityMeta';
 import SplitMenuButton, { MenuItem } from './SplitMenuButton';
+import PersonaCommentControl from './PersonaCommentControl';
 import { copyShareLink, COPIED_OK } from '../utils/shareLink';
 import styles from './CommentsPanel.module.css';
 
@@ -835,6 +836,23 @@ export default function CommentsPanel({
             Comment
           </button>
         </div>
+      )}
+
+      {/* Below the composer's resting state, above the thread: where an admin
+          reads the discussion, the chance to have a persona join it lives.
+          Self-hiding for everyone else — see PersonaCommentControl. Gated on
+          the same !loading as the composer so the panel does not reshuffle
+          itself halfway through its first fetch. */}
+      {!readOnly && !loading && (
+        <PersonaCommentControl
+          articleUrl={articleUrl}
+          onWritten={() => {
+            // The panel owns the thread's fetching, so the refresh is a reread
+            // through the same path the mount uses: what lands is what everyone
+            // else will see.
+            fetchThread().then(tree => { if (tree) publish(tree); });
+          }}
+        />
       )}
 
       {loading && (
