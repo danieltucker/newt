@@ -7,6 +7,8 @@ import {
 } from '../types';
 import { linkIcon, linkLabel } from '../utils/profileLinks';
 import { relTime } from '../utils/notifications';
+import { useCommentCounts } from '../hooks/useCommentCounts';
+import { shareOrCopy } from '../utils/share';
 import { threadPathFor } from '../utils/articleUrl';
 import { profilePathFor } from '../utils/profileUrl';
 import { blogPathFor } from '../utils/blogUrl';
@@ -220,6 +222,40 @@ export default function ProfilePage({ username, accessToken, currentUsername, na
     );
   }
 
+  // The tabs, in one place: the main row under the header and the sticky
+  // mini-header that replaces it once the header has scrolled away draw the
+  // same list from this array, so the two can never disagree about what exists
+  // or what counts on it. Self-only tabs stay self-only (see the Tab type).
+  const tabOptions: { id: Tab; label: string; count?: number }[] = [
+    { id: 'posts', label: 'Posts', count: profile.postCount },
+    { id: 'history', label: 'History' },
+    { id: 'comments', label: 'Comments', count: profile.commentCount },
+    ...(profile.isSelf ? [
+      { id: 'friends' as Tab, label: 'Friends' },
+      // "Library" named a feature; this names what is in it. The ?tab=library
+      // URL keeps the old id so saved links still work.
+      { id: 'library' as Tab, label: 'Saved articles' },
+    ] : []),
+  ];
+
+  // ── The sticky mini-header (§4.8) ──
+  // Once the cover-and-name block has scrolled out of sight, a slim bar takes
+  // its place under the shell bar: the face, the name, and the very same tabs.
+  // Sentinel-driven rather than scroll-math - an observer on a marker strip
+  // placed where the header ends knows exactly when the header is gone, in
+  // whichever direction the reader moves it.
+  const [headerGone, setHeaderGone] = useState(false);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(entries => {
+      setHeaderGone(!entries[0].isIntersecting);
+    }, { rootMargin: '-1px 0px 0px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
   return (
     <Shell embedded={embedded}>
       {/* The shell has its own way back (the logo, the search bar, the whole
@@ -241,6 +277,18 @@ export default function ProfilePage({ username, accessToken, currentUsername, na
         onBlockedChange={blocked => setProfile(p => (p ? { ...p, blocked, relation: 'none' } : p))}
       />
 
+      {/* Where the header ends. When this marker leaves the top of the viewport,
+          the mini-header takes over - see the observer above. */}
+      <div ref={sentinelRef} aria-hidden style={{ height: 1 }} />
+
+      {headerGone && !profile.blocked && (
+        <div className={styles.miniBar}>
+          <span className={styles.miniFace}><Avatar user={profile} /></span>
+          <span className={styles.miniName}>{profile.displayName}</span>
+          <ProfileTabs tabs={tabOptions} active={tab} onSelect={setTab} />
+        </div>
+      )}
+
       {/* A profile you blocked is a stub: identity, and the way back. Loading
           the tabs would be pointless - every content endpoint answers empty for
           this pair - and it would read as if the block hadn't taken. */}
@@ -254,52 +302,71 @@ export default function ProfilePage({ username, accessToken, currentUsername, na
         </div>
       ) : (
         <>
-          <ProfileTabs
-            tabs={[
-              { id: 'posts', label: 'Posts', count: profile.postCount },
-              { id: 'history', label: 'History' },
-              { id: 'comments', label: 'Comments', count: profile.commentCount },
-              // Self-only - see the Tab type
-              ...(profile.isSelf ? [
-                { id: 'friends' as Tab, label: 'Friends' },
-                // "Library" named a feature; this names what is in it. The
-                // ?tab=library URL keeps the old id so saved links still work.
-                { id: 'library' as Tab, label: 'Saved articles' },
-              ] : []),
-            ]}
-            active={tab}
-            onSelect={setTab}
-          />
+          <div className={styles.tabGrid}>
+            <div className={styles.tabMain}>
+              <ProfileTabs
+                tabs={tabOptions}
+                active={tab}
+                onSelect={setTab}
+              />
 
-          {tab === 'posts' && (
-            <PostsTab
-              username={profile.username}
-              authKey={accessToken}
-              onOpen={goPost}
-              tag={tag}
-              onSelectTag={selectTag}
-            />
-          )}
-          {tab === 'history' && (
-            <HistoryTab username={profile.username} authKey={accessToken}
-              onOpenComment={goComment} onOpenPost={goPost} />
-          )}
-          {tab === 'comments' && (
-            <CommentsTab username={profile.username} authKey={accessToken} onOpen={goComment} />
-          )}
-          {tab === 'friends' && profile.isSelf && (
-            <FriendsPanel
-              accessToken={accessToken}
-              onViewProfile={name => navigate(profilePathFor(name))}
-            />
-          )}
-          {tab === 'library' && profile.isSelf && (
-            <LibraryTab
-              accessToken={accessToken}
-              binding={library}
-              onOpenArticle={onOpenArticle ?? (url => window.open(url, '_blank', 'noopener,noreferrer'))}
-            />
-          )}
+              {tab === 'posts' && (
+                <PostsTab
+                  username={profile.username}
+                  authKey={accessToken}
+                  onOpen={goPost}
+                  tag={tag}
+                  onSelectTag={selectTag}
+                />
+              )}
+              {tab === 'history' && (
+                <HistoryTab username={profile.username} authKey={accessToken}
+                  onOpenComment={goComment} onOpenPost={goPost} />
+              )}
+              {tab === 'comments' && (
+                <CommentsTab username={profile.username} authKey={accessToken} onOpen={goComment} />
+              )}
+              {tab === 'friends' && profile.isSelf && (
+                <FriendsPanel
+                  accessToken={accessToken}
+                  onViewProfile={name => navigate(profilePathFor(name))}
+                />
+              )}
+              {tab === 'library' && profile.isSelf && (
+                <LibraryTab
+                  accessToken={accessToken}
+                  binding={library}
+                  onOpenArticle={onOpenArticle ?? (url => window.open(url, '_blank', 'noopener,noreferrer'))}
+                />
+              )}
+            </div>
+
+            {/* §4.11's rail: the identity card beside the index. Posts tab only -
+                shelves and friend lists want every pixel; the reading-activity
+                card joins this column when the graph lands (phase 7), which is
+                also why the counts live here and not only in the header pills. */}
+            {tab === 'posts' && (
+              <aside className={styles.profileRail} aria-label="Profile details">
+                <div className={styles.railCard}>
+                  <h3 className={styles.railTitle}>Profile</h3>
+                  {profile.profileLinks.length > 0 && (
+                    <>
+                      <div className={styles.railLabel}>Connected</div>
+                      <div className={styles.railLinks}>
+                        <ProfileLinks links={profile.profileLinks} />
+                      </div>
+                    </>
+                  )}
+                  <div className={styles.railStat}>
+                    <b>{profile.postCount}</b> post{profile.postCount === 1 ? '' : 's'}
+                    {' · '}
+                    <b>{profile.commentCount}</b> comment{profile.commentCount === 1 ? '' : 's'}
+                  </div>
+                  <div className={styles.railSince}>Member since {memberSince(profile.createdAt)}</div>
+                </div>
+              </aside>
+            )}
+          </div>
         </>
       )}
     </Shell>
@@ -558,10 +625,16 @@ function ProfileHeader({ profile, accessToken, navigate, onEditProfile, onRelati
           </div>
 
           {/* One primary action, everything else behind the overflow - the
-              stacked column of four equal-weight buttons was the ugly part. */}
+              stacked column of four equal-weight buttons was the ugly part.
+
+              For the owner that press is New post, not the manager: composing
+              is the act the board puts in ember, and where the posts live is a
+              trip through the overflow beside it (handoff §4.7 called this
+              reading out loud). Everyone else keeps what their side of the
+              profile needs. */}
           <div className={styles.actions}>
             {profile.isSelf ? (
-              <button className={styles.primaryBtn} onClick={() => navigate('/blog')}>My posts</button>
+              <button className={styles.primaryBtn} onClick={() => navigate('/blog/new')}>New post</button>
             ) : profile.blocked ? (
               // The only action left on a stub profile, and the reason the stub
               // exists at all rather than a 404.
@@ -592,6 +665,7 @@ function ProfileHeader({ profile, accessToken, navigate, onEditProfile, onRelati
               canModerate={!profile.isSelf && !profile.blocked && !!accessToken}
               onReport={() => setReporting(true)}
               onBlock={() => setConfirmingBlock(true)}
+              onManagePosts={profile.isSelf ? () => navigate('/blog') : undefined}
             />
           </div>
         </div>
@@ -652,7 +726,7 @@ function relationTag(relation: FriendRelation, accessToken: string | null): stri
 // Secondary actions - the ones you reach for once, not every visit. Report and
 // Block sit at the bottom behind a divider: reached deliberately, never by a
 // slip of the mouse aimed at Copy link.
-function OverflowMenu({ copied, feedCopied, onCopyLink, onCopyFeed, canModerate, onReport, onBlock }: {
+function OverflowMenu({ copied, feedCopied, onCopyLink, onCopyFeed, canModerate, onReport, onBlock, onManagePosts }: {
   copied: boolean;
   feedCopied: boolean;
   onCopyLink: () => void;
@@ -660,6 +734,10 @@ function OverflowMenu({ copied, feedCopied, onCopyLink, onCopyFeed, canModerate,
   canModerate: boolean;
   onReport: () => void;
   onBlock: () => void;
+  /** Own-profile only: keeps the manager reachable now that the header's
+      primary press starts a new post instead (handoff §4.7 read it exactly
+      this way - the filter must stay one press away). */
+  onManagePosts?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -693,6 +771,15 @@ function OverflowMenu({ copied, feedCopied, onCopyLink, onCopyFeed, canModerate,
       </button>
       {open && (
         <div className={styles.overflowMenu} role="menu">
+          {onManagePosts && (
+            <button
+              role="menuitem"
+              className={styles.overflowItem}
+              onClick={() => { setOpen(false); onManagePosts(); }}
+            >
+              My posts
+            </button>
+          )}
           <button role="menuitem" className={styles.overflowItem} onClick={onCopyLink}>
             {copied ? 'Copied!' : 'Copy link'}
           </button>
@@ -791,24 +878,49 @@ function HistoryTab({ username, authKey, onOpenComment, onOpenPost }: {
 // throws all of that away, which left this tab looking like a list of links to
 // the thing you were already looking at.
 //
-// Long posts are clamped to a screen's worth so the tab stays scannable; the
-// permalink is where you go to read one properly and to reply to it.
-function PostArticle({ post, onOpen, tag, onSelectTag }: {
+// The board (§4.8) asked for clamped bodies and a footline; the clamp was
+// already here, so what the footline adds is where the thread and the way-out
+// live: comment count to the left, share to the right, both pressing what they
+// say. Long posts stay clamped to a screen's worth below; the permalink is
+// still where reading properly and replying happen.
+function ShareGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 3v13M8 7l4-4 4 4" />
+      <path d="M5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7" />
+    </svg>
+  );
+}
+
+function ChatGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 5h16v11H9l-5 4z" />
+    </svg>
+  );
+}
+
+function PostArticle({ post, onOpen, tag, onSelectTag, commentCount, shared, onShare }: {
   post: BlogPost;
   onOpen: (slug: string) => void;
   tag: string;
   onSelectTag: (tag: string) => void;
+  /** From the batched counts hook, keyed by the post's canonical URL. */
+  commentCount: number;
+  /** This card is the one whose link is on the clipboard right now. */
+  shared: boolean;
+  onShare: (post: BlogPost) => void;
 }) {
   return (
     <article className={styles.postFull}>
       {post.heroImage && <img className={styles.postFullHero} src={post.heroImage} alt="" />}
 
       <div className={styles.commentTop}>
-        <span className={styles.kindTag}>Post</span>
+        {/* What it is and how old, on one line - the board's "POST · 3d ago". */}
+        <span className={styles.kindTag}>Post · {relTime(post.publishedAt)}</span>
         {post.visibility !== 'public' && (
           <span className={styles.chip}>{POST_VIS_META[post.visibility].tag}</span>
         )}
-        <span className={styles.commentTime}>{relTime(post.publishedAt)}</span>
       </div>
 
       {/* The title is the way in, so it is the link - the body below carries
@@ -827,6 +939,17 @@ function PostArticle({ post, onOpen, tag, onSelectTag }: {
       />
 
       <PostBody html={post.body} clamp onExpand={() => onOpen(post.slug)} />
+
+      <div className={styles.postFoot}>
+        <button type="button" className={styles.footBtn} onClick={() => onOpen(post.slug)} title="Comments">
+          <ChatGlyph />
+          {commentCount > 0 ? `${commentCount}` : 'Comments'}
+        </button>
+        <button type="button" className={styles.footBtn} onClick={() => onShare(post)} title="Share this post">
+          <ShareGlyph />
+          {shared ? 'Copied' : 'Share'}
+        </button>
+      </div>
     </article>
   );
 }
@@ -881,6 +1004,21 @@ function PostsTab({ username, authKey, onOpen, tag, onSelectTag }: {
     setLoadingMore(false);
   }
 
+  // Thread counts for every listed post in one batched call (the same hook the
+  // feed runs over its page), and the clipboard receipt for whichever Share
+  // was pressed last. The sheet-vs-clipboard decision itself lives in
+  // utils/share - a cancelled sheet is a "no", and copying behind it would be
+  // an ambush, so the outcome decides whether a receipt shows at all.
+  const { counts: commentCountsByPost } = useCommentCounts(posts.map(p => p.url));
+  const [sharedSlug, setSharedSlug] = useState<string | null>(null);
+  function sharePost(p: BlogPost) {
+    void shareOrCopy(p.title, p.url).then(outcome => {
+      if (outcome !== 'copied') return;
+      setSharedSlug(p.slug);
+      window.setTimeout(() => setSharedSlug(cur => (cur === p.slug ? null : cur)), 1600);
+    });
+  }
+
   // The filter has to be visible and reversible from here: arriving on a
   // ?tag= link, an empty result would otherwise read as "this author has
   // written nothing" rather than "nothing under this tag".
@@ -907,7 +1045,16 @@ function PostsTab({ username, authKey, onOpen, tag, onSelectTag }: {
     <div className={styles.list}>
       {banner}
       {posts.map(p => (
-        <PostArticle key={p.id} post={p} onOpen={onOpen} tag={tag} onSelectTag={onSelectTag} />
+        <PostArticle
+          key={p.id}
+          post={p}
+          onOpen={onOpen}
+          tag={tag}
+          onSelectTag={onSelectTag}
+          commentCount={commentCountsByPost[p.url] ?? 0}
+          shared={sharedSlug === p.slug}
+          onShare={sharePost}
+        />
       ))}
       {cursor && (
         <button className={styles.moreBtn} disabled={loadingMore} onClick={loadMore}>

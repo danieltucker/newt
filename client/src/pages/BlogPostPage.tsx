@@ -6,6 +6,7 @@ import { profilePathFor } from '../utils/profileUrl';
 import { blogEditPathFor } from '../utils/blogUrl';
 import { tagPathFor } from '../utils/hubUrl';
 import { startRepost } from '../utils/composerSeed';
+import { shareOrCopy } from '../utils/share';
 import { POST_VIS_META } from '../components/VisibilityMeta';
 import PostBody from '../components/PostBody';
 import PostTags from '../components/PostTags';
@@ -62,13 +63,23 @@ function initialOf(name: string): string {
 // The footer rides along here rather than in the body: this runs for the
 // loading and error states too, and every one of them is a page that ends.
 // Embedded, the shell already has a footer of its own further down.
-function Shell({ embedded, children }: { embedded?: boolean; children: ReactNode }) {
-  const inner = <div className={styles.wrap}>{children}</div>;
+function Shell({ embedded, children, className }: { embedded?: boolean; children: ReactNode; className?: string }) {
+  const inner = <div className={className ? `${styles.wrap} ${className}` : styles.wrap}>{children}</div>;
   return embedded ? inner : (
     <div className={styles.page}>
       {inner}
       <SiteFooter />
     </div>
+  );
+}
+
+// The send glyph on the docked composer's ember circle - a paper plane drawn
+// at the system's stroke weight, filled none like every other icon here.
+function SendGlyph() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M21 3L10.5 13.5M21 3l-6.8 18-3.7-7.5L3 9.8 21 3z" />
+    </svg>
   );
 }
 
@@ -78,6 +89,11 @@ export default function BlogPostPage({ username, slug, accessToken, navigate, em
   const [reporting, setReporting] = useState(false);
   // The cover only. Images inside the body are PostBody's own business.
   const [zoomedHero, setZoomedHero] = useState<LightboxImage | null>(null);
+  // §4.10's docked composer and its two receipts: each dock press hands a
+  // signal to the panel below (which opens and scrolls to the writing surface),
+  // and a clipboard share says Copied on its own button for a moment.
+  const [composeSignal, setComposeSignal] = useState(0);
+  const [shared, setShared] = useState(false);
 
   // Refetch when auth changes: signing in can reveal a friends-only post that
   // 404'd a moment ago.
@@ -127,13 +143,34 @@ export default function BlogPostPage({ username, slug, accessToken, navigate, em
   const author = post.author;
   const vis = POST_VIS_META[post.visibility];
 
+  // The dock only exists where a comment can actually be written: signed in,
+  // and the author left comments on. Everyone else gets the thread as it is -
+  // the panel's own sign-in hint is their route, not a fake field.
+  const canComment = post.commentsEnabled && !!accessToken;
+
+  // An arrow, not a hoisted function: a function *declaration* floats above
+  // the null-guard up top and takes its captured `post` with it un-narrowed,
+  // while a const arrow defined below the guard keeps the guarantee. Same
+  // code either way; the compiler just needs to see which kind it is.
+  const sharePost = () => {
+    if (!author) return;
+    void shareOrCopy(post.title, post.url).then(outcome => {
+      if (outcome !== 'copied') return;
+      setShared(true);
+      window.setTimeout(() => setShared(false), 1600);
+    });
+  };
+
   return (
-    <Shell embedded={embedded}>
+    <Shell embedded={embedded} className={canComment ? styles.wrapWithDock : undefined}>
       <div className={styles.topbar}>
         {/* Two groups rather than a flat row: leaving this post is one job and
             acting on it is another, and a bar of five equal children spread by
             space-between put Report exactly as far from the edge as Follow. */}
         <div className={styles.navGroup}>
+          {/* What you are looking at, before the way out of it - the board puts
+              the label first, quietly. */}
+          <span className={styles.kindLabel}>Post</span>
           {/* The shell supplies its own way back, so this is the standalone
               page's only exit. */}
           {!embedded && (
@@ -169,6 +206,14 @@ export default function BlogPostPage({ username, slug, accessToken, navigate, em
           {post.isSelf && (
             <button className={styles.ghostBtn} onClick={() => navigate(blogEditPathFor(post.id))}>
               Edit post
+            </button>
+          )}
+          {/* Out to somebody else's feed, shelf or group chat: the system sheet
+              where there is one, the clipboard where there isn't - see
+              utils/share for why a dismissed sheet copies nothing. */}
+          {author && (
+            <button className={styles.ghostBtn} onClick={sharePost} title="Share this post">
+              {shared ? 'Copied' : 'Share'}
             </button>
           )}
           {/* A reader who landed straight on a post is the one most likely to
@@ -287,10 +332,39 @@ export default function BlogPostPage({ username, slug, accessToken, navigate, em
             prefs={ANON_PREFS}
             readOnly={!accessToken}
             onViewProfile={name => navigate(profilePathFor(name))}
+            dockedPrompt={canComment}
+            composeSignal={composeSignal}
           />
         </div>
       ) : (
         <div className={styles.commentsOff}>Comments are turned off for this post.</div>
+      )}
+
+      {/* ── The docked composer (§4.10) ──
+          A rounded field and its ember send, riding above the bottom edge
+          wherever the reader is in the page - because wanting to reply is not
+          something that waits until you have scrolled to the bottom of a long
+          thread. Both halves hand the same signal down: the panel opens the
+          writing surface and scrolls it into sight. This screen has no tab bar
+          (the shell stands it down for posts), so the edge it rides is clear. */}
+      {canComment && (
+        <div className={styles.dock}>
+          <button
+            type="button"
+            className={styles.dockField}
+            onClick={() => setComposeSignal(n => n + 1)}
+          >
+            Add a comment…
+          </button>
+          <button
+            type="button"
+            className={styles.dockSend}
+            onClick={() => setComposeSignal(n => n + 1)}
+            aria-label="Write a comment"
+          >
+            <SendGlyph />
+          </button>
+        </div>
       )}
 
       <Lightbox image={zoomedHero} onClose={() => setZoomedHero(null)} />

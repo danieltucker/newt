@@ -246,6 +246,12 @@ const ALLOWED_SINKS = new Map([
   ['components/CommentsPanel.tsx', 2],  // comment body + edit-history body
   ['pages/AdminPage.tsx', 1],           // moderation view of comment bodies
   ['pages/ProfilePage.tsx', 1],         // comment bodies on a profile
+  // The Reader style's reading pane (Pond feed styles). Same endpoint the
+  // modal above fetches - GET /api/v1/articles - whose content was sanitized
+  // at INGESTION by sanitizeFeedHtml (feedUtils: allowed-tag list, https-only
+  // images, size-capped) before it ever reached the database. The pane adds no
+  // second path into that markup; it renders what the modal already trusts.
+  ['components/FeedPanel.tsx', 1],      // reader-pane article content, sanitized at ingestion
 ]);
 
 function checkXssSinks() {
