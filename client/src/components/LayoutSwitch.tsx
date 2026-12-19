@@ -63,6 +63,26 @@ export function TimelineIcon() {
   );
 }
 
+// The desktop pair: Reader is one frame divided - list beside the story;
+// Paper is a masthead over its columns.
+export function ReaderIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4">
+      <rect x="1.5" y="1.5" width="11" height="11" rx="1.6" />
+      <path d="M5.5 1.5v11" />
+    </svg>
+  );
+}
+
+export function PaperIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+      <rect x="1.5" y="1.5" width="11" height="11" rx="1.6" />
+      <path d="M3.5 4.5h7M3.5 7h3.5M3.5 9.5h3.5M9.5 7v3" />
+    </svg>
+  );
+}
+
 interface Props<T extends string> {
   value: T;
   options: LayoutOption<T>[];

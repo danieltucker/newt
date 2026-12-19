@@ -71,6 +71,38 @@ function Wireframe({ style }: { style: FeedStyle }) {
       </div>
     );
   }
+  if (style === 'reader') {
+    return (
+      <div className={`${styles.wf} ${styles.wfCols}`} aria-hidden>
+        <div>
+          <span className={`${styles.wfBar} ${styles.wfLineFull}`} />
+          <span className={`${styles.wfBar} ${styles.wfLine70}`} />
+          <span className={`${styles.wfBar} ${styles.wfLine85}`} />
+          <span className={`${styles.wfBar} ${styles.wfLine60}`} />
+        </div>
+        <div>
+          <span className={`${styles.wfBar} ${styles.wfBlock}`} />
+          <span className={`${styles.wfBar} ${styles.wfLine90}`} />
+          <span className={`${styles.wfBar} ${styles.wfLine70}`} />
+        </div>
+      </div>
+    );
+  }
+  if (style === 'paper') {
+    return (
+      <div className={styles.wf} aria-hidden>
+        <span className={`${styles.wfBar} ${styles.wfLineFull} ${styles.wfMast}`} />
+        <div className={styles.wfCols}>
+          <span className={`${styles.wfBar} ${styles.wfBlock}`} />
+          <div>
+            <span className={`${styles.wfBar} ${styles.wfLine90}`} />
+            <span className={`${styles.wfBar} ${styles.wfLine70}`} />
+            <span className={`${styles.wfBar} ${styles.wfLine85}`} />
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className={`${styles.wf} ${styles.wfCols}`} aria-hidden>
       <span className={styles.wfRail} />

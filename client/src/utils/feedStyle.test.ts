@@ -45,5 +45,8 @@ describe('FEED_STYLE_META', () => {
     expect(FEED_STYLE_META.headlines.caption).toBe('Fastest to scan');
     expect(FEED_STYLE_META.mosaic.caption).toBe('Two columns');
     expect(FEED_STYLE_META.timeline.caption).toBe('By time of day');
+    // The desktop pair carries our captions - the board showed them, never described them.
+    expect(FEED_STYLE_META.reader.name).toBe('Reader');
+    expect(FEED_STYLE_META.paper.name).toBe('Paper');
   });
 });

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef, memo, Fragment, type ReactNode, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from 'react';
-import { apiFetch } from '../services/api';
+import { apiFetch, apiGet } from '../services/api';
 import { canonicalArticleKey } from '../utils/articleKey';
 import { FeedArticle, CommentPrefs, ReadingFolder, FeedFolder, FeedSubscription } from '../types';
 import { faviconUrl } from '../utils/color';
@@ -13,7 +13,7 @@ import { articleEmbed } from '../utils/noteEmbed';
 import { startRepost } from '../utils/composerSeed';
 import { CommentBar } from './CommentsPanel';
 import ArticleDetailModal from './ArticleDetailModal';
-import LayoutSwitch, { type LayoutOption, ListIcon, CardsIcon, MagazineIcon, MosaicIcon, TimelineIcon } from './LayoutSwitch';
+import LayoutSwitch, { type LayoutOption, ListIcon, CardsIcon, MagazineIcon, MosaicIcon, TimelineIcon, ReaderIcon, PaperIcon } from './LayoutSwitch';
 import FeedFilterBar, { FilterGroup } from './FeedFilterBar';
 import TagChip from './TagChip';
 import SaveButton from './SaveButton';
@@ -28,6 +28,10 @@ import { saveCountLabel } from '../utils/saveCount';
 import { track, hostOf } from '../utils/analytics';
 import { groupByDay, timeBandOf, TIME_BAND_LABEL, type TimeBand } from '../utils/feedDay';
 import { clusterAdjacentRuns, type ClusterRun } from '../utils/feedCluster';
+import { sortEntries, nextSort, type HeadlineSortKey, type SortDir } from '../utils/feedSort';
+import { buildEdition } from '../utils/edition';
+import { isTypingTarget } from '../utils/isTypingTarget';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { FEED_STYLES, FEED_STYLE_META, type FeedStyle } from '../utils/feedStyle';
 import NewtMark from './NewtMark';
 import FeedStyleSheet from './FeedStyleSheet';
@@ -70,6 +74,8 @@ const STYLE_ICON: Record<FeedStyle, () => ReturnType<typeof ListIcon>> = {
   headlines: ListIcon,
   mosaic: MosaicIcon,
   timeline: TimelineIcon,
+  reader: ReaderIcon,
+  paper: PaperIcon,
 };
 export const STYLE_OPTIONS: LayoutOption<FeedStyle>[] = FEED_STYLES.map(s => {
   const Icon = STYLE_ICON[s];
@@ -385,12 +391,11 @@ function MosaicTile({ article, showImages, isNew, dimmed, onOpen }: {
   onOpen: () => void;
 }) {
   const initial = (article.source ?? '').trim().charAt(0).toUpperCase() || '?';
-  const open = (e: ReactMouseEvent) => {
-    // Same bargain every card's title makes: the href stays for middle-click
-    // and copy-link, the press goes through the app's open path.
-    e.preventDefault();
-    onOpen();
-  };
+  // The same bargain every card's links make: the href navigates natively
+  // (middle-click included), and the click's only job is to say so - marking
+  // read and reporting. Never prevented: a tile whose picture refuses to open
+  // is a poster, not a door.
+  const open = () => onOpen();
   return (
     <figure className={`${styles.tile} ${dimmed ? styles.tileDim : ''}`}>
       {showImages && article.imageUrl ? (
@@ -488,6 +493,277 @@ export function magazineVariants(articles: FeedArticle[]): MagVariant[] {
 // on this set, and a fresh empty one every render would re-run it every render.
 const NO_SAVED_KEYS: Set<string> = new Set();
 
+/**
+ * ── Headlines as a real table ──
+ *
+ * The board drew the desktop Headlines view as a table and §6 of the handoff
+ * holds the line: tabular data gets <table>, <thead> and scoped heads - not a
+ * grid of divs wearing table clothes. One table per day section (see the
+ * render branch), columns the board named - Source, Headline, Topic, Length,
+ * Age - plus a quiet save at the row's end.
+ *
+ * The heads are honestly steerable: clicking cycles a column through
+ * ascending, descending and back to the river's own order (nextSort in
+ * utils/feedSort), within this day only. aria-sort tells assistive tech which
+ * way the room is facing; the sort never crosses days or pages, because the
+ * river's order belongs to the server's ranking and to nobody else.
+ */
+function HeadlineTable({ items, isNew, isRead, dimRead, isSaved, onSave, onUnsave, onOpen }: {
+  items: FeedArticle[];
+  isNew: (a: FeedArticle) => boolean;
+  isRead: (a: FeedArticle) => boolean;
+  dimRead: boolean;
+  isSaved: (link: string) => boolean;
+  onSave: (a: FeedArticle) => void;
+  onUnsave?: (a: FeedArticle) => void;
+  /** Mark-and-report on follow-through; the anchor navigates natively. */
+  onOpen: (a: FeedArticle) => void;
+}) {
+  const [sort, setSort] = useState<{ key: HeadlineSortKey | null; dir: SortDir }>({ key: null, dir: 'asc' });
+  const rows = sortEntries(items, sort.key, sort.dir);
+
+  const head = (label: string, key: HeadlineSortKey | null, className?: string) => (
+    <th scope="col" className={className} aria-sort={sort.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : (key ? 'none' : undefined)}>
+      {key ? (
+        <button type="button" className={styles.thBtn} onClick={() => setSort(s => nextSort(key, s.key, s.dir))}>
+          {label}
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ opacity: sort.key === key ? 1 : 0.35 }}>
+            <path d="m6 9 6-6 6 6" />
+          </svg>
+        </button>
+      ) : label}
+    </th>
+  );
+
+  return (
+    <div className={styles.hTableScroll}>
+      <table className={styles.hTable}>
+        <thead>
+          <tr>
+            {head('Source', 'source')}
+            {head('Headline', null)}
+            {head('Topic', null, styles.colTopic)}
+            {head('Length', 'length', styles.colLength)}
+            {head('Age', 'age')}
+            <th scope="col"><span className={styles.srOnly}>Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(a => {
+            const read = isRead(a);
+            const saved = isSaved(a.link);
+            return (
+              <tr key={a.id} className={dimRead && read ? styles.hRowDim : ''}>
+                <td>
+                  <span className={styles.hSource}>
+                    {isNew(a) ? <span className={styles.hDot} aria-label="Unread" role="img" /> : null}
+                    <img className={styles.hFav} src={faviconUrl(a.link)} alt="" loading="lazy"
+                      onError={e => { e.currentTarget.style.visibility = 'hidden'; }} />
+                    {a.source}
+                  </span>
+                </td>
+                <td className={styles.hHeadline}>
+                  <a href={a.link} target="_blank" rel="noopener noreferrer"
+                    onClick={() => onOpen(a)}>{a.title}</a>
+                </td>
+                <td className={styles.colTopic}>{(a.categories ?? [])[0] ?? <span aria-hidden>—</span>}</td>
+                <td className={styles.colLength}>{a.readTime != null ? `${a.readTime} min` : '—'}</td>
+                <td>{a.pubDate ? relativeDate(a.pubDate) : '—'}</td>
+                <td className={styles.hAct}>
+                  <button
+                    type="button"
+                    className={styles.hSave}
+                    aria-label={saved ? `Remove ${a.title} from your list` : `Save ${a.title} for later`}
+                    title={saved ? 'Saved' : 'Save'}
+                    onClick={() => { if (saved && onUnsave) onUnsave(a); else onSave(a); }}
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill={saved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M6 4h12v17l-6-4-6 4z" />
+                    </svg>
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * ── The reading pane ──
+ *
+ * Half of the Reader style: the story beside the list. It fetches what the
+ * modal fetches - /api/v1/articles by canonical URL, content sanitized
+ * server-side under the same rules everywhere user HTML enters this app - and
+ * shows the full text when there is one. When there isn't (paywalled hosts,
+ * feeds that ship only leads), the pane says so plainly and offers the
+ * original rather than pretending emptiness is an error.
+ *
+ * Results are cached per link for the life of the mount: j/k through a page
+ * of stories must not fire a page of refetches.
+ */
+function ReaderPane({ article, saved, onToggleSave, onOpenOriginal, onDiscuss }: {
+  article: FeedArticle | null;
+  saved: boolean;
+  onToggleSave: () => void;
+  onOpenOriginal: () => void;
+  onDiscuss: () => void;
+}) {
+  const cache = useRef(new Map<string, { content: string | null; snippet: string | null; categories: string[] }>());
+  const [detail, setDetail] = useState<{ content: string | null; snippet: string | null; categories: string[] } | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!article) { setDetail(null); return; }
+    const hit = cache.current.get(article.link);
+    if (hit) { setDetail(hit); return; }
+    let live = true;
+    setLoading(true);
+    apiGet<{ article: { content: string | null; snippet: string | null; categories: string[] } | null }>(
+      `/api/v1/articles?url=${encodeURIComponent(article.link)}`,
+    ).then(res => {
+      const got = res.article
+        ? { content: res.article.content, snippet: res.article.snippet, categories: res.article.categories ?? [] }
+        : { content: null, snippet: article.snippet, categories: article.categories ?? [] };
+      cache.current.set(article.link, got);
+      if (live) setDetail(got);
+    }).catch(() => {
+      if (live) setDetail({ content: null, snippet: article.snippet, categories: article.categories ?? [] });
+    }).finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [article]);
+
+  if (!article) {
+    return (
+      <div className={styles.rdPaneEmpty}>
+        Pick a story and it opens here.
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.rdPane}>
+      {(detail?.categories ?? []).slice(0, 3).map(c => (
+        <span key={c} className={styles.paneChip}>{c}</span>
+      ))}
+      <h1 className={styles.paneTitle}>{article.title}</h1>
+      <div className={styles.paneMeta}>
+        <img className={styles.hFav} src={faviconUrl(article.link)} alt=""
+          onError={e => { e.currentTarget.style.visibility = 'hidden'; }} />
+        {[article.source, article.pubDate ? relativeDate(article.pubDate) : null,
+          article.readTime != null ? `${article.readTime === 1 ? '1 min' : `${article.readTime} min`} read` : null]
+          .filter(Boolean).join(' · ')}
+      </div>
+      <div className={styles.paneActions}>
+        <button type="button" className={styles.panePrimary} onClick={onOpenOriginal}>Open original</button>
+        <button type="button" className={styles.paneGhost} onClick={onToggleSave}>
+          {saved ? 'Saved' : 'Save'}
+        </button>
+        <button type="button" className={styles.paneGhost} onClick={onDiscuss}>Discuss</button>
+      </div>
+      <div className={styles.paneBody}>
+        {loading && <div className={styles.paneLoading}>Fetching the full text…</div>}
+        {!loading && detail?.content ? (
+          // Sanitized server-side (sanitize-html, see the security model) - the
+          // same trust the article reader places in this markup.
+          <div className={styles.readerProse} dangerouslySetInnerHTML={{ __html: detail.content }} />
+        ) : !loading && (
+          <p className={styles.paneSnippet}>
+            {detail?.snippet || 'No full text stored for this one - the original is one press away above.'}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * ── The front page ──
+ *
+ * "The newt evening edition" - one paper cut out of the loaded river: a lead
+ * with art when the river brought any, a Latest column, and numbered Quick
+ * reads for the shortest things on the page (all three decisions live in
+ * utils/edition, tested). The board's comic box is absent on purpose: no
+ * comic source exists in this app, and the handoff's rule for unsourced
+ * sample content is removal, not a placeholder.
+ *
+ * Below ~1000px the FeedPanel does not draw this at all - Paper falls back to
+ * Cards there, because a front page needs the width its columns assume.
+ */
+function PaperEdition({ articles, onOpen, isRead, dimRead }: {
+  articles: FeedArticle[];
+  onOpen: (a: FeedArticle) => void;
+  isRead: (a: FeedArticle) => boolean;
+  dimRead: boolean;
+}) {
+  // One clock per mount: the edition is named when the page was drawn.
+  const [now] = useState(() => new Date());
+  const ed = buildEdition(articles, now);
+  if (!ed.lead) return null;
+
+  const eyebrow = (() => {
+    const wd = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][now.getDay()];
+    const mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][now.getMonth()];
+    return `${wd}, ${now.getDate()} ${mo.toUpperCase()}`;
+  })();
+
+  const meta = (a: FeedArticle) =>
+    [a.source, a.pubDate ? relativeDate(a.pubDate) : null].filter(Boolean).join(' · ');
+
+  return (
+    <div className={styles.paper}>
+      <header className={styles.paperMasthead}>
+        <div className={styles.paperEyebrow}>{eyebrow.toUpperCase()}</div>
+        <h2 className={styles.paperName}>The newt {ed.word} edition</h2>
+      </header>
+      <div className={styles.paperGrid}>
+        <article className={`${styles.paperLead} ${dimRead && isRead(ed.lead) ? styles.hRowDim : ''}`}>
+          {ed.lead.imageUrl && (
+            <a href={ed.lead.link} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(ed.lead!)} tabIndex={-1} aria-hidden className={styles.paperLeadFig}>
+              <img src={ed.lead.imageUrl} alt="" loading="lazy"
+                onError={e => { e.currentTarget.parentElement!.style.display = 'none'; }} />
+            </a>
+          )}
+          <a className={styles.paperLeadTitle} href={ed.lead.link} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(ed.lead!)}>
+            {ed.lead.title}
+          </a>
+          <div className={styles.paperLeadMeta}>{meta(ed.lead)}</div>
+        </article>
+        <section className={styles.paperCol}>
+          <div className={styles.tlBandLabel}>Latest</div>
+          <ul className={styles.paperList}>
+            {ed.latest.map(a => (
+              <li key={a.id} className={dimRead && isRead(a) ? styles.hRowDim : ''}>
+                <a href={a.link} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(a)} className={styles.paperItem}>
+                  {a.title}
+                </a>
+                <div className={styles.tileMeta}>{meta(a)}</div>
+              </li>
+            ))}
+          </ul>
+        </section>
+        {ed.quick.length > 0 && (
+          <section className={styles.paperColNarrow}>
+            <div className={styles.tlBandLabel}>Quick reads</div>
+            <ol className={styles.paperQuick}>
+              {ed.quick.map(a => (
+                <li key={a.id}>
+                  <a href={a.link} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(a)} className={styles.paperQuickItem}>
+                    {a.title}
+                  </a>
+                  <span className={styles.paperQuickMeta}>{a.readTime} min</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, feedsFailed = false, onRetryFeeds, appearance, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, onOpenSite, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite, onOpenNotes, onOpenReadingList, readingCount }: Props) {
   const [readIds, setReadIds]           = useState<Set<string>>(new Set());
   const [articles, setArticles]         = useState<FeedArticle[]>([]);
@@ -517,6 +793,68 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   // piles are open is a this-scroll decision, not a preference.
   const [showStylePicker, setShowStylePicker] = useState(false);
   const [expandedClusters, setExpandedClusters] = useState<ReadonlySet<string>>(new Set());
+  // Reader mode's chosen story and the width it needs its pane at. The
+  // keyboard listener lives up here - before every early return below, where a
+  // hook may not go - and reaches the renders' current state through the refs
+  // assigned mid-body; see the note on it further down.
+  const wideLayout = useMediaQuery('(min-width: 1000px)');
+  const [readerSelId, setReaderSelId] = useState<string | null>(null);
+  const readerEntriesRef = useRef<FeedArticle[]>([]);
+  const selIdRef = useRef<string | null>(null);
+  const savedKeysRef = useRef(savedKeys);
+  const readerActionsRef = useRef<{ toggleSave: (a: FeedArticle) => void; openOriginal: (a: FeedArticle) => void }>({
+    toggleSave: () => undefined,
+    openOriginal: () => undefined,
+  });
+
+  // Reader mode's keys, per the board's own hint line ("J and K move through
+  // the list, S saves, O opens"): j/k walks the loaded river, s toggles the
+  // selected story's save, o or Enter takes it to the original. Everything
+  // mutable rides the refs above - assigned during every render - so this one
+  // listener, registered per style-and-width pair, can never act on a stale
+  // page. Plain letters only, modifiers pass through, and nowhere near a text
+  // field (isTypingTarget). Deliberately not exhaustive-deps clean: the refs
+  // ARE the dependency channel.
+  useEffect(() => {
+    if (appearance.style !== 'reader' || !wideLayout) return;
+    const pick = (id: string) => {
+      setReaderSelId(id);
+      markRead([id]);   // reading the pane is reading the story
+    };
+    const move = (delta: number) => {
+      const list = readerEntriesRef.current;
+      if (list.length === 0) return;
+      const cur = list.findIndex(a => a.id === selIdRef.current);
+      const next = cur === -1
+        ? (delta > 0 ? 0 : list.length - 1)
+        : Math.min(list.length - 1, Math.max(0, cur + delta));
+      pick(list[next].id);
+    };
+    const current = () => readerEntriesRef.current.find(a => a.id === selIdRef.current) ?? null;
+    function onKey(e: KeyboardEvent) {
+      if (isTypingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      switch (e.key.toLowerCase()) {
+        case 'j': move(1); break;
+        case 'k': move(-1); break;
+        case 's': { const a = current(); if (a) readerActionsRef.current.toggleSave(a); break; }
+        case 'o': { const a = current(); if (a) readerActionsRef.current.openOriginal(a); break; }
+        case 'enter': { const a = current(); if (a) readerActionsRef.current.openOriginal(a); break; }
+        default: return;
+      }
+      e.preventDefault();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appearance.style, wideLayout]);
+
+  // Keep the selected row in sight when the keys walk it off-screen. DOM-queried
+  // rather than ref-threaded: the rows live hundreds of lines below this hook.
+  useEffect(() => {
+    if (!readerSelId) return;
+    const el = document.querySelector(`[data-rd="${CSS.escape(readerSelId)}"]`);
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [readerSelId]);
   const toggleCluster = useCallback((key: string) => {
     setExpandedClusters(prev => {
       const next = new Set(prev);
@@ -1273,6 +1611,19 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     track('article_click', { surface: 'feed', layout: styleRef.current, domain: hostOf(a.link), feedItemId: a.id });
   }, [markRead]);
 
+  // The Reader keyboard's two presses, refreshed every render so the once-
+  // registered listener always acts through this page's handlers.
+  readerActionsRef.current = {
+    toggleSave: a => {
+      if (isSaved(a.link)) { if (onUnsaveArticle) handleUnsave(a); }
+      else handleSave(a);
+    },
+    openOriginal: a => {
+      openLinkMarkRead(a);
+      window.open(a.link, '_blank', 'noopener');
+    },
+  };
+
   function toggleUnreadOnly() {
     if (unreadOnly) { setUnreadOnly(false); return; }
     const pinned = new Set<string>();
@@ -1665,6 +2016,20 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
       ? { ...a, favorite: favSiteIds.has(a.subscriptionId) }
       : a);
 
+  // Reader mode reads the river flat - the pane wants one list beside it, not
+  // a day-divided grid - so the same entries feed both worlds and the refs
+  // above see this render's truth.
+  savedKeysRef.current = savedKeys;
+  selIdRef.current = readerSelId;
+  const readerFlat = appearance.style === 'reader' ? withFavorites : [];
+  readerEntriesRef.current = readerFlat;
+  // The selection lands on the first unread when nothing was chosen - which
+  // is every arrival - and stays where the reader put it after that.
+  const effReaderSelId = readerFlat.some(a => a.id === readerSelId)
+    ? readerSelId
+    : (readerFlat.find(a => markReadOnScroll && !readIds.has(a.id))?.id ?? readerFlat[0]?.id ?? null);
+  const selArticle = readerFlat.find(a => a.id === effReaderSelId) ?? null;
+
   // The river cut into days. Each day is its own section with its own divider
   // and its own grid, because dividers cannot live inside the grids: the cards
   // layout flows through CSS columns, where an interleaved element would join
@@ -1793,7 +2158,7 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
                     href={a.link}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={ev => { ev.preventDefault(); openLinkMarkRead(a); }}
+                    onClick={() => openLinkMarkRead(a)}
                   >
                     {a.title}
                   </a>
@@ -1825,7 +2190,7 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
                     href={e.article.link}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={ev => { ev.preventDefault(); openLinkMarkRead(e.article); }}
+                    onClick={() => openLinkMarkRead(e.article)}
                   >
                     {e.article.title}
                   </a>
@@ -1851,16 +2216,80 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
             : 'No articles match these filters.'}
         </div>
       )}
-      {dayGroups.map(group => (
-        <section key={group.key} className={styles.daySection}>
-          <h2 className={styles.dayLabel}>{group.label}</h2>
-          {appearance.style === 'timeline' ? (
-            <div className={styles.timeline}>{timelineBands(group.items)}</div>
-          ) : (
-            <div className={gridClass}>{runNodes(group.items)}</div>
-          )}
-        </section>
-      ))}
+      {appearance.style === 'reader' ? (
+        wideLayout ? (
+          <div className={styles.rdGrid}>
+            <div className={styles.rdList}>
+              {readerFlat.map(a => {
+                const read = readIds.has(a.id);
+                const on = a.id === effReaderSelId;
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    data-rd={a.id}
+                    aria-current={on ? 'true' : undefined}
+                    className={`${styles.rdRow} ${on ? styles.rdRowOn : ''} ${appearance.dimRead && read ? styles.tlDim : ''}`}
+                    onClick={() => { setReaderSelId(a.id); markRead([a.id]); }}
+                  >
+                    <span className={styles.rdMetaLine}>
+                      <span className={styles.hSource}>
+                        <img className={styles.hFav} src={faviconUrl(a.link)} alt="" loading="lazy"
+                          onError={e => { e.currentTarget.style.visibility = 'hidden'; }} />
+                        {a.source}
+                      </span>
+                      <span>{a.pubDate ? relativeDate(a.pubDate) : ''}</span>
+                    </span>
+                    <span className={styles.rdTitle}>{a.title}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <ReaderPane
+              article={selArticle}
+              saved={selArticle ? isSaved(selArticle.link) : false}
+              onToggleSave={() => { if (selArticle) readerActionsRef.current.toggleSave(selArticle); }}
+              onOpenOriginal={() => { if (selArticle) readerActionsRef.current.openOriginal(selArticle); }}
+              onDiscuss={() => { if (selArticle) openReader(selArticle); }}
+            />
+          </div>
+        ) : (
+          // No pane to deserve: the same river as bare rows on the rail, which
+          // is what Reader degrades to on a narrow screen.
+          <div className={styles.timeline}>
+            {timelineBands(withFavorites.map((article, index) => ({ article, index })))}
+          </div>
+        )
+      ) : appearance.style === 'paper' && wideLayout ? (
+        <PaperEdition
+          articles={withFavorites}
+          onOpen={openLinkMarkRead}
+          isRead={a => readIds.has(a.id)}
+          dimRead={appearance.dimRead}
+        />
+      ) : (
+        dayGroups.map(group => (
+          <section key={group.key} className={styles.daySection}>
+            <h2 className={styles.dayLabel}>{group.label}</h2>
+            {appearance.style === 'timeline' ? (
+              <div className={styles.timeline}>{timelineBands(group.items)}</div>
+            ) : appearance.style === 'headlines' && wideLayout ? (
+              <HeadlineTable
+                items={group.items.map(e => e.article)}
+                isNew={a => markReadOnScroll && !readIds.has(a.id)}
+                isRead={a => readIds.has(a.id)}
+                dimRead={appearance.dimRead}
+                isSaved={isSaved}
+                onSave={handleSave}
+                onUnsave={onUnsaveArticle ? handleUnsave : undefined}
+                onOpen={openLinkMarkRead}
+              />
+            ) : (
+              <div className={gridClass}>{runNodes(group.items)}</div>
+            )}
+          </section>
+        ))
+      )}
       {loadMoreBlock}
 
       {/* The end of the river, said plainly. Only over a river with cards in

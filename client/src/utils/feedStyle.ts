@@ -13,19 +13,27 @@
  * what gets tested without a DOM.
  */
 
-export type FeedStyle = 'cards' | 'headlines' | 'mosaic' | 'timeline';
+export type FeedStyle = 'cards' | 'headlines' | 'mosaic' | 'timeline' | 'reader' | 'paper';
 
-export const FEED_STYLES: readonly FeedStyle[] = ['cards', 'headlines', 'mosaic', 'timeline'];
+// The first four are the board's mobile set; Reader and Paper are its desktop
+// set. One setting carries all six - a phone renders Reader as a plain list
+// and Paper as Cards (see FeedPanel's width branches), so a preference never
+// dies on the device that did not choose it.
+export const FEED_STYLES: readonly FeedStyle[] = ['cards', 'headlines', 'mosaic', 'timeline', 'reader', 'paper'];
 
 /**
  * What each style promises, in the picker's own words - name and caption come
- * straight off the board so the sheet says what the designer said.
+ * straight off the board so the sheet says what the designer said. The two
+ * desktop shapes' captions are ours: the board showed them, never described
+ * them.
  */
 export const FEED_STYLE_META: Record<FeedStyle, { name: string; caption: string }> = {
   cards: { name: 'Cards', caption: 'Big, calm, visual' },
   headlines: { name: 'Headlines', caption: 'Fastest to scan' },
   mosaic: { name: 'Mosaic', caption: 'Two columns' },
   timeline: { name: 'Timeline', caption: 'By time of day' },
+  reader: { name: 'Reader', caption: 'List beside the story' },
+  paper: { name: 'Paper', caption: 'One front page' },
 };
 
 /** A setting blob's worth of ambiguity, resolved. */

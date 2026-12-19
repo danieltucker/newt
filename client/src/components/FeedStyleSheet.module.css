@@ -239,3 +239,6 @@
 @media (prefers-reduced-motion: reduce) {
   .switch, .knob, .styleCard { transition-duration: 0.01ms; }
 }
+/* Paper's masthead bar and Reader's roomier second column - the two additions
+   the desktop pair needed. */
+.wfMast { height: 8px; margin-bottom: 2px; }

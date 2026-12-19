@@ -33,7 +33,7 @@ export interface UserSettings {
   // reader picks once and keeps. Absent means the legacy rssLayout above
   // decides (the client resolves it - see utils/feedStyle); it is written
   // from then on whenever the style changes.
-  feedStyle?: 'cards' | 'headlines' | 'mosaic' | 'timeline';
+  feedStyle?: 'cards' | 'headlines' | 'mosaic' | 'timeline' | 'reader' | 'paper';
   feedDensity?: 'comfortable' | 'compact';
   // The picker's three switches. Images and read-dimming default on; grouping
   // a run of one source into "N more from…" defaults off, because collapsing
