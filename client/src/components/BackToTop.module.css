@@ -54,16 +54,14 @@
 
 /* Sized up rather than down on a phone: it used to shrink to 38px here, which
    is the one place a thumb - not a cursor - is doing the pressing. */
-/* Right, mirroring the dock: on a phone the dock owns the bottom-LEFT corner
-   (under the shell bar's newt mark), so this takes the opposite one instead of
-   stacking above it - two circles in one column read as one control that
-   failed to open. Both floaters sit on the same bottom line, so the corners
-   read as a pair of controls at one height rather than two steps. */
+/* Right, above the tab bar: the bar owns the bottom edge on a phone end to
+   end now, so this clears its zone (--dock-h, published by PondTabBar) instead
+   of sharing a corner line with it. */
 @media (max-width: 640px) {
   .btn {
     right: max(24px, env(safe-area-inset-right, 0px));
     left: auto;
-    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--dock-h, 64px) + 24px + env(safe-area-inset-bottom, 0px));
     width: 44px;
     height: 44px;
   }

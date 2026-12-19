@@ -1,0 +1,109 @@
+/* The phone tab bar. Geometry is the design's, to the pixel: a 64px pill with
+   24px corners floating 14px above the home indicator, five 56px slots spread
+   evenly, labels at 11px under 22px icons. The colours are tokens - the bar is
+   --float-surface on a --border hairline, fern when it means you are here,
+   muted when it is just a door, ember for the one action.
+
+   The zone contract lives here too: --dock-h names this strip's height for
+   anything that parks above it (the reading room's sheet, the feed's bottom
+   padding). It was MobileDock's contract at the same 64px; consumers did not
+   move. */
+:global(:root) {
+  --dock-h: 64px;
+}
+
+.bar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  /* Above the home indicator, and above the keyboard while one is up - the
+     hook publishes --kb-inset for exactly this (see tokens.css). */
+  bottom: calc(14px + max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px)));
+  z-index: var(--z-sticky);
+  height: var(--dock-h);
+  border-radius: 24px;
+  background: var(--float-surface);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+}
+
+.slot {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-family: 'Inter', sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  width: 56px;
+  height: 56px;
+  cursor: pointer;
+  transition: color 0.16s ease;
+}
+
+/* The lit door. Fern, and a touch heavier - the label carries the state so the
+   icon does not have to change shape to say it. */
+.slotOn {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The pile's size on Reading's shoulder. Ember because a count of things
+   waiting for you is an ember fact in this system, and it caps at 99+ like
+   every other counter in the app does. */
+.badge {
+  position: absolute;
+  top: -7px;
+  left: calc(100% - 12px);
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--ember);
+  color: var(--ember-ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* The centre: Ask, the one ember thing on the bar. A filled circle against
+   four line-and-word doors, which is the whole hierarchy in one glance. */
+.fab {
+  width: 52px;
+  height: 52px;
+  border-radius: 26px;
+  border: 0;
+  background: var(--ember);
+  color: var(--ember-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.16s var(--ease-settle);
+}
+
+.fab:active {
+  transform: scale(0.94);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot,
+  .fab {
+    transition-duration: 0.01ms;
+  }
+}

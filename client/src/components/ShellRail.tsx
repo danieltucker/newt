@@ -1,22 +1,29 @@
 import { ReactNode, useRef } from 'react';
+import NewtMark from './NewtMark';
 import styles from './ShellRail.module.css';
 import { railPlaces, activeRailPlace } from '../utils/railPlaces';
 import { useRailMarker } from '../hooks/useRailMarker';
 
 /**
- * The navigation rail: where you can go, then what you have kept.
+ * The navigation rail: the app's face, where you can go, what you have kept,
+ * and who you are.
  *
- * It carries content and only content. Settings, the admin console and your own
- * account row are in the avatar menu instead - see shellNav. That line is the
- * point of the thing: the rail is your library, the corner your face is in is
- * your account, and nothing appears in both. Newt's old problem was Posts and
- * Explore filed under a photograph of you because there was nowhere else, and a
- * rail that then repeated them would have been the same mistake twice.
+ * The Pond board redrew this column with four zones top to bottom:
  *
- * Zones, top to bottom:
- *
- *   Places      where you can go. Short, fixed, every row a real route.
+ *   Wordmark    the mark and the name - the sidebar is now the app's front
+ *               door on desktop, so it opens the way a page should.
+ *   Places      where you can go. Short, fixed; every row either navigates or
+ *               opens a surface (Reading), never both - see railPlaces.
  *   Sites       what you follow: the favorite tiles, then the folders.
+ *   You         your avatar, your name, and the admin shield. 
+ *
+ * That last zone amends an old rule. The rail used to be content and nothing
+ * else, with your account entirely in the avatar menu - a deliberate split
+ * that kept destinations and identity out of each other's hair. The board
+ * puts the face back at the foot of the column anyway, and it is right that
+ * it does: a sidebar is a place people look for themselves. What did not move
+ * is the discipline behind the rule - the footer is one entry point, and the
+ * menu keeps every destination and the sign-out. See shellNav.
  *
  * Pinned sits directly above the folders rather than above everything, because
  * favorites and folders are the same subject and reading them as one block is
@@ -30,10 +37,6 @@ import { useRailMarker } from '../hooks/useRailMarker';
  * folders, a deck for pins, a hover-to-open for the column - none of which paid
  * for itself against simply having the rail there. If it comes back it comes
  * back on its own terms rather than as a squeeze of this one.
- *
- * What is deliberately not here yet: Feed, Reading and Bookmarks rows. They are
- * three of the six places the design calls for, and they arrive with their
- * routes rather than ahead of them - see railPlaces.
  */
 
 interface Props {
@@ -42,6 +45,10 @@ interface Props {
   /** Pathname, so the current place highlights. Not the full URL. */
   path: string;
   navigate: (to: string) => void;
+  /** Opens the reading-list room. Its presence puts the Reading row there. */
+  onOpenReading?: () => void;
+  /** The pile's size, on the Reading row's shoulder. Hidden at zero. */
+  readingCount?: number;
 
   /** The favorite tiles, at the head of the sites group. */
   pinned?: ReactNode;
@@ -49,6 +56,16 @@ interface Props {
   tree?: ReactNode;
   /** What the sites group is called. */
   treeLabel?: string;
+
+  /** Who you are, for the footer. Null or omitted while the account loads. */
+  me?: {
+    name: string;
+    avatarUrl?: string | null;
+    isAdmin?: boolean;
+  } | null;
+  /** The footer's two presses: your profile, and the console. */
+  onOpenProfile?: () => void;
+  onOpenAdmin?: () => void;
 
   /**
    * Called after any row is picked, so a drawer can dismiss itself. The column
@@ -61,31 +78,41 @@ interface Props {
 // One per place id. Kept here rather than in railPlaces because that file is
 // the rule about which places exist and this is what they look like.
 const PlaceIcon = ({ id }: { id: string }) => {
-  const p = { width: 17, height: 17, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
+  const p = { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
   switch (id) {
     case 'today':
-      return <svg {...p}><path d="M3 10.5 12 4l9 6.5" /><path d="M5.5 9.5V20h13V9.5" /></svg>;
+      return <svg {...p}><path d="M4 11l8-7 8 7v9H4z" /></svg>;
+    case 'reading':
+      // The bookmark the whole reading list is named after - the same glyph
+      // the phone tab bar carries, so the two doors look like one system.
+      return <svg {...p}><path d="M6 4h12v17l-6-4-6 4z" /></svg>;
     case 'posts':
-      return <svg {...p}><path d="M4 20h4l10-10a2.5 2.5 0 0 0-3.5-3.5L4.5 16.5z" /><path d="M14 6.5 17.5 10" /></svg>;
-    case 'explore':
-      // A compass: going out to look. The sparkle below was Explore's until
-      // v2 and stayed with the AI feature when it became Ask.
-      return <svg {...p}><circle cx="12" cy="12" r="8" /><path d="m15.2 8.8-1.9 4.5-4.5 1.9 1.9-4.5z" /></svg>;
+      return <svg {...p}><path d="M4 20l4-1 11-11-3-3L5 16z" /></svg>;
     case 'ask':
       // Centred at 12,12 like the others. Drawn from 3.5 to 17.5 it sat a
       // unit and a half high in a 24-unit box, which on a row of three icons
       // is the one that looks like it slipped.
       return <svg {...p}><path d="M12 5l1.9 5.1 5.1 1.9-5.1 1.9L12 19l-1.9-5.1L5 12l5.1-1.9z" /></svg>;
+    case 'explore':
+      // A compass: going out to look. The sparkle below was Explore's until
+      // v2 and stayed with the AI feature when it became Ask.
+      return <svg {...p}><circle cx="12" cy="12" r="8" /><path d="m15.2 8.8-1.9 4.5-4.5 1.9 1.9-4.5z" /></svg>;
     default:
       return <svg {...p}><circle cx="12" cy="12" r="7.5" /></svg>;
   }
 };
 
+const ShieldIcon = () => (
+  <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
+  </svg>
+);
+
 export default function ShellRail({
-  hasModel, path, navigate,
-  pinned, tree, treeLabel = 'Sites', onNavigated,
+  hasModel, path, navigate, onOpenReading, readingCount,
+  pinned, tree, treeLabel = 'Sites', me, onOpenProfile, onOpenAdmin, onNavigated,
 }: Props) {
-  const places = railPlaces({ hasModel });
+  const places = railPlaces({ hasModel, onOpenReading });
   const active = activeRailPlace(path);
 
   // The highlight rests on the place you are in and slides when you go
@@ -99,13 +126,20 @@ export default function ShellRail({
     deps: [places.length],
   });
 
-  function go(href: string) {
-    navigate(href);
+  function go(place: { href?: string; run?: () => void }) {
+    if (place.run) place.run();
+    else if (place.href) navigate(place.href);
     onNavigated?.();
   }
 
   return (
     <nav className={styles.rail} aria-label="Navigation">
+      {/* ── The face ── */}
+      <div className={styles.brand}>
+        <NewtMark className={styles.brandMark} />
+        <span className={styles.brandName}>newt</span>
+      </div>
+
       {/* ── Places ── */}
       <div className={styles.places} ref={placesRef}>
         {/* Painted under the rows, so a row's own text and icon sit on top of it
@@ -118,18 +152,22 @@ export default function ShellRail({
         />
         {places.map(place => {
           const on = active === place.id;
+          const count = place.id === 'reading' ? readingCount : undefined;
           return (
             <button
               key={place.id}
               ref={el => { rowRefs.current[place.id] = el; }}
               className={`${styles.row} ${on ? styles.rowOn : ''}`}
-              onClick={() => go(place.href)}
+              onClick={() => go(place)}
               // A set of destinations, so the current one is the selected one -
               // `current` rather than `pressed`, which would say it is held down.
               aria-current={on ? 'page' : undefined}
             >
               <span className={styles.icon}><PlaceIcon id={place.id} /></span>
               <span className={styles.label}>{place.label}</span>
+              {count != null && count > 0 && (
+                <span className={styles.count}>{count > 99 ? '99+' : count}</span>
+              )}
             </button>
           );
         })}
@@ -141,6 +179,27 @@ export default function ShellRail({
           <div className={styles.zoneLabel}>{treeLabel}</div>
           {pinned && <div className={styles.pinned}>{pinned}</div>}
           {tree && <div className={styles.treeBody}>{tree}</div>}
+        </div>
+      )}
+
+      {/* ── You ──
+          One entry point to yourself and, for admins, one to the console -
+          see the note at the top about what amended what. The row is a button
+          because the whole strip should be pressable; the shield breaks out as
+          its own target so the two never share one. */}
+      {me && (
+        <div className={styles.you}>
+          <button type="button" className={styles.youRow} onClick={onOpenProfile}>
+            {me.avatarUrl
+              ? <img className={styles.avatarImg} src={me.avatarUrl} alt="" />
+              : <span className={styles.avatarInit} aria-hidden>{(me.name.trim()[0] ?? '?').toUpperCase()}</span>}
+            <span className={styles.youName}>{me.name}</span>
+          </button>
+          {me.isAdmin && (
+            <button type="button" className={styles.shield} onClick={onOpenAdmin} aria-label="Admin health">
+              <ShieldIcon />
+            </button>
+          )}
         </div>
       )}
     </nav>

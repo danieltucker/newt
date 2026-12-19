@@ -4,8 +4,19 @@ import { railPlaces, activeRailPlace } from './railPlaces';
 const ids = (list: { id: string }[]) => list.map(p => p.id);
 
 describe('railPlaces', () => {
-  it('offers the places that have addresses today', () => {
-    expect(ids(railPlaces())).toEqual(['today', 'explore', 'posts']);
+  it('offers the places that exist today, in the board\'s order', () => {
+    // Today, Posts, then Explore at the foot - the discovery door stayed, the
+    // board moved it. See the rationale in railPlaces.
+    expect(ids(railPlaces())).toEqual(['today', 'posts', 'explore']);
+  });
+
+  it('puts Reading between Today and Posts when it has somewhere to open', () => {
+    const open = () => undefined;
+    expect(ids(railPlaces({ onOpenReading: open }))).toEqual(['today', 'reading', 'posts', 'explore']);
+    // And the row performs the callback rather than navigating anywhere.
+    const reading = railPlaces({ onOpenReading: open }).find(p => p.id === 'reading');
+    expect(reading?.run).toBe(open);
+    expect(reading?.href).toBeUndefined();
   });
 
   it('offers Explore to everyone, model or not', () => {
@@ -15,7 +26,7 @@ describe('railPlaces', () => {
   });
 
   it('adds Ask only once a model is connected', () => {
-    expect(ids(railPlaces({ hasModel: true }))).toEqual(['today', 'explore', 'posts', 'ask']);
+    expect(ids(railPlaces({ hasModel: true }))).toEqual(['today', 'posts', 'ask', 'explore']);
     expect(ids(railPlaces({ hasModel: false }))).not.toContain('ask');
     expect(railPlaces({ hasModel: true }).find(p => p.id === 'ask')?.href).toBe('/ask');
   });
@@ -42,8 +53,9 @@ describe('activeRailPlace', () => {
   });
 
   it('lights up nothing for settings or the admin console', () => {
-    // Neither is in the rail - they are the avatar menu's, on the account side
-    // of the split. A highlight with no row to land on is worse than none.
+    // Neither is in the rail's places - they are the avatar menu's, on the
+    // account side of the split. A highlight with no row to land on is worse
+    // than none. (The rail's identity footer is not a place either.)
     expect(activeRailPlace('/settings')).toBeNull();
     expect(activeRailPlace('/settings/reading')).toBeNull();
     expect(activeRailPlace('/admin')).toBeNull();
@@ -61,6 +73,14 @@ describe('activeRailPlace', () => {
     expect(activeRailPlace('/e/shared1')).toBeNull();
   });
 
+  it('never lights Reading - it is a room, not a path', () => {
+    // The room opens over whatever was underneath, so there is no address that
+    // means "you are in Reading". The shell highlights that slot itself.
+    for (const path of ['/', '/blog', '/explore', '/ask']) {
+      expect(activeRailPlace(path)).not.toBe('reading');
+    }
+  });
+
   it('does not let a neighbouring path steal a place', () => {
     expect(activeRailPlace('/blogroll')).toBeNull();
   });
@@ -68,7 +88,7 @@ describe('activeRailPlace', () => {
   it('only ever names a row that exists', () => {
     // Every id activeRailPlace can return has to be a row in the rail, or the
     // highlight lands on nothing.
-    const known = new Set(ids(railPlaces({ hasModel: true })));
+    const known = new Set(ids(railPlaces({ hasModel: true, onOpenReading: () => undefined })));
     for (const path of ['/', '/blog', '/blog/new', '/explore', '/ask', '/ask/x']) {
       expect(known).toContain(activeRailPlace(path));
     }

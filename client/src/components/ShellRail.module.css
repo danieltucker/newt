@@ -1,5 +1,11 @@
 /* The navigation rail. See ShellRail.tsx for what the zones are and why.
 
+   Geometry is the board's: 44px rows on 12px corners, 20px icons, 15px labels,
+   section heads at 11px letterspaced caps, and a foot pinned to the bottom of
+   the column behind a hairline. The colours were never written here by hand -
+   they ride the tokens, which is why re-theming this file meant redrawing its
+   shape rather than repainting it.
+
    The frosted surface and the sticky positioning live on NewTabPage's .leftCol,
    which is the column this sits in - so this file is only the rail's own
    contents. In the drawer there is no .leftCol and the sheet provides the
@@ -13,6 +19,32 @@
   /* Fills its column so the folder tree below can be the thing that overflows. */
   flex: 1;
   min-height: 0;
+}
+
+/* ── The face ──
+   The mark and the wordmark, the same lockup the phone header wears: the
+   simplified cut beside Fraunces 600 lowercase, tracking pulled in like the
+   brand sheet asks. */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 6px;
+}
+
+.brandMark {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+
+.brandName {
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 600;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--text);
 }
 
 /* ── Zones ── */
@@ -54,16 +86,17 @@
 
 .treeBody::-webkit-scrollbar { display: none; }
 
-/* Full-strength ink, not --muted. At 10.5px uppercase this is a heading, and
-   a heading rendered in the colour reserved for secondary text reads as though
-   the section it names is secondary too. */
+/* Section heads: the board's quiet caps - small, letterspaced, muted. They used
+   to shout at full-strength ink on the theory that a heading in secondary
+   colour makes its section feel secondary; the board settled it the other way
+   and quieter wins in a column whose real headings are set in Fraunces. */
 .zoneLabel {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--text);
-  padding: 0 10px;
+  color: var(--muted);
+  padding: 0 12px;
 }
 
 .pinned { min-width: 0; }
@@ -74,15 +107,17 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
-  padding: 8px 10px;
+  min-height: 44px;
+  padding: 0 12px;
   border: none;
-  border-radius: var(--sel-radius);
+  border-radius: 12px;
   background: transparent;
-  color: var(--muted);
+  color: var(--text);
   font-family: 'Inter', sans-serif;
-  font-size: 14px;
+  font-size: 15px;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
   transition: color 0.16s ease;
@@ -95,55 +130,58 @@
    the lozenge slides there when the selection changes rather than chasing the
    pointer - a coloured box darting around under the cursor turned out to be the
    loudest thing on the page, in a rail meant to be read past. */
-.row:hover,
-.row:focus-visible { color: var(--text); }
+.row:hover:not(.rowOn),
+.row:focus-visible:not(.rowOn) { color: var(--text); }
 
 .row:not(.rowOn):hover::before,
 .row:not(.rowOn):focus-visible::before {
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: var(--sel-radius);
+  border-radius: 12px;
   background: var(--surface2);
   z-index: -1;
 }
 
+/* The row you are on: fern ink, a step heavier. The chip behind it is the
+   lozenge below. */
 .rowOn {
   color: var(--accent);
   font-weight: 600;
 }
 
-/* A little lift under the pointer. The label comes with it, a touch less far:
-   the icon rising on its own read as the glyph jumping rather than the row
-   coming up to meet you, and if a surface is lifting then everything standing
-   on it lifts too. The difference of half a pixel between them is what keeps it
-   reading as depth rather than as the line sliding. */
 .icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   flex-shrink: 0;
-  transition: transform 0.22s var(--ease-settle);
 }
-
-.row:hover .icon,
-.row:focus-visible .icon { transform: translateY(-2px); }
-
-.row:hover .label,
-.row:focus-visible .label { transform: translateY(-1px); }
-
-.row:active .icon { transform: translateY(0) scale(0.92); }
-.row:active .label { transform: translateY(0); }
 
 .label {
   flex: 1;
-  transition: transform 0.22s var(--ease-settle);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The pile's size on Reading's shoulder - the same ember pill the phone bar
+   pins on its slot, so the two surfaces count the same way. */
+.count {
+  flex: none;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: var(--ember);
+  color: var(--ember-ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
 }
 
 /* ── The travelling highlight ──
@@ -152,18 +190,16 @@
    moves too - and because it is a single painted box, the transition is a
    transform rather than four rows repainting.
 
-   The glow is the depth: a tinted fill, a slightly brighter hairline, and a
-   soft accent shadow beneath, so the active row reads as sitting a layer above
-   the frosted column instead of being coloured in on it. */
+   Flat now: the board draws the selected row as a plain chip (#243327 on dark),
+   not a glowing lozenge. The old gradient fill and hairline went with the
+   rebrand - one calm material, marked by colour alone. */
 .lozenge {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
-  border-radius: var(--sel-radius);
-  background: var(--sel-bg);
-  border: 1px solid var(--sel-border);
-  box-shadow: var(--sel-shadow);
+  border-radius: 12px;
+  background: var(--chip-bg);
   opacity: 0;
   pointer-events: none;
   transition:
@@ -176,16 +212,90 @@
 
 
 
-/* ── Touch ──
-   44px is the thumb target the rest of the app holds itself to (see
-   NewtButton), and the rail is the drawer's whole contents on a phone. */
-@media (hover: none) {
-  .row { padding: 11px 10px; font-size: 15px; }
+/* ── You ──
+   Pinned to the foot of the column by margin-top:auto on the flex stack: the
+   face follows the scroll nowhere, whatever the tree above is doing. A hairline
+   above separates it from the library the way the board draws it. */
+.you {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
 }
 
+.youRow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 4px 8px 8px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.youRow:hover,
+.youRow:focus-visible { color: var(--accent); }
+
+.avatarImg,
+.avatarInit {
+  width: 32px;
+  height: 32px;
+  border-radius: 16px;
+  flex: none;
+}
+
+.avatarImg { object-fit: cover; }
+
+/* No photo, no problem: an ember round with your initial, the way the board
+   draws a placeholder face - and ember earns it here because you are the one
+   ember fact in a column of fern. */
+.avatarInit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ember);
+  color: var(--ember-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.youName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shield {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.16s ease;
+}
+
+.shield:hover,
+.shield:focus-visible { color: var(--text); }
+
 @media (prefers-reduced-motion: reduce) {
-  .lozenge,
-  .icon {
+  .lozenge {
     transition-duration: 0.01ms;
   }
 }
