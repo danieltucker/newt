@@ -109,7 +109,7 @@
 }
 
 .attentionCount {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 26px;
   font-weight: 600;
   line-height: 1;
@@ -213,7 +213,7 @@ button.statCard { cursor: pointer; transition: border-color 0.12s; }
 button.statCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
 
 .statValue {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 26px;
   font-weight: 600;
   color: var(--text);
@@ -347,7 +347,7 @@ button.statCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, tra
 }
 
 .axisLabel {
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 9px;
   fill: var(--muted);
   opacity: 0.7;
@@ -431,7 +431,7 @@ button.statCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, tra
   border: 1px solid var(--border);
   background: transparent;
   color: var(--muted);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -709,7 +709,7 @@ button.statCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, tra
   border-radius: 9px;
   padding: 9px 12px;
   margin-bottom: 14px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   color: var(--text);
   outline: none;
@@ -953,7 +953,7 @@ button.statCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, tra
   border: 1px solid var(--border);
   background: transparent;
   color: var(--muted);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -1128,7 +1128,7 @@ button.statCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, tra
   border: none;
   background: none;
   padding: 2px 0;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   font-weight: 650;
   color: var(--accent);
@@ -1281,7 +1281,7 @@ button.statCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, tra
   border: none;
   background: none;
   padding: 0 2px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 11px;
   font-weight: 650;
   color: var(--muted);
@@ -1339,7 +1339,7 @@ button.statCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, tra
   background: transparent;
   border-radius: 9px;
   padding: 6px 13px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   font-weight: 600;
   color: var(--muted);

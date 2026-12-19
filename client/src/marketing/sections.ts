@@ -83,7 +83,7 @@ export const SECTIONS: Section[] = [
     slug: 'sites',
     nav: 'Sites',
     kicker: 'Sites & favorites',
-    tint: '#9B8CFF',
+    tint: '#9BCB5E',
     blurb: 'Follow a site, file it in a folder, star the ones that matter.',
     landing: {
       title: 'Your sites, where you can see them',
@@ -192,7 +192,7 @@ export const SECTIONS: Section[] = [
     slug: 'feeds',
     nav: 'Feeds',
     kicker: 'Feeds',
-    tint: '#5BC8E6',
+    tint: '#6FA84A',
     blurb: 'Everything you follow, newest first, in one visual feed.',
     landing: {
       title: 'A feed that reads like a magazine',
@@ -518,7 +518,7 @@ export const SECTIONS: Section[] = [
     slug: 'notes',
     nav: 'Notes',
     kicker: 'Notes',
-    tint: '#36D6A6',
+    tint: '#9CC873',
     blurb: 'A writing surface one keystroke from your feed.',
     landing: {
       title: 'Type / and keep going',

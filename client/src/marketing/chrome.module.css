@@ -9,17 +9,17 @@
    inside a band picks up the right text, border and surface colours without
    knowing which band it landed in.
 
-   The logo's gradient (violet -> cyan -> green) is the site's one accent
+   The logo's mark colour - fern through moss - is the site's one accent
    flourish. Individual sections may set --tint to a colour of their own; when
-   they don't, --tint falls back to the brand violet. */
+   they don't, --tint falls back to the brand fern. */
 
 .root {
   position: relative;
   min-height: 100vh;
   overflow-x: clip;   /* trails, auras and blobs overhang; the page must not scroll sideways */
-  --brand-a: #9B8CFF;
-  --brand-b: #5BC8E6;
-  --brand-c: #36D6A6;
+  --brand-a: #9BCB5E;
+  --brand-b: #5E9A22;
+  --brand-c: #3F6B14;
   --tint: var(--brand-a);
   --col: 1180px;      /* the page's one column width */
 }
@@ -202,7 +202,7 @@
 .brandMark { width: 30px; height: 30px; }
 
 .brandName {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 20px;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -311,7 +311,7 @@
   gap: 8px;
   border-radius: 11px;
   padding: 9px 18px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
@@ -331,11 +331,13 @@
   transform: translateY(-1px);
 }
 
-/* The one saturated thing on the page, so the eye always finds it */
+/* The one saturated thing on the page, so the eye always finds it. Ember,
+   flat - the brand sheet reserves saturated fills for exactly this kind of
+   button, and a gradient here would be two things to tap in one. */
 .solidBtn {
   border: 1px solid transparent;
-  background: linear-gradient(115deg, #9B8CFF, #5BC8E6 55%, #36D6A6);
-  color: #0a0b12;
+  background: var(--ember, #FF8A3D);
+  color: var(--ember-ink, #1A0E05);
   box-shadow: 0 6px 20px color-mix(in oklab, var(--accent) 32%, transparent);
 }
 
@@ -375,7 +377,7 @@
 }
 
 .h2 {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: clamp(27px, 3.4vw, 38px);
   font-weight: 650;
   line-height: 1.12;
@@ -548,7 +550,7 @@
 .phMark { width: 34px; height: 34px; flex-shrink: 0; }
 
 .phTitle {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 17px;
   font-weight: 600;
   color: var(--text);
@@ -689,7 +691,7 @@
 .pageLink:hover::before { width: 100%; }
 
 .pageLinkTitle {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 16.5px;
   font-weight: 620;
   letter-spacing: -0.015em;
@@ -711,7 +713,7 @@
 .closerMark { width: 62px; height: 62px; margin-bottom: 8px; }
 
 .closerTitle {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: clamp(34px, 5.5vw, 54px);
   font-weight: 700;
   letter-spacing: -0.035em;

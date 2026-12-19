@@ -75,8 +75,8 @@ function getInitialSetting(): ThemeSetting {
 // property. Keep in step with styles/tokens.css (and with the pre-hydration
 // copies in index.html).
 const THEME_COLOR: Record<ResolvedTheme, string> = {
-  dark: '#08090F',
-  light: '#F2F3F9',
+  dark: '#0F1411',
+  light: '#F6F5EE',
 };
 
 /**

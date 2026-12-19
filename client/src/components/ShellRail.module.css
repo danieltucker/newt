@@ -81,7 +81,7 @@
   border-radius: var(--sel-radius);
   background: transparent;
   color: var(--muted);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 14px;
   text-align: left;
   cursor: pointer;

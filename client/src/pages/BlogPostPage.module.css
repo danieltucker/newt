@@ -109,7 +109,7 @@
 }
 
 .title {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 32px;
   font-weight: 650;
   line-height: 1.15;
@@ -210,7 +210,7 @@
   padding: 56px 16px;
 }
 .big {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 18px;
   font-weight: 600;
   color: var(--text);

@@ -127,7 +127,7 @@
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface2);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   font-weight: 500;
   color: var(--muted);
@@ -359,7 +359,7 @@
   border: none;
   border-radius: var(--ctl-r);
   background: none;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   color: var(--text);
   cursor: pointer;
@@ -399,7 +399,7 @@
   border: none;
   border-top: 1px solid var(--border);
   background: none;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   color: var(--muted);
   cursor: pointer;
@@ -419,7 +419,7 @@
   border: none;
   border-bottom: 1px solid var(--border);
   background: none;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
@@ -445,7 +445,7 @@
   border: 1px solid var(--border);
   border-radius: var(--ctl-r);
   padding: 0 10px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   color: var(--text);
   outline: none;
@@ -469,7 +469,7 @@
   border: none;
   border-radius: var(--ctl-r);
   background: none;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   color: var(--text);
   cursor: pointer;
@@ -676,7 +676,7 @@
   border: none;
   border-bottom: 1px solid var(--border);
   background: none;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   font-weight: 600;
   color: var(--text);
@@ -745,7 +745,7 @@
   border-top: 1px solid var(--border);
   border-radius: 0;
   background: none;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   color: var(--fav);
   cursor: pointer;

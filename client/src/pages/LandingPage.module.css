@@ -11,7 +11,7 @@
 .heroBand .hero { padding-top: 64px; padding-bottom: 0; }
 
 .h1 {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: clamp(48px, 9vw, 104px);
   font-weight: 700;
   line-height: 0.98;
@@ -21,10 +21,11 @@
   animation: rise 0.6s 0.05s ease both;
 }
 
-/* The logo gradient on a run of type, animated slowly so it drifts the way the
-   mark's own colours do. Used twice: the headline, and the dark band below it. */
+/* The mark's own colours on a run of type - moss through fern - animated slowly
+   so it drifts the way the mark's own colours do. Used twice: the headline, and
+   the dark band below it. */
 .grad {
-  background: linear-gradient(100deg, #9B8CFF, #5BC8E6 40%, #36D6A6 70%, #9B8CFF);
+  background: linear-gradient(100deg, #3F6B14, #6FA84A 40%, #9BCB5E 70%, #3F6B14);
   background-size: 250% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -78,7 +79,7 @@
 .creedHead { max-width: 760px; text-align: center; margin: 0 auto; }
 
 .creedTitle {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: clamp(32px, 5.2vw, 58px);
   font-weight: 700;
   line-height: 1.04;
@@ -119,11 +120,11 @@
   width: 3px;
   height: 20px;
   border-radius: 0 3px 3px 0;
-  background: linear-gradient(180deg, #9B8CFF, #5BC8E6);
+  background: linear-gradient(180deg, #9BCB5E, #3F6B14);
 }
 
 .creedCardTitle {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 19px;
   font-weight: 650;
   letter-spacing: -0.02em;
@@ -136,7 +137,7 @@
   max-width: 780px;
   margin: 54px auto 0;
   text-align: center;
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: clamp(21px, 2.9vw, 31px);
   font-weight: 500;
   line-height: 1.35;
@@ -146,7 +147,7 @@
 
 .pull em {
   font-style: normal;
-  background: linear-gradient(100deg, #9B8CFF, #5BC8E6 55%, #36D6A6);
+  background: linear-gradient(100deg, #5E9A22, #9BCB5E 55%, #B9D98C);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -213,7 +214,7 @@
 .cardIcon svg { width: 20px; height: 20px; }
 
 .cardTitle {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 17px;
   font-weight: 620;
   letter-spacing: -0.015em;
@@ -280,14 +281,14 @@
 }
 
 .cmdLine { display: flex; align-items: center; gap: 9px; color: #ECEEF6; }
-.prompt { color: #36D6A6; }
+.prompt { color: #9BCB5E; }
 .outLine { padding-left: 22px; color: #828BA3; }
 
 .caret {
   display: inline-block;
   width: 8px;
   height: 15px;
-  background: #5BC8E6;
+  background: #6FA84A;
   animation: blink 1.1s steps(1) infinite;
 }
 
@@ -311,7 +312,7 @@
 }
 
 .asideTitle {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 21px;
   font-weight: 640;
   letter-spacing: -0.02em;

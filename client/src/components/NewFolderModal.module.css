@@ -21,7 +21,7 @@
 }
 
 .title {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 20px;
   font-weight: 600;
   color: var(--text);
@@ -47,7 +47,7 @@
   border-radius: 11px;
   padding: 0 14px;
   min-height: var(--ctl-h-lg);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 15px;
   color: var(--text);
   outline: none;
@@ -90,7 +90,7 @@
   border: 1px solid var(--border);
   border-radius: var(--ctl-r);
   color: var(--text);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 14px;
   cursor: pointer;
   transition: background 0.15s;
@@ -105,7 +105,7 @@
   border: none;
   border-radius: var(--ctl-r);
   color: var(--on-accent);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;

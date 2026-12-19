@@ -40,7 +40,7 @@
 }
 
 .nameInput {
-  font-family: 'Hanken Grotesk', sans-serif !important;
+  font-family: 'Inter', sans-serif !important;
 }
 
 /* Sits directly above the footer so the reason a save didn't take is next to
@@ -72,7 +72,7 @@
   border: 1px solid color-mix(in oklab, var(--danger) 40%, transparent);
   border-radius: var(--ctl-r);
   color: var(--danger);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 14px;
   cursor: pointer;
   transition: background 0.15s;
@@ -104,7 +104,7 @@
   padding: 0 14px;
   min-height: var(--ctl-h-lg);
   border-radius: var(--ctl-r);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   cursor: pointer;
 }

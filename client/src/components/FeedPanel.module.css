@@ -181,7 +181,7 @@
   background: color-mix(in oklab, var(--accent) 88%, var(--surface));
   box-shadow: 0 8px 26px color-mix(in oklab, var(--shadow) 60%, transparent);
   color: var(--on-accent);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   font-weight: 650;
   white-space: nowrap;
@@ -235,7 +235,7 @@
   backdrop-filter: blur(16px) saturate(1.6);
   box-shadow: 0 8px 26px color-mix(in oklab, var(--shadow) 55%, transparent);
   color: var(--muted);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   font-weight: 650;
   white-space: nowrap;
@@ -730,7 +730,7 @@
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 11px;
   font-weight: 600;
   color: var(--muted);
@@ -791,7 +791,7 @@
 }
 
 .title {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   overflow-wrap: anywhere;
   font-size: 15px;
   font-weight: 500;
@@ -911,7 +911,7 @@
   background: var(--surface2);
   border: 1px solid var(--border);
   border-radius: 10px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   color: var(--muted);
   cursor: pointer;
@@ -959,7 +959,7 @@
 }
 
 .emptyTitle {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 16px;
   font-weight: 600;
   color: var(--text);

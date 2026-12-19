@@ -74,7 +74,7 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 15px;
   font-weight: 650;
   color: var(--text);
@@ -89,7 +89,7 @@
   border-radius: 999px;
   background: color-mix(in oklab, var(--accent) 16%, transparent);
   color: var(--accent);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 11px;
   font-weight: 700;
 }
@@ -338,7 +338,7 @@
 .historyBody > *:last-child { margin-bottom: 0; }
 
 .commentTitle {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 14px;
   font-weight: 650;
   color: var(--text);
@@ -360,7 +360,7 @@
 .body > *:last-child { margin-bottom: 0; }
 
 .body h1, .body h2, .body h3 {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-weight: 600;
   line-height: 1.25;
   margin: 10px 0 4px;

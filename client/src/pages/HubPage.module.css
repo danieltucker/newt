@@ -18,7 +18,7 @@
 }
 
 .brand {
-  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-weight: 700;
   font-size: 18px;
   color: var(--text);
@@ -56,7 +56,7 @@
 }
 
 .title {
-  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: clamp(28px, 6vw, 40px);
   font-weight: 700;
   margin: 0;
@@ -131,7 +131,7 @@
 
 .postTitle {
   margin: 0;
-  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 19px;
   font-weight: 650;
   line-height: 1.3;

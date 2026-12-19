@@ -41,7 +41,7 @@
   background: transparent;
   border: none;
   outline: none;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 14px;
   color: var(--text);
 }
@@ -171,7 +171,7 @@
   align-items: center;
   pointer-events: none;
   color: var(--muted);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 16px;
   white-space: nowrap;
   overflow: hidden;

@@ -34,7 +34,7 @@
 }
 
 .title {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 20px;
   font-weight: 600;
   color: var(--text);
@@ -78,7 +78,7 @@
   border: 1px solid var(--border);
   border-radius: var(--ctl-r);
   padding: 0 13px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 14px;
   color: var(--text);
   outline: none;
@@ -95,7 +95,7 @@
   border: 1px solid var(--border);
   border-radius: var(--ctl-r);
   padding: 0 12px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 14px;
   color: var(--text);
   outline: none;
@@ -122,7 +122,7 @@
   border: 1px solid transparent;
   border-radius: var(--ctl-r);
   padding: 0 18px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -143,7 +143,7 @@
   border: 1px solid var(--border);
   border-radius: var(--ctl-r);
   padding: 0 16px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
@@ -197,7 +197,7 @@
   border-bottom: 2px solid transparent;
   padding: 8px 12px;
   margin-bottom: -1px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 14px;
   font-weight: 600;
   color: var(--muted);
@@ -389,7 +389,7 @@
   border: 1px solid var(--border);
   border-radius: var(--ctl-r);
   padding: 0 12px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 14px;
   color: var(--text);
   outline: none;
@@ -464,7 +464,7 @@
   border: 1px solid var(--accent);
   border-radius: var(--ctl-r);
   padding: 0 13px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 14px;
   color: var(--text);
   outline: none;
@@ -563,7 +563,7 @@
   border-radius: 10px;
   background: transparent;
   cursor: pointer;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   transition: background 0.15s, border-color 0.15s;
 }
 
