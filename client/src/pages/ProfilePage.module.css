@@ -929,3 +929,89 @@
   .tabs::-webkit-scrollbar { display: none; }
   .tab { white-space: nowrap; }
 }
+
+/* ── The sticky mini-header (§4.8) ──
+   Slim, frosted, and pinned under the shell bar: the face at 26px, the name,
+   and the same tab row the page opens with. It appears only once the real
+   header has fully left, so the two never share the screen. */
+.miniBar {
+  position: fixed;
+  top: var(--shellbar-h, 56px);
+  left: 0;
+  right: 0;
+  z-index: var(--z-page-sticky);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 16px;
+  background: color-mix(in oklab, var(--surface) 90%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.miniBar::-webkit-scrollbar { display: none; }
+
+.miniFace {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  overflow: hidden;
+  display: inline-flex;
+}
+
+/* The Avatar's own img/fallback fills whatever box it is handed. */
+.miniFace img,
+.miniFace > span {
+  width: 100%;
+  height: 100%;
+  border-radius: 13px;
+}
+
+.miniName {
+  flex: none;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+/* ── A post's footline (§4.8) ──
+   Where the thread lives and the way out to somebody else, under a hairline
+   and quiet until touched. */
+.postFoot {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.footBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-family: 'Inter', sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+
+.footBtn:hover {
+  color: var(--text);
+  border-color: color-mix(in oklab, var(--text) 30%, transparent);
+}
