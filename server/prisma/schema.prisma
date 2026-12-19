@@ -1624,6 +1624,12 @@ model ReadingListItem {
   folderId   String?
   folder     ReadingFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
   savedAt    DateTime       @default(now())
+  // When this article was first opened from the list - the one fact the Pond
+  // cleanup rule needs to keep a month-old story you read last week off the
+  // stale list. Null means never (or before the column existed); the archive
+  // suggestion is confirmable, so an early over-inclusion costs one glance,
+  // and every open since makes the suggestion truer.
+  openedAt   DateTime?
 
   @@index([userId])
   @@index([folderId])
