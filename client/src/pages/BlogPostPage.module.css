@@ -224,3 +224,77 @@
   .body { font-size: 15.5px; }
   .commentsWrap { padding: 16px 14px; }
 }
+
+/* ── §4.10 furniture ──
+   The "Post" label leading the top bar, and the docked composer riding above
+   the bottom edge. The wrap gains breathing room only when the dock exists, so
+   a comments-off page doesn't reserve air for a bar it will never show. */
+.kindLabel {
+  align-self: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.wrapWithDock {
+  padding-bottom: calc(var(--dock-h, 0px) + 120px);
+}
+
+.dock {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(14px + max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px)));
+  width: min(680px, calc(100vw - 32px));
+  z-index: var(--z-page-float);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 8px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--float-surface) 92%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 26px color-mix(in oklab, var(--shadow) 55%, transparent);
+}
+
+.dockField {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-family: 'Inter', sans-serif;
+  font-size: 14.5px;
+  text-align: left;
+  padding: 0 14px;
+  cursor: text;
+}
+
+.dockField:hover { color: var(--text); }
+
+.dockSend {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border: none;
+  border-radius: 21px;
+  background: var(--ember);
+  color: var(--ember-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.16s var(--ease-settle);
+}
+
+.dockSend:hover { transform: scale(1.05); }
+.dockSend:active { transform: scale(0.94); }
+
+@media (prefers-reduced-motion: reduce) {
+  .dockSend { transition: none; }
+}

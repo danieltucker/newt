@@ -8,6 +8,7 @@ import {
 import { linkIcon, linkLabel } from '../utils/profileLinks';
 import { relTime } from '../utils/notifications';
 import { useCommentCounts } from '../hooks/useCommentCounts';
+import { shareOrCopy } from '../utils/share';
 import { threadPathFor } from '../utils/articleUrl';
 import { profilePathFor } from '../utils/profileUrl';
 import { blogPathFor } from '../utils/blogUrl';
@@ -301,41 +302,71 @@ export default function ProfilePage({ username, accessToken, currentUsername, na
         </div>
       ) : (
         <>
-          <ProfileTabs
-            tabs={tabOptions}
-            active={tab}
-            onSelect={setTab}
-          />
+          <div className={styles.tabGrid}>
+            <div className={styles.tabMain}>
+              <ProfileTabs
+                tabs={tabOptions}
+                active={tab}
+                onSelect={setTab}
+              />
 
-          {tab === 'posts' && (
-            <PostsTab
-              username={profile.username}
-              authKey={accessToken}
-              onOpen={goPost}
-              tag={tag}
-              onSelectTag={selectTag}
-            />
-          )}
-          {tab === 'history' && (
-            <HistoryTab username={profile.username} authKey={accessToken}
-              onOpenComment={goComment} onOpenPost={goPost} />
-          )}
-          {tab === 'comments' && (
-            <CommentsTab username={profile.username} authKey={accessToken} onOpen={goComment} />
-          )}
-          {tab === 'friends' && profile.isSelf && (
-            <FriendsPanel
-              accessToken={accessToken}
-              onViewProfile={name => navigate(profilePathFor(name))}
-            />
-          )}
-          {tab === 'library' && profile.isSelf && (
-            <LibraryTab
-              accessToken={accessToken}
-              binding={library}
-              onOpenArticle={onOpenArticle ?? (url => window.open(url, '_blank', 'noopener,noreferrer'))}
-            />
-          )}
+              {tab === 'posts' && (
+                <PostsTab
+                  username={profile.username}
+                  authKey={accessToken}
+                  onOpen={goPost}
+                  tag={tag}
+                  onSelectTag={selectTag}
+                />
+              )}
+              {tab === 'history' && (
+                <HistoryTab username={profile.username} authKey={accessToken}
+                  onOpenComment={goComment} onOpenPost={goPost} />
+              )}
+              {tab === 'comments' && (
+                <CommentsTab username={profile.username} authKey={accessToken} onOpen={goComment} />
+              )}
+              {tab === 'friends' && profile.isSelf && (
+                <FriendsPanel
+                  accessToken={accessToken}
+                  onViewProfile={name => navigate(profilePathFor(name))}
+                />
+              )}
+              {tab === 'library' && profile.isSelf && (
+                <LibraryTab
+                  accessToken={accessToken}
+                  binding={library}
+                  onOpenArticle={onOpenArticle ?? (url => window.open(url, '_blank', 'noopener,noreferrer'))}
+                />
+              )}
+            </div>
+
+            {/* §4.11's rail: the identity card beside the index. Posts tab only -
+                shelves and friend lists want every pixel; the reading-activity
+                card joins this column when the graph lands (phase 7), which is
+                also why the counts live here and not only in the header pills. */}
+            {tab === 'posts' && (
+              <aside className={styles.profileRail} aria-label="Profile details">
+                <div className={styles.railCard}>
+                  <h3 className={styles.railTitle}>Profile</h3>
+                  {profile.profileLinks.length > 0 && (
+                    <>
+                      <div className={styles.railLabel}>Connected</div>
+                      <div className={styles.railLinks}>
+                        <ProfileLinks links={profile.profileLinks} />
+                      </div>
+                    </>
+                  )}
+                  <div className={styles.railStat}>
+                    <b>{profile.postCount}</b> post{profile.postCount === 1 ? '' : 's'}
+                    {' · '}
+                    <b>{profile.commentCount}</b> comment{profile.commentCount === 1 ? '' : 's'}
+                  </div>
+                  <div className={styles.railSince}>Member since {memberSince(profile.createdAt)}</div>
+                </div>
+              </aside>
+            )}
+          </div>
         </>
       )}
     </Shell>
@@ -975,21 +1006,17 @@ function PostsTab({ username, authKey, onOpen, tag, onSelectTag }: {
 
   // Thread counts for every listed post in one batched call (the same hook the
   // feed runs over its page), and the clipboard receipt for whichever Share
-  // was pressed last.
+  // was pressed last. The sheet-vs-clipboard decision itself lives in
+  // utils/share - a cancelled sheet is a "no", and copying behind it would be
+  // an ambush, so the outcome decides whether a receipt shows at all.
   const { counts: commentCountsByPost } = useCommentCounts(posts.map(p => p.url));
   const [sharedSlug, setSharedSlug] = useState<string | null>(null);
   function sharePost(p: BlogPost) {
-    // The system sheet first when there is one - it is the share a phone or a
-    // desktop actually means; the clipboard is the fallback that always works,
-    // and it says so with a brief Copied rather than a toast nobody asked for.
-    if (navigator.share) {
-      navigator.share({ title: p.title, url: p.url }).catch(() => { /* dismissed */ });
-      return;
-    }
-    navigator.clipboard.writeText(p.url).then(() => {
+    void shareOrCopy(p.title, p.url).then(outcome => {
+      if (outcome !== 'copied') return;
       setSharedSlug(p.slug);
       window.setTimeout(() => setSharedSlug(cur => (cur === p.slug ? null : cur)), 1600);
-    }).catch(() => { /* clipboard refused too; nothing honest left to say */ });
+    });
   }
 
   // The filter has to be visible and reversible from here: arriving on a

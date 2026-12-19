@@ -38,6 +38,15 @@ interface Props {
   // A thread can be long, and landing at the top of one leaves you hunting for
   // the comment you clicked.
   focusCommentId?: string | null;
+  // The docked-composer arrangement (§4.10): the page renders its own bar at
+  // the bottom of the screen, so this panel stops carrying a resting prompt -
+  // one writing surface per screen, whatever its shape. See composeSignal.
+  dockedPrompt?: boolean;
+  /** Incremented by the page's dock on every press: each increment opens the
+      composer here and scrolls the writing surface into sight. A signal rather
+      than a callback because the trigger lives above and the surface below,
+      and neither owns the other. */
+  composeSignal?: number;
 }
 
 function countTree(nodes: ArticleComment[]): number {
@@ -634,7 +643,7 @@ function CommentHistoryPanel({ loading, error, history }: {
 
 export default function CommentsPanel({
   articleUrl, articleTitle, prefs, onCountChange, legacyNote, onLegacyNoteMigrated, onViewProfile, readOnly,
-  focusCommentId,
+  focusCommentId, dockedPrompt, composeSignal,
 }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -650,6 +659,19 @@ export default function CommentsPanel({
   legacyRef.current = { legacyNote, onLegacyNoteMigrated };
   const countRef = useRef(onCountChange);
   countRef.current = onCountChange;
+
+  // The docked composer's presses arrive from above (see composeSignal). Each
+  // one opens the writing surface and scrolls it into sight - a dock that
+  // opened a form below the fold would be worse than no dock. The rAF waits
+  // for the Composer to mount before measuring anything.
+  const restComposerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!composeSignal) return;
+    setComposing(true);
+    requestAnimationFrame(() => {
+      restComposerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, [composeSignal]);
 
   const publish = useCallback((tree: ArticleComment[]) => {
     setComments(tree);
@@ -818,8 +840,12 @@ export default function CommentsPanel({
       {/* The resting composer. A field to click into and a button that names the
           action, rather than an "Add comment" button that hid the writing
           surface behind a step. Both halves do the same thing - the field is
-          what a reader aims at, the button is what they look for. */}
-      {!composing && !loading && !readOnly && (
+          what a reader aims at, the button is what they look for.
+
+          Stepped aside entirely when the page docks its own composer at the
+          bottom of the screen (§4.10): one writing surface per screen,
+          whatever its shape. */}
+      {!composing && !loading && !readOnly && !dockedPrompt && (
         <div className={styles.promptRow}>
           <button
             type="button"
@@ -873,15 +899,17 @@ export default function CommentsPanel({
       )}
 
       {composing && (
-        <Composer
-          allowTitle
-          autoFocusBody
-          defaultVisibility={prefs.defaultVisibility}
-          submitLabel="Post comment"
-          busy={busyId === 'new'}
-          onSubmit={submitRoot}
-          onCancel={() => setComposing(false)}
-        />
+        <div ref={restComposerRef}>
+          <Composer
+            allowTitle
+            autoFocusBody
+            defaultVisibility={prefs.defaultVisibility}
+            submitLabel="Post comment"
+            busy={busyId === 'new'}
+            onSubmit={submitRoot}
+            onCancel={() => setComposing(false)}
+          />
+        </div>
       )}
 
       {comments.length > 0 && (
