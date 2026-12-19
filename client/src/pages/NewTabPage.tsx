@@ -20,6 +20,7 @@ import ArticleModal from '../components/ArticleModal';
 import Console from '../components/Console';
 import FeedPanel, { type FeedAppearance } from '../components/FeedPanel';
 import { resolveFeedStyle } from '../utils/feedStyle';
+import { isTypingTarget } from '../utils/isTypingTarget';
 import FavoritesBand from '../components/FavoritesBand';
 import FeedManagerModal from '../components/FeedManagerModal';
 import FeedOnboarding from '../components/FeedOnboarding';
@@ -173,14 +174,6 @@ interface Props {
    * them out of view kinds would be a second copy of the same answer.
    */
   path: string;
-}
-
-// Bare-letter shortcuts must not fire while the user is typing - otherwise "n"
-// in a note or the search box would fling overlays open mid-sentence.
-function isTypingTarget(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  if (!el || typeof el.tagName !== 'string') return false;
-  return el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
 }
 
 export default function NewTabPage({ accessToken, username, isAdmin, themeSetting, resolvedTheme, onSetTheme, onLogout, onViewProfile, navigate, view, path: railPath }: Props) {

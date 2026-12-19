@@ -1570,3 +1570,493 @@
   .swipeBody { transition-duration: 0.01ms; }
   .clusterBar svg { transition: none; }
 }
+
+/* ══ Desktop showcase styles ═══════════════════════════════════════════
+   Reader (list beside the story) and Paper (one front page), plus Headlines
+   drawn as the real table §6 demands. Widths come from the boards: the list
+   column holds ~380px, Quick reads ~180, Latest ~300. */
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Headlines table ──
+   Fixed layout so the headline column owns the slack and every other column
+   keeps its measured width; hairlines between rows, caps on the heads. The
+   Topic and Length columns fold away before the table itself ever scrolls. */
+.hTableScroll { overflow-x: auto; }
+
+.hTable {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.hTable thead th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 500;
+  text-align: left;
+}
+
+.thBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.thBtn:hover { color: var(--text); }
+
+.hTable tbody td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--muted);
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hTable th:nth-child(1), .hTable td:nth-child(1) { width: 21%; }
+.hTable th:nth-child(3), .hTable td:nth-child(3) { width: 13%; }
+.hTable th:nth-child(4), .hTable td:nth-child(4) { width: 8%; }
+.hTable th:nth-child(5), .hTable td:nth-child(5) { width: 10%; }
+.hTable th:nth-child(6), .hTable td:nth-child(6) { width: 44px; text-align: right; }
+
+@media (max-width: 860px) {
+  .hTable th:nth-child(3), .hTable td:nth-child(3),
+  .hTable th:nth-child(4), .hTable td:nth-child(4) { display: none; }
+}
+
+.hSource {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hFav {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  flex: none;
+  background: var(--surface2);
+}
+
+.hDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  flex: none;
+  background: var(--accent);
+}
+
+.hHeadline { max-width: 0; }
+
+.hHeadline a {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 500;
+  font-size: 15px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.hHeadline a:hover { color: var(--accent); }
+
+.hRowDim { opacity: var(--dim-read); }
+
+.hAct { text-align: right; }
+
+.hSave {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.hSave:hover { color: var(--text); background: var(--surface2); }
+
+.dense .hTable tbody td { padding: 6px 12px; }
+
+/* ── Reader ──
+   One frame, two halves: the list a column of select-able rows on the
+   floating surface, the pane breathing on the ground beside it. Both halves
+   scroll inside themselves past a viewport's worth, which is what makes it a
+   workspace rather than two pages sharing a screen. */
+.rdGrid {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.rdList {
+  background: var(--float-surface);
+  border-right: 1px solid var(--border);
+  max-height: calc(100vh - 220px);
+  min-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rdRow {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 13px 16px 13px 14px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-left: 3px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  font-family: 'Inter', sans-serif;
+}
+
+.rdRow:hover { background: color-mix(in oklab, var(--surface2) 55%, transparent); }
+
+/* The one you are on: lifted a step, ruled in ember - the board's own mark
+   for "this is the story the pane is showing". */
+.rdRowOn {
+  background: var(--surface);
+  border-left-color: var(--ember);
+}
+
+.rdMetaLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rdTitle {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 6px;
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 1.25;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.dense .rdRow { padding: 9px 16px 9px 14px; }
+
+.rdPane {
+  padding: 36px 48px 48px;
+  min-width: 0;
+  max-height: calc(100vh - 220px);
+  min-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rdPaneEmpty {
+  padding: 48px;
+  color: var(--muted);
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+}
+
+.paneChip {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 10px;
+  background: var(--chip-bg);
+  color: color-mix(in oklab, var(--accent) 70%, var(--text));
+  font-size: 12px;
+  margin-right: 6px;
+}
+
+.paneTitle {
+  margin: 14px 0 0;
+  max-width: 640px;
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 500;
+  font-size: clamp(26px, 2.6vw, 36px);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.paneMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.paneActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.panePrimary {
+  height: 42px;
+  padding: 0 20px;
+  border: none;
+  border-radius: 12px;
+  background: var(--ember);
+  color: var(--ember-ink);
+  font-family: 'Inter', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.paneGhost {
+  height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: none;
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.paneGhost:hover { border-color: color-mix(in oklab, var(--text) 35%, transparent); }
+
+.paneBody { margin-top: 26px; max-width: 640px; }
+
+.paneLoading { color: var(--muted); font-size: 14px; }
+
+.paneSnippet {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.65;
+  color: color-mix(in oklab, var(--text) 82%, var(--bg));
+}
+
+/* The fetched text, wearing paper's reading type. The markup arrives
+   sanitized server-side; these rules decide how it looks, nothing else does. */
+.readerProse {
+  font-size: 16.5px;
+  line-height: 1.7;
+  color: color-mix(in oklab, var(--text) 90%, var(--bg));
+  overflow-wrap: anywhere;
+}
+
+.readerProse p { margin: 0 0 1em; }
+
+.readerProse h1, .readerProse h2, .readerProse h3 {
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 1.4em 0 0.5em;
+  color: var(--text);
+}
+
+.readerProse img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+
+.readerProse a { color: var(--accent); text-underline-offset: 2px; }
+
+.readerProse blockquote {
+  margin: 1em 0;
+  padding: 2px 0 2px 16px;
+  border-left: 3px solid var(--chip-bg);
+  color: var(--muted);
+}
+
+/* ── Paper ──
+   The front page: masthead over three zones - the lead taking the room,
+   Latest a comfortable column, Quick reads the narrow numbered one. Below
+   1000px the panel never draws this (FeedPanel falls back to Cards), so no
+   stacking rules live here. */
+.paper { padding: 8px 0 24px; }
+
+.paperMasthead {
+  padding-bottom: 18px;
+  border-bottom: 2px solid var(--text);
+  margin-bottom: 24px;
+}
+
+.paperEyebrow {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.paperName {
+  margin: 6px 0 0;
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(30px, 3.6vw, 44px);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--text);
+}
+
+.paperGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px 190px;
+  gap: 36px;
+  align-items: start;
+}
+
+.paperLead { min-width: 0; }
+
+.paperLeadFig {
+  display: block;
+  border-radius: 16px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.paperLeadFig img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+}
+
+.paperLeadTitle {
+  display: block;
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 500;
+  font-size: clamp(26px, 2.8vw, 38px);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.paperLeadTitle:hover { color: var(--accent); }
+
+.paperLeadMeta {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.paperCol, .paperColNarrow { min-width: 0; }
+
+.paperList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.paperList li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.paperItem {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 500;
+  font-size: 17px;
+  line-height: 1.25;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.paperItem:hover { color: var(--accent); }
+
+/* Numbered in fern, because a numbered list is an argument for reading order
+   and the numeral deserves the brand's voice. */
+.paperQuick {
+  list-style: none;
+  counter-reset: quickread;
+  margin: 0;
+  padding: 0;
+}
+
+.paperQuick li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  counter-increment: quickread;
+}
+
+.paperQuick li::before {
+  content: counter(quickread);
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--accent);
+  flex: none;
+  width: 14px;
+}
+
+.paperQuickItem {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--text);
+  text-decoration: none;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.paperQuickItem:hover { color: var(--accent); }
+
+.paperQuickMeta {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--muted);
+}

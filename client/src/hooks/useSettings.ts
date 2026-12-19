@@ -50,7 +50,7 @@ export interface UserSettings {
   rssLayout?: 'list' | 'cards' | 'magazine';
   // ── Pond feed styles ── see server routes/settings for the shape of this
   // block and why feedStyle may be absent (the legacy rssLayout resolves).
-  feedStyle?: 'cards' | 'headlines' | 'mosaic' | 'timeline';
+  feedStyle?: 'cards' | 'headlines' | 'mosaic' | 'timeline' | 'reader' | 'paper';
   feedDensity?: 'comfortable' | 'compact';
   feedShowImages?: boolean;
   feedDimRead?: boolean;

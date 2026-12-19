@@ -69,7 +69,7 @@ export interface EventFields {
    * report themselves alongside - dashboards read this field, so both
    * vocabularies are legitimate values and neither gets renamed under them.
    */
-  layout?: 'list' | 'cards' | 'magazine' | 'headlines' | 'mosaic' | 'timeline';
+  layout?: 'list' | 'cards' | 'magazine' | 'headlines' | 'mosaic' | 'timeline' | 'reader' | 'paper';
   /** A site's host. Pass a URL through hostOf first. */
   domain?: string | null;
   feedItemId?: string;
