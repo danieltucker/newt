@@ -27,6 +27,7 @@ import NotificationsModal from '../components/NotificationsModal';
 import ArticleDetailModal from '../components/ArticleDetailModal';
 import NewtButton from '../components/NewtButton';
 import PondTabBar, { type PondTabId } from '../components/PondTabBar';
+import FeedMasthead from '../components/FeedMasthead';
 import ProfilePage from './ProfilePage';
 import BlogPostPage from './BlogPostPage';
 import MyBlogPage from './MyBlogPage';
@@ -1376,8 +1377,12 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 the whole account's, and the panel handles its own empty state
                 (which is the one that offers to fix it). */}
             {rssOn && (
-              <FeedPanel
-                onAsk={openAsk}
+              <>
+                {/* The feed's face: date, greeting, and the progress rule that
+                    stays pinned under the shell bar while the river scrolls. */}
+                <FeedMasthead name={profile?.firstName ?? null} />
+                <FeedPanel
+                  onAsk={openAsk}
                 feedFolders={feedFolders}
                 subscriptions={subscriptions}
                 onManageFeeds={handleManageFeeds}
@@ -1401,7 +1406,10 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onToggleFavoriteTag={handleToggleFavoriteTag}
                 onToggleFavoriteSite={setFavorite}
                 onOpenNotes={openNotes}
+                  onOpenReadingList={() => setRlOpenRequest(n => n + 1)}
+                  readingCount={pileCount}
               />
+              </>
             )}
           </div>
         )}

@@ -100,7 +100,9 @@ const DEFAULTS: UserSettings = {
   readingListOpenMode: 'new-tab',
   bookmarkOpenMode: 'same-tab',
   backgroundGradient: 'default',
-  rssLayout: 'magazine',
+  // Cards is the board's default reading shape - big-image cards, calm. The
+  // others remain choices per reader, persisted here like every other pref.
+  rssLayout: 'cards',
   readingListLayout: 'magazine',
   siteLayout: 'list',
   // List by default. Results are heterogeneous - an article, a post, a note -
