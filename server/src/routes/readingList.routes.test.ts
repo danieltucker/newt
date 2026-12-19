@@ -330,3 +330,46 @@ describe('the saved article’s lead', () => {
     expect(prismaMock.readingListItem.create).not.toHaveBeenCalled();
   });
 });
+
+// "I opened this one" — the fact the Pond cleanup rule is built on. Idempotent
+// by design: the first open stamps, later opens are acknowledged no-ops that
+// keep the first stamp, because the question is "ever", not "when last".
+describe('POST /:id/opened', () => {
+  it('stamps a never-opened item with now', async () => {
+    prismaMock.readingListItem.findFirst.mockResolvedValue({ id: 'existing', openedAt: null });
+    prismaMock.readingListItem.update.mockResolvedValue(saved({ openedAt: new Date() }));
+
+    const res = await request(app).post('/api/v1/reading-list/existing/opened')
+      .set(auth);
+
+    expect(res.status).toBe(200);
+    expect(prismaMock.readingListItem.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'existing' } }),
+    );
+    const data = prismaMock.readingListItem.update.mock.calls[0][0].data;
+    expect(data.openedAt).toBeInstanceOf(Date);
+  });
+
+  it('keeps the first stamp when an already-opened item is opened again', async () => {
+    const first = new Date('2026-02-01T09:00:00Z');
+    prismaMock.readingListItem.findFirst.mockResolvedValue({ id: 'existing', openedAt: first });
+
+    const res = await request(app).post('/api/v1/reading-list/existing/opened')
+      .set(auth);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ ok: true, alreadyOpened: true });
+    expect(prismaMock.readingListItem.update).not.toHaveBeenCalled();
+  });
+
+  it('does not leak another account’s rows', async () => {
+    // findFirst is scoped by userId, so another account's id finds nothing.
+    prismaMock.readingListItem.findFirst.mockResolvedValue(null);
+
+    const res = await request(app).post('/api/v1/reading-list/someones-else/opened')
+      .set(auth);
+
+    expect(res.status).toBe(404);
+    expect(prismaMock.readingListItem.update).not.toHaveBeenCalled();
+  });
+});

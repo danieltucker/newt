@@ -115,6 +115,14 @@ export interface ReadingListItem {
   folderId: string | null;
   savedAt: string;
   /**
+   * When this was first opened from the list - the fact Pond cleanup weighs
+   * a month-old story against. Absent or null means never (or before the
+   * column existed); the server sets it once via POST /:id/opened and never
+   * rewrites it. Optional because nothing on the client ever supplies it -
+   * save payloads and fixtures simply don't carry it.
+   */
+  openedAt?: string | null;
+  /**
    * Set by the server on a save that found this article already saved in the
    * place it was headed, and handed back the copy that was there instead of
    * making a second one. Never stored, and absent on everything read back from

@@ -1,0 +1,321 @@
+/* The triage pieces, drawn from the board: pill chips on a quiet row, one
+   card sitting on a visible stack with its ember decision button, and the
+   cleanup slab at the foot. Tokens carry every colour; the geometry is the
+   sheet's (40px chips, 20px corners on the up-next card, 18px on the slab). */
+
+/* ── Capacity chips ── */
+.chips {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0 0;
+  flex-wrap: wrap;
+}
+
+.chip {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  font-size: 14px;
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+
+.chip:hover { border-color: color-mix(in oklab, var(--text) 35%, transparent); }
+
+/* The window you picked, in the action colour - the board's own marking. */
+.chipOn {
+  border-color: transparent;
+  background: var(--ember);
+  color: var(--ember-ink);
+  font-weight: 600;
+}
+
+/* ── The window's tally ── */
+.queueLine {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 16px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ── Up next ──
+   A card resting on two hairline layers of itself, so the pile reads through
+   it. The swipe shifts the body by an offset - never a re-layout, so no word
+   clips mid-gesture - and uncovers what the flick means at each end. */
+.upStack {
+  position: relative;
+  margin-top: 12px;
+}
+
+.upUnder,
+.upUnder2 {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -8px;
+  height: 30px;
+  border-radius: 0 0 18px 18px;
+  background: var(--float-surface);
+  border: 1px solid var(--border);
+  border-top: none;
+}
+
+.upUnder2 {
+  left: 22px;
+  right: 22px;
+  bottom: -14px;
+  opacity: 0.6;
+}
+
+.upCard {
+  position: relative;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.upBeneath {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.upBeneathL {
+  justify-content: flex-end;
+  padding-right: 20px;
+  color: var(--muted);
+}
+
+.upBeneathR {
+  justify-content: flex-start;
+  padding-left: 20px;
+  color: var(--accent);
+}
+
+.upBody {
+  position: relative;
+  padding: 16px;
+  transition: transform 0.2s var(--ease-settle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upBody { transition-duration: 0.01ms; }
+}
+
+.upMetaLine {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.upLabel {
+  color: var(--ember-text);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.upTitle {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 10px;
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 500;
+  font-size: 21px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.upTitle:hover { color: var(--accent); }
+
+.upSnippet {
+  margin: 8px 0 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.upActions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.upGhost {
+  flex: 1;
+  height: 48px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.upGhost:hover { border-color: color-mix(in oklab, var(--text) 35%, transparent); }
+
+.upPrimary {
+  flex: 1.4;
+  height: 48px;
+  border-radius: 14px;
+  border: none;
+  background: var(--ember);
+  color: var(--ember-ink);
+  font-family: 'Inter', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.upHint {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ── Pond cleanup ──
+   The slab at the foot: what it says, and the outlined ember press that is
+   the only way anything moves. Confirming swaps the row for the twice-ask;
+   running replaces it with progress; done collapses to the summary. */
+.cleanup {
+  margin-top: 16px;
+  border-radius: 18px;
+  background: var(--float-surface);
+  border: 1px solid var(--border);
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cleanupText { flex: 1; min-width: 0; }
+
+.cleanupTitle {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.cleanupSub {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.cleanupBtn {
+  flex: none;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ember);
+  background: none;
+  color: var(--ember-text);
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cleanupBtn:hover { background: color-mix(in oklab, var(--ember) 12%, transparent); }
+
+.confirmRow {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+
+.confirmCancel {
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: none;
+  color: var(--muted);
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.confirmCancel:hover { color: var(--text); }
+
+.progressWrap {
+  flex: none;
+  width: 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.progressTrack {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--chip-bg);
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ember);
+  transition: width 0.2s ease;
+}
+
+.progressText {
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: right;
+}
+
+.dismiss {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.dismiss:hover { color: var(--text); }
+
+@media (max-width: 520px) {
+  /* Phones get the confirm row and the progress under the words instead of
+     beside them - a 140px column next to two buttons is a squeeze. */
+  .cleanup { flex-wrap: wrap; }
+  .confirmRow, .progressWrap { width: 100%; }
+}

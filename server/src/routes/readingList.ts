@@ -440,4 +440,28 @@ router.delete('/:id', async (req: AuthRequest, res: Response): Promise<void> => 
   res.json({ ok: true });
 });
 
+// "I opened this one." Idempotent on purpose: the first open stamps the row,
+// every open after keeps the first stamp, because the fact the Pond cleanup
+// rule asks is "was it ever opened", not "when was it last". A PATCH here
+// would let a client write the timestamp it likes; this endpoint can only
+// move null to now(), which is the whole truth a client is able to tell.
+router.post('/:id/opened', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const existing = await prisma.readingListItem.findFirst({
+      where: { id: req.params.id, userId: req.userId! },
+      select: { id: true, openedAt: true },
+    });
+    if (!existing) { res.status(404).json({ error: 'Not found' }); return; }
+    if (existing.openedAt) { res.json({ ok: true, alreadyOpened: true }); return; }
+    await prisma.readingListItem.update({
+      where: { id: existing.id },
+      data: { openedAt: new Date() },
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    logger.error(err, 'Mark reading list item opened error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
 export default router;

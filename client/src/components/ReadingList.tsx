@@ -25,6 +25,9 @@ import { totalMinutes, formatDuration } from '../utils/readingTime';
 import { loadVisited, markVisited } from '../utils/visitedArticles';
 import { hideWithoutMovingThePage } from '../utils/scrollAnchor';
 import { saveCountLabel } from '../utils/saveCount';
+import { buildQueue, staleCandidates, QUEUE_CAPACITIES } from '../utils/readingQueue';
+import { TriageChips, QueueLine, UpNextCard, CleanupCard, type CleanupRunResult } from './ReadingTriage';
+import { apiPost } from '../services/api';
 
 export type ReadingListLayout = 'list' | 'cards' | 'magazine';
 
@@ -893,6 +896,15 @@ function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, 
     const next = markVisited(id);
     // Null means it was already in the set, so there is nothing to redraw.
     if (next) setVisited(next);
+    // The server-side half of "opened": the stamp Pond cleanup weighs against
+    // a month-old story. Fire-and-forget and idempotent on the row; once per
+    // id per session from here, so a list clicked around doesn't ping every
+    // open. A failure changes nothing visible - the suggestion simply keeps
+    // its current opinion until the next open gets through.
+    if (!openedPinged.current.has(id)) {
+      openedPinged.current.add(id);
+      void apiPost(`/api/v1/reading-list/${id}/opened`, {}).catch(() => {});
+    }
   }
 
   const [expanded, setExpanded] = useState(false);
@@ -916,6 +928,19 @@ function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, 
   // move when you wander off into a folder.
   const pile = useMemo(() => items.filter(i => !i.inLibrary), [items]);
   const filedCount = items.length - pile.length;
+
+  // Which opened-ids this session has already told the server about - see the
+  // stamp inside markOpened. Session-scoped on purpose: a reload re-asks, and
+  // the row's own idempotence is what keeps that honest rather than this set.
+  const openedPinged = useRef(new Set<string>());
+
+  // ── The triage window (pile only) ──
+  // "How long have you got?" packs the pile into the chosen window (see
+  // utils/readingQueue); the room draws that window's head as the up-next card
+  // and its rest below, everything else unchanged underneath. 'all' is no
+  // window at all - the plain list, exactly as it was before the board.
+  const [capacity, setCapacity] = useState('all');
+  const isPile = shelfKey === PILE;
 
   // How many articles sit on each shelf, for the rail. Derived from the loaded
   // items rather than a server count, so an optimistic move retunes the rail in
@@ -1034,6 +1059,54 @@ function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, 
     );
   }, [filtered, ghosts, matchesFilters, shelfKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ── The window's contents ── derived below the list they narrow, because
+  // they are cut FROM it. In a timed window: its members minus the head the
+  // up-next card already shows. Ghosts fall out of timed windows with everyone
+  // else - a placeholder for a story that didn't fit the afternoon you asked
+  // for would be noise wearing an undo.
+  const queue = useMemo(
+    () => isPile && capacity !== 'all' ? buildQueue(pile, capacity) : null,
+    [isPile, capacity, pile],
+  );
+  const queueIds = queue ? new Set(queue.items.map(i => i.id)) : null;
+  const upNextItem = queue?.items[0] ?? null;
+  const drawRows = useMemo(() => {
+    if (!queue || !queueIds) return rows;
+    return rows.filter(r => r.item.id !== upNextItem?.id && queueIds.has(r.item.id));
+  }, [rows, queue, queueIds, upNextItem]);
+
+  // Who cleanup would name: over a month old and never opened, weighed across
+  // the whole pile - the suggestion answers to the pile, not to whatever topic
+  // filter happens to be lit.
+  const stale = useMemo(() => (isPile ? staleCandidates(pile) : []), [isPile, pile]);
+
+  // The bulk run behind the cleanup card: the same per-article archive the
+  // card's own pill commits to, in small waves so a failing middle doesn't
+  // take the run with it, reporting progress as each wave lands. Deliberately
+  // without the ghost-and-undo choreography sixty stories deep - each article
+  // leaves the pile the moment its row updates, and every one stays recoverable
+  // on the Library's Archived shelf.
+  const bulkArchive = useCallback(async (onProgress: (done: number, total: number) => void): Promise<CleanupRunResult> => {
+    let ok = 0;
+    let fail = 0;
+    const CHUNK = 5;
+    for (let i = 0; i < stale.length; i += CHUNK) {
+      const batch = stale.slice(i, i + CHUNK);
+      const settled = await Promise.allSettled(batch.map(it => Promise.resolve(onArchive?.(it.id))));
+      for (const s of settled) { if (s.status === 'fulfilled') ok++; else fail++; }
+      onProgress(Math.min(i + CHUNK, stale.length), stale.length);
+    }
+    return { archived: ok, failed: fail };
+  }, [stale, onArchive]);
+
+  // The up-next card's press: open the way the room opens things (the reader
+  // in-room when that is the setting, a new tab otherwise) and stamp it.
+  function openTriageItem(item: ReadingListItem) {
+    markOpened(item.id);
+    if (articleOpenMode === 'iframe') { setReading(item); return; }
+    window.open(item.url, '_blank', 'noopener');
+  }
+
   // A filter has to go when its last match does, or you're left staring at an
   // empty list with no obvious way out.
   useEffect(() => {
@@ -1080,11 +1153,12 @@ function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, 
     return favoriteDomains.has(siteDomainOf(item.url));
   }, [favoriteDomains]);
 
-  // Over `rows`, not `filtered` - a ghost still occupies its slot, so leaving it
+  // Over `drawRows`, not `filtered` - a ghost still occupies its slot, so leaving it
   // out here would shift every variant below it and reshuffle the page layout,
-  // which is exactly what holding the slot is meant to prevent.
+  // which is exactly what holding the slot is meant to prevent. (And under a
+  // triage window the rows are the window's, so the variants follow them.)
   const variants = layout === 'magazine'
-    ? magazineVariants(rows.map(r => r.item), isFavoriteItem)
+    ? magazineVariants(drawRows.map(r => r.item), isFavoriteItem)
     : null;
 
   // Auto-fetch page title when URL settles
@@ -1419,16 +1493,42 @@ function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, 
         </div>
       )}
 
+      {/* ── The pile's triage chrome ── how long you have, what fits in it,
+          and the one story at its head. Pile only: a Library shelf is a place
+          things were put on purpose, and asking a filing cabinet how much
+          time you've got would be a different kind of rude. */}
+      {isPile && (
+        <>
+          <TriageChips value={capacity} onChange={setCapacity} />
+          {queue && upNextItem && (
+            <>
+              <QueueLine
+                capacityLabel={QUEUE_CAPACITIES.find(c => c.key === capacity)?.label ?? capacity}
+                count={queue.items.length}
+                minutes={queue.totalMinutes}
+              />
+              <UpNextCard
+                item={upNextItem}
+                onArchive={() => requestArchive(upNextItem.id)}
+                onOpen={() => openTriageItem(upNextItem)}
+              />
+            </>
+          )}
+        </>
+      )}
+
       <div className={gridClass}>
-        {rows.length === 0 && !expanded ? (
+        {drawRows.length === 0 && !expanded ? (
           <div className={styles.empty}>
-            {favoritesOnly ? 'No saved articles match your favorite tags.'
+            {queue && queue.items.length === 0
+              ? `Nothing fits in ${QUEUE_CAPACITIES.find(c => c.key === capacity)?.label ?? 'that window'}. Try a wider one.`
+              : favoritesOnly ? 'No saved articles match your favorite tags.'
               : activeTag ? `No articles tagged "${activeTag}".`
               : shelfKey === PILE ? 'Nothing on the pile. Save an article from your feed and it lands here.'
               : shelfKey === libKey(null) ? 'Nothing unsorted. Articles you keep land here until you file them.'
               : `Nothing in ${shelfLabel} yet. File an article here from any Save button.`}
           </div>
-        ) : rows.map(({ item, ghost }, i) => (
+        ) : drawRows.map(({ item, ghost }, i) => (
           <ReadingCard
             key={item.id}
             item={item}
@@ -1457,6 +1557,12 @@ function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, 
           />
         ))}
       </div>
+
+      {/* ── Pond cleanup, at the foot of the pile ── the month-old and the
+          never-opened, named by a tested rule and moved only by two presses. */}
+      {isPile && stale.length > 0 && (
+        <CleanupCard count={stale.length} run={bulkArchive} />
+      )}
 
       {/* closes .modalBody, .modal, .backdrop */}
       </div>
