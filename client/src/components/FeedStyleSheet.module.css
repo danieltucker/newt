@@ -1,0 +1,241 @@
+/* "How should it read?" - the geometry is the board's: a 28px-top-rounded
+   sheet rising from the bottom edge on a phone, centred at wide widths. Every
+   colour is a token; the ember selection ring and ember switches are the
+   board's own, because this sheet is where the app decides what the reader
+   sees, and it says so in the action colour. */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--overlay);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.sheet {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  max-height: min(86vh, 720px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 10px 20px 26px;
+  border-radius: 28px 28px 0 0;
+  background: var(--float-surface);
+  border-top: 1px solid var(--border);
+  outline: none;
+}
+
+/* Wide: the same card stands beside the reader instead of under their thumb. */
+@media (min-width: 700px) {
+  .backdrop { align-items: center; }
+  .sheet {
+    border-radius: 24px;
+    border: 1px solid var(--border);
+    margin-bottom: 4vh;
+  }
+}
+
+.handle {
+  display: block;
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  margin: 0 auto 12px;
+}
+@media (min-width: 700px) {
+  .handle { display: none; }
+}
+
+.close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.close:hover { color: var(--text); }
+
+.title {
+  margin: 0;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+/* ── The four shapes ── */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.styleCard {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 12px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.16s ease;
+}
+
+/* The picked one, ringed in ember - two pixels, no shadow, per the board. */
+.styleOn { border: 2px solid var(--ember); padding: 11px; }
+
+.styleName {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.styleCaption {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ── Wireframes ── */
+.wf {
+  width: 100%;
+  height: 64px;
+  border-radius: 8px;
+  background: var(--bg);
+  padding: 8px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.wfCols { flex-direction: row; gap: 5px; }
+.wfCols > div { flex: 1; display: flex; flex-direction: column; gap: 5px; }
+
+.wfCol { flex: 1; display: flex; flex-direction: column; gap: 5px; }
+
+.wfRail {
+  width: 2px;
+  flex: none;
+  align-self: stretch;
+  background: color-mix(in oklab, var(--accent) 45%, transparent);
+}
+
+.wfBar {
+  display: block;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--accent) 30%, var(--surface2));
+}
+
+.wfBlock { width: 100%; height: 22px; }
+.wfBlockSmall { width: 100%; height: 14px; }
+.wfLineWide { width: 80%; height: 5px; }
+.wfLineHalf { width: 50%; height: 5px; }
+.wfLineFull { width: 90%; height: 5px; }
+.wfLine90 { width: 90%; height: 5px; }
+.wfLine85 { width: 85%; height: 5px; }
+.wfLine80 { width: 80%; height: 5px; }
+.wfLine70 { width: 70%; height: 5px; }
+.wfLine60 { width: 60%; height: 5px; }
+
+/* ── Density ── */
+.zoneLabel {
+  margin-top: 16px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  font-weight: 500;
+  text-transform: uppercase;
+}
+
+.segment {
+  margin-top: 8px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  gap: 4px;
+}
+
+.segBtn {
+  flex: 1;
+  height: 36px;
+  border-radius: 10px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.segOn {
+  background: var(--chip-bg);
+  color: var(--text);
+}
+
+/* ── The three switches ── */
+.toggles { margin-top: 8px; }
+
+.toggleRow {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.toggleLabel { flex: 1; min-width: 0; }
+
+.switch {
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  border: none;
+  position: relative;
+  flex: none;
+  background: var(--border);
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.switchOn { background: var(--ember); }
+
+.knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--muted);
+  transition: transform 0.16s var(--ease-settle), background 0.16s ease;
+}
+
+.switchOn .knob {
+  transform: translateX(18px);
+  background: var(--ember-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch, .knob, .styleCard { transition-duration: 0.01ms; }
+}

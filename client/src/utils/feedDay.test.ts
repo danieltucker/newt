@@ -86,3 +86,28 @@ describe('groupByDay', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 });
+import { timeBandOf, TIME_BAND_LABEL } from './feedDay';
+
+describe('timeBandOf', () => {
+  const atHour = (h: number) => new Date(2026, 11, 18, h, 30).toISOString();
+
+  it('cuts the bands where the day changes, not where the clock ticks', () => {
+    expect(timeBandOf(atHour(4))).toBe('night');   // small hours
+    expect(timeBandOf(atHour(5))).toBe('morning');
+    expect(timeBandOf(atHour(11))).toBe('morning');
+    expect(timeBandOf(atHour(12))).toBe('afternoon');
+    expect(timeBandOf(atHour(16))).toBe('afternoon');
+    expect(timeBandOf(atHour(17))).toBe('evening');
+    expect(timeBandOf(atHour(21))).toBe('evening');
+    expect(timeBandOf(atHour(22))).toBe('night');  // late ones join the quiet
+    expect(timeBandOf(atHour(23))).toBe('night');
+  });
+
+  it('returns null for anything unparseable, and names every band', () => {
+    expect(timeBandOf(null)).toBeNull();
+    expect(timeBandOf('nonsense')).toBeNull();
+    for (const band of ['night', 'morning', 'afternoon', 'evening'] as const) {
+      expect(TIME_BAND_LABEL[band]).toBeTruthy();
+    }
+  });
+});

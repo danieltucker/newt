@@ -1319,3 +1319,254 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* ══ Pond feed styles ════════════════════════════════════════════════════
+   Everything the style switcher and the picker can ask for: the compact
+   density pass, the Mosaic grid and its tiles, the Timeline's rail, the
+   folded "N more from …" run, and the swipe-to-save row under Headlines. */
+
+/* ── Compact density ──
+   The same shapes with less air between them: card padding down a step, list
+   rows tighter, grids closer. Nothing changes size - density is spacing, or
+   it is unreadable at a glance against Comfortable. */
+.dense .card { padding: 10px 14px; }
+.dense .grid { column-gap: 10px; }
+.dense .cardWrap { margin-bottom: 8px; }
+.dense .gridList .card { padding-top: 2px; padding-bottom: 2px; }
+.dense .daySection + .daySection { margin-top: 10px; }
+.dense .feedEnd { padding-top: 32px; padding-bottom: 44px; }
+
+/* ── Mosaic ──
+   Two columns of picture tiles on a phone, three where there is room for
+   them. The tile is image-first: a 4/3 frame, the headline under it, one
+   muted line of provenance. No image falls back to the source's initial on
+   the tinted ground - an even grid whether or not the river brought art. */
+.gridMosaic {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (min-width: 900px) {
+  .gridMosaic { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.tile {
+  margin: 0;
+  min-width: 0;
+}
+
+.tileDim { opacity: var(--dim-read); }
+
+.tileFig,
+.tileFigFallback {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface2);
+  background-image: radial-gradient(color-mix(in oklab, var(--text) 7%, transparent) 1.5px, transparent 1.6px);
+  background-size: 12px 12px;
+}
+
+.tileFigFallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tileFigFallback span {
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 600;
+  font-size: 30px;
+  color: color-mix(in oklab, var(--muted) 80%, transparent);
+}
+
+.tileImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* The unread dot rides the tile's corner - same fern as every other door. */
+.tileDot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--bg) 70%, transparent);
+}
+
+.tileTitle {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 8px;
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 500;
+  font-size: 15.5px;
+  line-height: 1.22;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.tileTitle:hover { color: var(--accent); }
+
+.tileMeta {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A folded run inside the mosaic spans the whole grid - the bar is a seam
+   between days of stories, not another tile. */
+.gridMosaic .clusterBar { grid-column: 1 / -1; }
+
+/* ── Timeline ──
+   The day's hours on a rail: a quiet band label, then rows hanging off a
+   two-pixel line with a stop at each. Bare words only - no cards, no chips -
+   which is what makes this the calmest way through the river. */
+.timeline { padding: 2px 0 8px; }
+
+.tlBand + .tlBand { margin-top: 18px; }
+
+.tlBandLabel {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0 0 8px 2px;
+}
+
+.tlList {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 18px;
+  border-left: 2px solid color-mix(in oklab, var(--accent) 30%, transparent);
+}
+
+.tlItem {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding: 9px 0;
+}
+
+/* The stop on the rail. Sits over the line, keyed to it exactly. */
+.tlDot {
+  position: absolute;
+  left: -24.5px;
+  top: 16px;
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--bg);
+}
+
+.tlDim { opacity: var(--dim-read); }
+.tlDim .tlDot { background: color-mix(in oklab, var(--muted) 60%, transparent); }
+
+.tlBody { min-width: 0; flex: 1; }
+
+.tlTitle {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 500;
+  font-size: 16.5px;
+  line-height: 1.2;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.tlTitle:hover { color: var(--accent); }
+
+.tlMeta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ── The folded run ──
+   "N more from The Verge" - a slim full-width row between the head story and
+   whatever follows, dashed like a promise that the stories are still there. */
+.clusterBar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  margin: 2px 0 12px;
+  border: 1px dashed color-mix(in oklab, var(--text) 22%, transparent);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+
+.clusterBar:hover {
+  color: var(--text);
+  border-color: color-mix(in oklab, var(--text) 38%, transparent);
+}
+
+.clusterBar svg { transition: transform 0.18s var(--ease-settle); }
+.clusterOpen svg { transform: rotate(180deg); }
+
+.gridList .clusterBar { margin: 6px 0; }
+
+/* ── Swipe to save (Headlines rows) ──
+   The ember Save lives UNDER the row and is uncovered by the row shifting
+   sideways - an offset, never a re-layout, so no word clips mid-gesture. The
+   body carries the transition for the spring-back; while dragging it owns
+   neither (the component sets transition:none inline). */
+.swipeWrap {
+  position: relative;
+}
+
+.swipeUnder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 20px;
+  border-radius: 16px;
+  background: var(--ember);
+  color: var(--ember-ink);
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.gridList .swipeUnder { border-radius: 0; }
+
+.swipeBody {
+  position: relative;
+  transition: transform 0.2s var(--ease-settle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swipeBody { transition-duration: 0.01ms; }
+  .clusterBar svg { transition: none; }
+}

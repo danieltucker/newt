@@ -28,6 +28,19 @@ export interface UserSettings {
   bookmarkOpenMode?: 'same-tab' | 'new-tab';
   backgroundGradient?: 'none' | 'aurora' | 'dusk' | 'ocean' | 'midnight' | 'rose';
   rssLayout?: 'list' | 'cards' | 'magazine';
+  // ── Pond feed styles ──
+  // How the Today feed draws itself, per the redesign board: four shapes the
+  // reader picks once and keeps. Absent means the legacy rssLayout above
+  // decides (the client resolves it - see utils/feedStyle); it is written
+  // from then on whenever the style changes.
+  feedStyle?: 'cards' | 'headlines' | 'mosaic' | 'timeline';
+  feedDensity?: 'comfortable' | 'compact';
+  // The picker's three switches. Images and read-dimming default on; grouping
+  // a run of one source into "N more from…" defaults off, because collapsing
+  // things is something a reader asks for, not something imposed on them.
+  feedShowImages?: boolean;
+  feedDimRead?: boolean;
+  feedGroupSource?: boolean;
   readingListLayout?: 'list' | 'cards' | 'magazine';
   siteLayout?: 'list' | 'cards' | 'magazine';
   searchLayout?: 'list' | 'cards' | 'magazine';
@@ -124,7 +137,7 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
 const NOTE_KEYS = ['noteDocs', 'noteFolders', 'noteTreeOrder'] as const;
 
 router.patch('/', async (req: AuthRequest, res: Response): Promise<void> => {
-  const allowed = new Set(['searchEngine', 'searchNewTab', 'theme', 'consoleEnabled', 'notes', 'noteDocs', 'noteFolders', 'noteTreeOrder', 'noteSidebarWidth', 'notesRev', 'articleOpenMode', 'readingListOpenMode', 'bookmarkOpenMode', 'backgroundGradient', 'rssFeedUrls', 'rssFeedPageSize', 'rssLayout', 'readingListLayout', 'siteLayout', 'searchLayout', 'rssEnabled', 'saveArticleMode', 'markReadOnScroll', 'commentsShowPublic', 'commentsDefaultPublic', 'commentsDefaultVisibility', 'commentsSort', 'commentsAutoExpand', 'favoriteTags', 'feedOnboarded', 'aiDepth', 'aiFeedSearch', 'aiShowCost']);
+  const allowed = new Set(['searchEngine', 'searchNewTab', 'theme', 'consoleEnabled', 'notes', 'noteDocs', 'noteFolders', 'noteTreeOrder', 'noteSidebarWidth', 'notesRev', 'articleOpenMode', 'readingListOpenMode', 'bookmarkOpenMode', 'backgroundGradient', 'rssFeedUrls', 'rssFeedPageSize', 'rssLayout', 'feedStyle', 'feedDensity', 'feedShowImages', 'feedDimRead', 'feedGroupSource', 'readingListLayout', 'siteLayout', 'searchLayout', 'rssEnabled', 'saveArticleMode', 'markReadOnScroll', 'commentsShowPublic', 'commentsDefaultPublic', 'commentsDefaultVisibility', 'commentsSort', 'commentsAutoExpand', 'favoriteTags', 'feedOnboarded', 'aiDepth', 'aiFeedSearch', 'aiShowCost']);
   const incoming = req.body as Record<string, unknown>;
 
   // Validate keys

@@ -18,7 +18,8 @@ import { ADMIN_PATH, adminPathFor, type AdminTab } from '../utils/adminUrl';
 import ImportOpmlModal from '../components/ImportOpmlModal';
 import ArticleModal from '../components/ArticleModal';
 import Console from '../components/Console';
-import FeedPanel, { type RssLayout } from '../components/FeedPanel';
+import FeedPanel, { type FeedAppearance } from '../components/FeedPanel';
+import { resolveFeedStyle } from '../utils/feedStyle';
 import FavoritesBand from '../components/FavoritesBand';
 import FeedManagerModal from '../components/FeedManagerModal';
 import FeedOnboarding from '../components/FeedOnboarding';
@@ -259,10 +260,18 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // includes every notes autosave landing (see the note on favoriteTags above).
   // A memoized child only skips when every prop is referentially equal.
   const handleManageFeeds = useCallback(() => setShowFeedManager(true), []);
-  const handleFeedLayoutChange = useCallback(
-    (l: RssLayout) => { void updateSetting({ rssLayout: l }); },
-    [updateSetting],
-  );
+  // The river's chosen shape, resolved once: the picker's keys when a reader
+  // has picked, the legacy rssLayout translated until then (see utils/
+  // feedStyle). One bundle so the panel and the sheet can't disagree about
+  // what is on.
+  const feedAppearance = useMemo<FeedAppearance>(() => ({
+    style: resolveFeedStyle({ feedStyle: settings.feedStyle, rssLayout: settings.rssLayout }),
+    density: settings.feedDensity ?? 'comfortable',
+    showImages: settings.feedShowImages !== false,
+    dimRead: settings.feedDimRead !== false,
+    groupSource: settings.feedGroupSource === true,
+    onChange: patch => { void updateSetting(patch); },
+  }), [settings.feedStyle, settings.rssLayout, settings.feedDensity, settings.feedShowImages, settings.feedDimRead, settings.feedGroupSource, updateSetting]);
   const handleReadingLayoutChange = useCallback(
     (l: ReadingListLayout) => { void updateSetting({ readingListLayout: l }); },
     [updateSetting],
@@ -1395,8 +1404,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 pageSize={settings.rssFeedPageSize ?? 10}
                 feedsFailed={feedsFailed}
                 onRetryFeeds={reloadFeeds}
-                layout={settings.rssLayout ?? 'magazine'}
-                onLayoutChange={handleFeedLayoutChange}
+                appearance={feedAppearance}
                 markReadOnScroll={settings.markReadOnScroll !== false}
                 onUnreadCountsChange={applyUnreadCounts}
                 commentPrefs={commentPrefs}

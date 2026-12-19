@@ -31,6 +31,35 @@ export interface DayGroup<T> {
   items: T[];
 }
 
+/**
+ * The hours inside a day, for the Timeline style. Four bands, cut where people
+ * actually experience the day changing rather than where the clock ticks:
+ * Night holds the small hours and late ones together (a 01:00 story and a
+ * 23:00 one belong to the same quiet), Morning ends at noon, Afternoon runs
+ * through the working stretch, Evening covers dusk till the sky goes.
+ */
+export type TimeBand = 'night' | 'morning' | 'afternoon' | 'evening';
+
+export const TIME_BAND_LABEL: Record<TimeBand, string> = {
+  night: 'Night',
+  morning: 'Morning',
+  afternoon: 'Afternoon',
+  evening: 'Evening',
+};
+
+/** Which band an instant falls in, on the reader's clock. Null for nothing
+    parseable - callers park those wherever their shape puts "someday". */
+export function timeBandOf(value: string | null | undefined): TimeBand | null {
+  const d = parseDate(value);
+  if (!d) return null;
+  const h = d.getHours();
+  if (h < 5) return 'night';
+  if (h < 12) return 'morning';
+  if (h < 17) return 'afternoon';
+  if (h < 22) return 'evening';
+  return 'night';
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 

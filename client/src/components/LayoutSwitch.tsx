@@ -36,6 +36,33 @@ export function MagazineIcon() {
   );
 }
 
+// ── Pond feed-style icons ──
+// Two more shapes for the redesigned switcher, drawn in the same 14-unit
+// vocabulary: Mosaic is the two-column picture grid, Timeline a rail with the
+// stops hanging off it. Cards and Headlines keep CardsIcon and ListIcon -
+// four squares and three lines were already saying those words.
+export function MosaicIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4">
+      <rect x="1" y="1" width="5.2" height="7.4" rx="1.2" />
+      <rect x="7.8" y="1" width="5.2" height="4.6" rx="1.2" />
+      <rect x="1" y="10" width="5.2" height="3" rx="1.2" />
+      <rect x="7.8" y="7.2" width="5.2" height="5.8" rx="1.2" />
+    </svg>
+  );
+}
+
+export function TimelineIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+      <path d="M3 1.5v11" />
+      <circle cx="3" cy="4" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="3" cy="9.5" r="1.1" fill="currentColor" stroke="none" />
+      <path d="M6 4h6.5M6 9.5h4.5" />
+    </svg>
+  );
+}
+
 interface Props<T extends string> {
   value: T;
   options: LayoutOption<T>[];
