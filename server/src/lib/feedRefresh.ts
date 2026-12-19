@@ -329,6 +329,17 @@ function refreshOne(feed: RefreshableFeed): Promise<void> {
   return p;
 }
 
+/**
+ * The hand-crank for one feed, right now - what the admin panel's Retry calls.
+ * Same primitive the scheduler pools through, so every guarantee travels with
+ * it: the in-flight map above collapses double-presses into one fetch, the DB
+ * claim guards across processes, and whichever outcome lands still ends in
+ * noteSuccess or noteFailure, so the health rows and the fetch log stay true no
+ * matter who cranked it. Resolves when the attempt has been recorded; whether
+ * it SUCCEEDED is the row's business afterwards.
+ */
+export const retryFeedNow = refreshOne;
+
 async function doRefresh(feed: RefreshableFeed): Promise<void> {
   const now = new Date();
   if (!(await claimFeed(feed, now))) return; // disabled, or another process has it

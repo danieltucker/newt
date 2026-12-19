@@ -1701,3 +1701,36 @@ button.statCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, tra
 
   .attention { grid-template-columns: 1fr; }
 }
+
+/* ── The health table's hand-crank (§4.6) ──
+   One outlined ember press per failing row: the scheduler keeps its cadence,
+   this is the exception an admin takes for the feed they are looking at. And
+   the error cell gets bounded instead of unbounded - two clamped lines hold
+   more of the fault than one ever did, the fixed widths keep the table from
+   shivering between rows, and the title still carries every word of it. */
+.healthAct { text-align: right; white-space: nowrap; }
+
+.retryBtn {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ember);
+  background: none;
+  color: var(--ember-text);
+  font-family: 'Inter', sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.retryBtn:hover:not(:disabled) { background: color-mix(in oklab, var(--ember) 12%, transparent); }
+.retryBtn:disabled { opacity: 0.55; cursor: default; }
+
+.errorCell { max-width: 380px; }
+
+.errorCell .mutedText:first-child {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

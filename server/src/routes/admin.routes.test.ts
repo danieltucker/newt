@@ -335,3 +335,50 @@ describe('GET /api/v1/admin/audit', () => {
     expect(arg.where.OR).toBeUndefined();
   });
 });
+
+// ── The health table's hand-crank ─────────────────────────────────────────────
+// retryFeedNow is mocked out here so the test asserts the ROUTE's contract -
+// lookup, crank, read-back - without a single network byte leaving. The fetch
+// primitive itself carries its own guarantees (in-flight collapse, DB claim,
+// noteSuccess/noteFailure), tested where it lives.
+vi.mock('../lib/feedRefresh', async () => {
+  const actual = await vi.importActual<typeof import('../lib/feedRefresh')>('../lib/feedRefresh');
+  return { ...actual, retryFeedNow: vi.fn(async () => undefined) };
+});
+
+import { retryFeedNow } from '../lib/feedRefresh';
+
+describe('POST /admin/feeds/:id/retry', () => {
+  beforeEach(() => {
+    signedIn();
+    vi.mocked(retryFeedNow).mockClear();
+  });
+
+  it('cranks the scheduler primitive and reads the row back after', async () => {
+    // The route makes exactly three findUnique calls in order: the existence
+    // and status read, the columns-to-fetch read, and the post-attempt read.
+    // A sequence of Once-responses says all three without guessing shapes.
+    prismaMock.feed.findUnique
+      .mockResolvedValueOnce({ id: 'f1', title: 'Broken Feed', consecutiveFailures: 7, lastError: 'HTTP 403', lastErrorAt: AT, lastSuccessAt: null })
+      .mockResolvedValueOnce({ id: 'f1', fetchUrl: 'https://x.example/feed', lastCheckedAt: AT, etag: null, lastModified: null })
+      .mockResolvedValueOnce({ id: 'f1', title: 'Broken Feed', consecutiveFailures: 0, lastError: null, lastErrorAt: null, lastSuccessAt: new Date('2026-12-19T00:00:00Z') });
+
+    const res = await request(app).post('/api/v1/admin/feeds/f1/retry').set(auth);
+
+    expect(res.status).toBe(200);
+    expect(retryFeedNow).toHaveBeenCalledTimes(1);
+    const cranked = vi.mocked(retryFeedNow).mock.calls[0][0];
+    expect(cranked).toMatchObject({ id: 'f1', fetchUrl: 'https://x.example/feed' });
+    // The response carries the post-attempt shape the client updates in place.
+    expect(res.body.feed).toMatchObject({ id: 'f1', consecutiveFailures: 0, alerting: false });
+  });
+
+  it('answers 404 for a feed that isn’t there, without cranking anything', async () => {
+    prismaMock.feed.findUnique.mockResolvedValue(null);
+
+    const res = await request(app).post('/api/v1/admin/feeds/nope/retry').set(auth);
+
+    expect(res.status).toBe(404);
+    expect(retryFeedNow).not.toHaveBeenCalled();
+  });
+});

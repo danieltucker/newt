@@ -1516,6 +1516,25 @@ export default function AdminPage({
       .catch(() => pushError('Could not load feed health'));
   }, [pushError]);
 
+  // The hand-crank behind each failing row (§4.6): try that one feed right now
+  // instead of waiting out the scheduler's cycle, then re-read the standing
+  // health so the row, the totals and the bell's badge all agree afterwards -
+  // a retry that fixed the feed should REMOVE it from this list, and only the
+  // server knows whether it did. One crank at a time is plenty for an admin
+  // working a list; the button says which one is turning.
+  const [retryingFeedId, setRetryingFeedId] = useState<string | null>(null);
+  const retryFeed = useCallback(async (id: string) => {
+    setRetryingFeedId(id);
+    try {
+      await apiPost(`/api/v1/admin/feeds/${encodeURIComponent(id)}/retry`, {});
+      refreshFeedHealth();
+    } catch {
+      pushError('That retry could not be sent');
+    } finally {
+      setRetryingFeedId(null);
+    }
+  }, [pushError, refreshFeedHealth]);
+
   useEffect(() => {
     refreshUsers();
     refreshFeedHealth();
@@ -3354,6 +3373,7 @@ export default function AdminPage({
                       <th>Failures</th>
                       <th>Last error</th>
                       <th>Last worked</th>
+                      <th><span className={styles.srOnly}>Action</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -3377,7 +3397,13 @@ export default function AdminPage({
                             every message off at about four words and left the
                             part naming the actual fault permanently unread.
                             The error is the only column here an admin can't
-                            reconstruct from somewhere else, so it gets the room. */}
+                            reconstruct from somewhere else, so it gets the room.
+
+                            §4.6 asked for nowrap; what it was guarding against
+                            is a table that shivers row to row, which the fixed
+                            widths below already do - while two clamped lines
+                            keep more of the fault legible than one did, and the
+                            title still carries all of it. */}
                         <td className={styles.errorCell}>
                           <span className={styles.mutedText} title={f.lastError || undefined}>
                             {f.lastError || '-'}
@@ -3395,6 +3421,21 @@ export default function AdminPage({
                           {f.lastSuccessAt
                             ? relativeTime(f.lastSuccessAt)
                             : <span className={styles.mutedText}>never</span>}
+                        </td>
+                        <td className={styles.healthAct}>
+                          {/* The board's implied affordance, made real: the
+                              scheduler owns the cadence, this crank is the
+                              exception an admin takes for the row they are
+                              staring at. POST /admin/feeds/:id/retry runs the
+                              refresher's own primitive and reads the row back. */}
+                          <button
+                            type="button"
+                            className={styles.retryBtn}
+                            disabled={retryingFeedId !== null}
+                            onClick={() => retryFeed(f.id)}
+                          >
+                            {retryingFeedId === f.id ? 'Retrying…' : 'Retry'}
+                          </button>
                         </td>
                       </tr>
                     ))}

@@ -18,7 +18,7 @@ import { FEED_LOG_RETENTION_DAYS } from '../lib/feedLog';
 import { FEED_FAILURE_ALERT_THRESHOLD } from '../lib/adminAlerts';
 import { canonicalFeedKey } from '../lib/feedUtils';
 import { DEMAND_WINDOW_MS } from '../lib/feedScheduler';
-import { FEED_FAILURE_DISABLE_THRESHOLD } from '../lib/feedRefresh';
+import { FEED_FAILURE_DISABLE_THRESHOLD, retryFeedNow } from '../lib/feedRefresh';
 import {
   normalizeBlockPattern, applyBlockRule, invalidateBlockCache, feedsBlockedByNoRule,
   blockedRuleFor, ruleMatchesHost, hostOf, MAX_BLOCK_NOTE,
@@ -1590,6 +1590,50 @@ async function feedAction(
 router.post('/feeds/:id/disable', (req: AuthRequest, res) => feedAction(req, res, 'disable'));
 router.post('/feeds/:id/enable', (req: AuthRequest, res) => feedAction(req, res, 'enable'));
 router.delete('/feeds/:id', (req: AuthRequest, res) => feedAction(req, res, 'delete'));
+
+// POST /api/v1/admin/feeds/:id/retry — the health table's per-row hand-crank.
+// A failing feed waits up to a full scheduler cycle for its next turn; an admin
+// staring at the row wants the attempt NOW, and the answer with it. The fetch
+// itself is the scheduler's own primitive (retryFeedNow), so this route adds no
+// fetching logic of its own - only the lookup, the crank, and the row read back
+// afterwards so the client can update the line without refetching the list.
+router.post('/feeds/:id/retry', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const SELECT = {
+      id: true, title: true, consecutiveFailures: true,
+      lastError: true, lastErrorAt: true, lastSuccessAt: true,
+    } as const;
+    const before = await prisma.feed.findUnique({ where: { id: req.params.id }, select: SELECT });
+    if (!before) { res.status(404).json({ error: 'Not found' }); return; }
+
+    // refreshOne takes the columns doRefresh needs; lastCheckedAt/etag/
+    // lastModified come along because the same row already carries them.
+    const fetchable = await prisma.feed.findUnique({
+      where: { id: req.params.id },
+      select: { id: true, fetchUrl: true, lastCheckedAt: true, etag: true, lastModified: true },
+    });
+    if (!fetchable) { res.status(404).json({ error: 'Not found' }); return; }
+
+    await retryFeedNow(fetchable);
+
+    const after = await prisma.feed.findUnique({ where: { id: req.params.id }, select: SELECT });
+    res.json({
+      feed: after && {
+        id: after.id,
+        url: fetchable.fetchUrl,
+        title: after.title,
+        consecutiveFailures: after.consecutiveFailures,
+        lastError: after.lastError,
+        lastErrorAt: after.lastErrorAt,
+        lastSuccessAt: after.lastSuccessAt,
+        alerting: after.consecutiveFailures >= FEED_FAILURE_ALERT_THRESHOLD,
+      },
+    });
+  } catch (err) {
+    logger.error(err, 'Admin feed retry error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
 
 // GET /api/v1/admin/feeds/log?cursor=&outcome=&feedId=&q=
 //
