@@ -17,7 +17,6 @@ import LayoutSwitch, { ListIcon, CardsIcon, MagazineIcon } from './LayoutSwitch'
 import FeedFilterBar, { FilterGroup } from './FeedFilterBar';
 import TagChip from './TagChip';
 import SaveButton from './SaveButton';
-import MobileFilterSheet from './MobileFilterSheet';
 // The Save menu's destinations, out in utils since the search results offer the
 // same button - see the note there.
 import { destinationsFor, READING_LIST_DEST } from '../utils/saveDestinations';
@@ -136,24 +135,10 @@ interface Props {
       a topic in the filter bar. The feed has no whole-list editor of its own
       any more; the Topic list is where you curate favourites now. */
   onToggleFavoriteTag?: (tag: string) => void;
-  /**
-   * The phone dock's … sheet is open. On a phone the filter bar is hidden at
-   * the top of the feed and its contents live in the sheet instead, one
-   * thumb-reach away behind the dock's … - see MobileDock in NewTabPage. The
-   * bar and the sheet are the same control in two places, never two controls:
-   * one state, one set of groups, drawn once at a time.
-   */
-  mobileFiltersOpen?: boolean;
-  /** Dismiss the sheet - backdrop tap or its own close control. */
-  onMobileFiltersClose?: () => void;
-  /**
-   * How far the reader has moved from the top of the page, window or pager:
-   * on a phone in focus mode the cards scroll inside the pager's own port
-   * and the window barely moves at all, so neither scroll alone answers the
-   * question. The phone dock's reading-list button is keyed to this - it
-   * animates in once its launcher in the page has scrolled away.
-   */
-  onScrollAway?: (away: boolean) => void;
+  /** Opens the Notes console. The phone tab bar has no Notes door of its own
+      (the board gives it five slots and none is notes), so the filter strip's
+      tail carries one - see .notesTrigger in the stylesheet. */
+  onOpenNotes?: () => void;
 }
 
 function relativeDate(s: string | null): string {
@@ -295,7 +280,7 @@ export function magazineVariants(articles: FeedArticle[]): MagVariant[] {
 // on this set, and a fresh empty one every render would re-run it every render.
 const NO_SAVED_KEYS: Set<string> = new Set();
 
-function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, feedsFailed = false, onRetryFeeds, layout = 'magazine', onLayoutChange, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, onOpenSite, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite, mobileFiltersOpen = false, onMobileFiltersClose, onScrollAway }: Props) {
+function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, feedsFailed = false, onRetryFeeds, layout = 'magazine', onLayoutChange, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, onOpenSite, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite, onOpenNotes }: Props) {
   const [readIds, setReadIds]           = useState<Set<string>>(new Set());
   const [articles, setArticles]         = useState<FeedArticle[]>([]);
   const [total, setTotal]               = useState(0);
@@ -887,27 +872,11 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     };
   }, [markReadOnScroll, sweepRead, articles]);
 
-  // How far the reader has moved from the top of the page. The window is the
-  // only scrollport there is now that the phone pager is gone, so it is the
-  // only thing worth watching. The phone dock's reading-list button is keyed
-  // to this; see onScrollAway in NewTabPage.
-  useEffect(() => {
-    let queued = false;
-    const update = () => {
-      queued = false;
-      onScrollAway?.(window.scrollY > 40);
-    };
-    const onScroll = () => {
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-    };
-  }, [onScrollAway]);
+  // How far the reader has moved from the top of the page used to be watched
+  // here, for the dock's fold-on-scroll. The tab bar replaced the dock and does
+  // not fold - see PondTabBar - so the watcher went with it. Phase 3 of the
+  // redesign brings a scroll signal back for the collapsing header; when it
+  // does, this is where it belongs.
 
   // Don't lose queued ids to a tab close or a panel going away. Deliberately
   // NOT keyed on the category/site filters any more: a scope switch discards
@@ -1296,35 +1265,29 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
         <>
           {manageBtnNode}
           {layoutNode}
+          {/* Phone-only by stylesheet: on wide screens the corner newt button
+              owns this door, and a second one would be two controls for one
+              place. See the prop's note. */}
+          {onOpenNotes && (
+            <button type="button" className={styles.notesTrigger} onClick={onOpenNotes} aria-label="Notes">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <path d="M14 2v6h6M9 13h6M9 17h4" />
+              </svg>
+            </button>
+          )}
         </>
       }
     />
   );
 
-  // The bar at the top of the feed. On a phone it is hidden (see .topFilters
-  // in the stylesheet): there, the same groups render stacked inside the
-  // dock's sheet - one model, two renderings, so the filter state is never
-  // two states.
+  // The bar at the top of the feed, at every width. It hid on phones for a
+  // while and handed its contents to the dock's sheet; the Pond tab bar has no
+  // sheet, so the strip - built to fold and glyph down to narrow widths - is
+  // the phone's filter surface again until phase 3's source-chip row replaces
+  // it outright.
   const controlBar = (
     <div className={styles.topFilters}>{filterBar}</div>
-  );
-
-  // The phone dock's … opens the sheet: everything the bar holds - unread and
-  // mark-all-read, every group, the layout switch, manage feeds - stacked for
-  // a phone instead of folded into a row. One model, two renderings; see the
-  // component for why the second one exists.
-  const mobileFilters = (
-    <MobileFilterSheet
-      open={mobileFiltersOpen}
-      onClose={onMobileFiltersClose ?? (() => undefined)}
-      groups={filterGroups}
-      unread={markReadOnScroll
-        ? { count: unreadTotal, active: unreadOnly, onToggle: toggleUnreadOnly }
-        : undefined}
-      markAllRead={markAllRead}
-      layout={layoutNode}
-      manageFeeds={manageBtnNode}
-    />
   );
 
   // What has landed since this page was drawn, and the only thing that puts it
@@ -1363,7 +1326,6 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   if (loading) return (
     <div className={styles.wrap}>
       {controlBar}
-      {mobileFilters}
       <div className={styles.status}><span className={styles.spinner} /> Fetching feeds…</div>
     </div>
   );
@@ -1371,7 +1333,6 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   if (error) return (
     <div className={styles.wrap}>
       {controlBar}
-      {mobileFilters}
       <div className={styles.statusError}>{error}</div>
     </div>
   );
@@ -1384,7 +1345,6 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   if (subscriptions.length === 0) return (
     <div className={styles.wrap}>
       {controlBar}
-      {mobileFilters}
       <div className={styles.emptyPitch}>
         {feedsFailed ? (
           <>
@@ -1412,7 +1372,6 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   if (articles.length === 0) return (
     <div className={styles.wrap}>
       {controlBar}
-      {mobileFilters}
       {/* Worth showing here above all: "nothing yet" plus a count of what has
           since arrived is the one empty state with an answer in it. */}
       {newBanner}
@@ -1472,7 +1431,6 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   return (
     <div className={styles.wrap}>
       {controlBar}
-      {mobileFilters}
       {newBanner}
       {floatingRefresh}
 

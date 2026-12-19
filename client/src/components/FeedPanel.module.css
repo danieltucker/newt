@@ -211,12 +211,12 @@
    for refetching to mean anything - see PAGE_STALE_MS in FeedPanel.tsx for why
    this is not a toolbar button.
 
-   Bottom *centre* specifically: the bottom edge belongs to its floaters
-   already - the dock holds the left corner and back-to-top the right one on a
-   phone (see MobileDock and BackToTop modules), and centre is the one line no
-   corner control reaches. Same glass as those, and the same --z-page-float
-   band - above the page, below every modal, since a reader open over the top
-   of this has nothing to do with it. */
+   Bottom *centre* specifically: the bottom edge belongs to other things
+   already - back-to-top holds the right corner on a phone (see its module),
+   and centre is the one line no corner control reaches. Same glass as those,
+   and the same --z-page-float band - above the page, below every modal, since
+   a reader open over the top of this has nothing to do with it. On a phone it
+   rides above the tab bar's zone rather than over it - see the phone block. */
 .floatingRefresh {
   position: fixed;
   bottom: calc(24px + env(safe-area-inset-bottom, 0px));
@@ -1007,11 +1007,9 @@
    and everything in the card had to shrink to fit it. A single column gives the
    headline the whole screen, which is what makes the type below usable. */
 @media (max-width: 620px) {
-  /* The bar at the top of the feed is gone on a phone: its contents live in
-     the dock's sheet (see mobileFilters in FeedPanel.tsx), one thumb-reach
-     away instead of a thumb-stretch away. The pager's math above drops it
-     from the chrome, and the cards take the room. */
-  .topFilters { display: none; }
+  /* Above the tab bar's zone, not over it: --dock-h is the strip's height and
+     the air under it, published by PondTabBar. */
+  .floatingRefresh { bottom: calc(var(--dock-h, 64px) + 26px + env(safe-area-inset-bottom, 0px)); }
 
   .grid { columns: 1; column-width: auto; }
 
@@ -1211,3 +1209,34 @@
    nothing to clip. See the note at the top of FeedPanel.tsx before reintroducing
    a snap unit.
  */
+
+/* ── The strip's notes door, phones only ──
+   The board's tab bar has five slots and none of them is Notes; the corner newt
+   button (desktop) keeps that door on wide screens. On a phone the filter strip
+   is the one always-present control row, so its tail carries the console - one
+   square in the same control family as the manage and layout controls beside
+   it. Hidden from 621px up, where NewtButton takes over. */
+.notesTrigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ctl-h);
+  min-width: var(--ctl-h);
+  padding: 0 8px;
+  border-radius: var(--ctl-r);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+
+.notesTrigger:hover,
+.notesTrigger:focus-visible {
+  color: var(--text);
+  border-color: color-mix(in oklab, var(--text) 30%, transparent);
+}
+
+@media (min-width: 621px) {
+  .notesTrigger { display: none; }
+}

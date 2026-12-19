@@ -64,6 +64,15 @@
   /* Dots and fills that are not buttons. On dark there is only one fern, so
      this is the accent; on light the sheet splits them (see below). */
   --fern-fill: #9BCB5E;
+  /* Chip and selected-chip fills: what the design puts behind an active nav
+     row or a filter chip that is on (#243327), one step above --surface2 so
+     a selection reads as a chip rather than as more panel. */
+  --chip-bg: #243327;
+  /* The floating nav surfaces - the phone tab bar and anything else parked
+     over scrolling content. A touch above --surface in the dark theme so the
+     pill separates from cards sliding under it without a shadow doing the
+     work; white in light, where the page is lighter than any card could be. */
+  --float-surface: #1B261E;
   /* The mark: fern on dark. NewtMark.tsx fills itself with this, which is why
      the component ships one geometry per cut instead of dark/light pairs. */
   --mark: #9BCB5E;
@@ -162,6 +171,11 @@
   --ember: #FF8A3D;
   --ember-ink: #1A0E05;
   --ember-text: #B84E06;
+  /* The design's one light chip fill - the same #E8EBDD its tag chips wear. */
+  --chip-bg: #E8EBDD;
+  /* White in light: the ground (#F6F5EE) is warmer than a card, so a white
+     pill still separates from the page beneath it. */
+  --float-surface: #FFFFFF;
   /* The mark: the sheet's light fern. */
   --mark: #3F6B14;
 

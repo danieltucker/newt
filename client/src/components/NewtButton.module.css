@@ -39,10 +39,11 @@
   align-items: flex-start;
 }
 
-/* No phone rules any more: on a phone this button does not exist at all -
-   the bottom dock (see MobileDock) is the phone's entrance to notes and the
-   things around them, and a button that is never rendered needs no rules for
-   the width it is never at. The corner corner-button below is desktop's. */
+/* No phone rules any more: on a phone this button does not exist at all - the
+   tab bar owns the bottom edge and the filter strip's tail carries the notes
+   door (see PondTabBar and FeedPanel) - and a button that is never rendered
+   needs no rules for the width it is never at. The corner corner-button below
+   is desktop's. */
 
 /* Mid-drag: the wrapper follows the pointer, so left/top are set inline and the
    button is centred under the finger. Everything else is closed while this is
