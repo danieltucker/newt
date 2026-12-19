@@ -73,6 +73,11 @@
      pill separates from cards sliding under it without a shadow doing the
      work; white in light, where the page is lighter than any card could be. */
   --float-surface: #1B261E;
+  /* Read items dim and stay put: the sheet's 0.62 on dark. The light value is
+     gentler (0.85) because dimming against near-white eats less contrast than
+     dimming against near-black - the same opacity would look *more* faded in
+     light, not less. */
+  --dim-read: 0.62;
   /* The mark: fern on dark. NewtMark.tsx fills itself with this, which is why
      the component ships one geometry per cut instead of dark/light pairs. */
   --mark: #9BCB5E;
@@ -176,6 +181,9 @@
   /* White in light: the ground (#F6F5EE) is warmer than a card, so a white
      pill still separates from the page beneath it. */
   --float-surface: #FFFFFF;
+  /* See the dark block: dimming reads stronger on paper than on pitch, so
+     already-read items lose less of themselves here. */
+  --dim-read: 0.85;
   /* The mark: the sheet's light fern. */
   --mark: #3F6B14;
 

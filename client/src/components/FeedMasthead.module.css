@@ -1,0 +1,57 @@
+/* The feed's face. Geometry is the board's: a letterspaced date eyebrow in
+   muted caps over one Fraunces line, and a two-pixel fern rule pinned under
+   the shell bar. Everything else about it - sizes at phone width, the greeting
+   without a name - is what falls out of those two facts. */
+
+.masthead {
+  padding: 26px 0 18px;
+}
+
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.greeting {
+  margin: 4px 0 0;
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 500;
+  font-size: clamp(26px, 4vw, 34px);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--text);
+}
+
+/* ── The progress rule ──
+   Pinned under the shell bar, above both sticky strips: calc(z-sticky + 1)
+   puts it over the bar's own lower edge and over the filter strip's top, which
+   is exactly the seam the board draws the line in. It is not a new band - it
+   belongs to this one pairing of surfaces and nowhere else. */
+.progress {
+  position: fixed;
+  top: calc(var(--shellbar-h, 56px) - 1px);
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: calc(var(--z-sticky) + 1);
+  pointer-events: none;
+}
+
+.progressFill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.12s linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progressFill { transition: none; }
+}
+
+/* Phone: the board's 20px side rhythm, applied where the column has none of
+   its own to give. */
+@media (max-width: 620px) {
+  .masthead { padding: 20px 20px 14px; }
+}

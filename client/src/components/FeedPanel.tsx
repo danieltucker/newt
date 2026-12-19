@@ -26,6 +26,8 @@ import { encodeFavorites, decodeFavorites, currentFavorites, favoritesOptions } 
 import { hideWithoutMovingThePage } from '../utils/scrollAnchor';
 import { saveCountLabel } from '../utils/saveCount';
 import { track, hostOf } from '../utils/analytics';
+import { groupByDay } from '../utils/feedDay';
+import NewtMark from './NewtMark';
 import styles from './FeedPanel.module.css';
 
 export type RssLayout = 'list' | 'cards' | 'magazine';
@@ -139,6 +141,11 @@ interface Props {
       (the board gives it five slots and none is notes), so the filter strip's
       tail carries one - see .notesTrigger in the stylesheet. */
   onOpenNotes?: () => void;
+  /** Opens the reading-list room from the end-of-feed card. Absent off the
+      signed-in shell (the public front page has no pile to open). */
+  onOpenReadingList?: () => void;
+  /** The pile's size, printed on that card's button when there is one. */
+  readingCount?: number;
 }
 
 function relativeDate(s: string | null): string {
@@ -280,7 +287,7 @@ export function magazineVariants(articles: FeedArticle[]): MagVariant[] {
 // on this set, and a fresh empty one every render would re-run it every render.
 const NO_SAVED_KEYS: Set<string> = new Set();
 
-function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, feedsFailed = false, onRetryFeeds, layout = 'magazine', onLayoutChange, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, onOpenSite, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite, onOpenNotes }: Props) {
+function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, feedsFailed = false, onRetryFeeds, layout = 'magazine', onLayoutChange, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, onOpenSite, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite, onOpenNotes, onOpenReadingList, readingCount }: Props) {
   const [readIds, setReadIds]           = useState<Set<string>>(new Set());
   const [articles, setArticles]         = useState<FeedArticle[]>([]);
   const [total, setTotal]               = useState(0);
@@ -1428,46 +1435,80 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
       : a);
   const variants = layout === 'magazine' ? magazineVariants(withFavorites) : null;
 
+  // The river cut into days. Each day is its own section with its own divider
+  // and its own grid, because dividers cannot live inside the grids: the cards
+  // layout flows through CSS columns, where an interleaved element would join
+  // whichever column happened to be shortest mid-list. Section-per-day keeps
+  // every layout intact - and reads better than it costs, because a day is a
+  // coherent block of the river anyway. The index rides along so the magazine
+  // variants keep their global rhythm rather than restarting per day.
+  const dayGroups = groupByDay(
+    withFavorites.map((article, index) => ({ article, index })),
+    entry => entry.article.pubDate,
+  );
+
   return (
     <div className={styles.wrap}>
       {controlBar}
       {newBanner}
       {floatingRefresh}
 
-      <div className={gridClass}>
-        {displayed.length === 0 ? (
-          <div className={styles.status} style={{ opacity: 0.45 }}>
-            {unreadOnly ? 'Nothing unread here - everything on this page has been read.'
-              : 'No articles match these filters.'}
+      {displayed.length === 0 && (
+        <div className={styles.status} style={{ opacity: 0.45 }}>
+          {unreadOnly ? 'Nothing unread here - everything on this page has been read.'
+            : 'No articles match these filters.'}
+        </div>
+      )}
+      {dayGroups.map(group => (
+        <section key={group.key} className={styles.daySection}>
+          <h2 className={styles.dayLabel}>{group.label}</h2>
+          <div className={gridClass}>
+            {group.items.map(({ article: a, index }) => (
+              <ArticleCard
+                key={a.id}
+                article={a}
+                variant={variants?.[index]}
+                isNew={markReadOnScroll && !readIds.has(a.id)}
+                read={readIds.has(a.id)}
+                saved={isSaved(a.link)}
+                cardRef={markReadOnScroll ? observeCard : undefined}
+                onSave={handleSave}
+                onUnsave={onUnsaveArticle ? handleUnsave : undefined}
+                readingFolders={readingFolders}
+                onCreateFolder={onCreateFolder}
+                commentCount={commentCounts[a.link] ?? 0}
+                saveCount={saveCounts[a.link] ?? 0}
+                onOpenReader={openReader}
+                onOpenLink={openLinkMarkRead}
+                onViewProfile={onViewProfile}
+                onOpenSite={onOpenSite}
+                onAsk={onAsk}
+                favHits={favHits.get(a.id)}
+                favoriteTags={favoriteTags}
+                onToggleFavoriteTag={onToggleFavoriteTag}
+                onToggleFavoriteSite={toggleFavoriteSite}
+              />
+            ))}
           </div>
-        ) : withFavorites.map((a, i) => (
-          <ArticleCard
-            key={a.id}
-            article={a}
-            variant={variants?.[i]}
-            isNew={markReadOnScroll && !readIds.has(a.id)}
-            read={readIds.has(a.id)}
-            saved={isSaved(a.link)}
-            cardRef={markReadOnScroll ? observeCard : undefined}
-            onSave={handleSave}
-            onUnsave={onUnsaveArticle ? handleUnsave : undefined}
-            readingFolders={readingFolders}
-            onCreateFolder={onCreateFolder}
-            commentCount={commentCounts[a.link] ?? 0}
-            saveCount={saveCounts[a.link] ?? 0}
-            onOpenReader={openReader}
-            onOpenLink={openLinkMarkRead}
-            onViewProfile={onViewProfile}
-            onOpenSite={onOpenSite}
-            onAsk={onAsk}
-            favHits={favHits.get(a.id)}
-            favoriteTags={favoriteTags}
-            onToggleFavoriteTag={onToggleFavoriteTag}
-            onToggleFavoriteSite={toggleFavoriteSite}
-          />
-        ))}
-      </div>
+        </section>
+      ))}
       {loadMoreBlock}
+
+      {/* The end of the river, said plainly. Only over a river with cards in
+          it: an empty or filtered-to-nothing page keeps its own words above
+          and says nothing twice. */}
+      {!hasMore && displayed.length > 0 && (
+        <div className={styles.feedEnd}>
+          <NewtMark variant="full" className={styles.endMark} />
+          <div className={styles.endTitle}>That&rsquo;s everything.</div>
+          <div className={styles.endText}>The pond is still. Go outside, or work on that reading list.</div>
+          {onOpenReadingList && (
+            <button type="button" className={styles.endBtn} onClick={onOpenReadingList}>
+              Open reading list{readingCount ? ` · ${readingCount}` : ''}
+            </button>
+          )}
+        </div>
+      )}
 
       {reading && (
         <ArticleDetailModal
@@ -1627,6 +1668,8 @@ export const ArticleCard = memo(function ArticleCard({ article, variant, isNew, 
   const wrapClass = [
     styles.cardWrap,
     isNew ? styles.unread : '',
+    // Read cards dim and stay put - the receipt is the fading, not a move.
+    read ? styles.readCard : '',
     variant === 'feature' ? styles.featureWrap : '',
     variant === 'brief' ? styles.briefWrap : '',
     variant === 'text' ? styles.textWrap : '',

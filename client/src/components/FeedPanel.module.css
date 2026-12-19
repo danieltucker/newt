@@ -650,7 +650,12 @@
      asked for, since the track was already sized to fit the unbroken token. */
   min-width: 0;
   margin-bottom: 12px;
-  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Opacity is in here because read cards fade in place (see .readCard):
+     a card dimming and a card lifting should animate as one motion, not two
+     rules fighting over which transition property wins. */
+  transition:
+    transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.25s ease;
 }
 
 .cardWrap:hover {
@@ -667,7 +672,9 @@
   min-width: 0;
   gap: 8px;
   padding: 14px 16px;
-  border-radius: 14px;
+  /* The board's card radius band is 16-20px; 16 is the quiet end of it, which
+     is where a surface this busy wants to sit. */
+  border-radius: 16px;
   background: var(--surface);
   border: 1px solid var(--border);
   transition: box-shadow 0.35s ease, border-color 0.35s ease, background 0.35s ease;
@@ -1239,4 +1246,76 @@
 
 @media (min-width: 621px) {
   .notesTrigger { display: none; }
+}
+
+/* ── Read state ──
+   Read cards dim and stay put: the receipt is the fading, not a move or a
+   re-sort. The token carries the amount (0.62 dark / 0.85 light) because the
+   two themes need different amounts of the same idea - see tokens.css. */
+.readCard { opacity: var(--dim-read); }
+
+/* ── Days ──
+   The river cut into calendar-day sections (see groupByDay in utils/feedDay).
+   The divider is the quiet section-head vocabulary the rail uses: small caps,
+   letterspaced, muted. A day earns air above it - the break between yesterday
+   and today is the whole point of the divider. */
+.daySection + .daySection { margin-top: 18px; }
+
+.dayLabel {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 14px 2px 10px;
+}
+
+/* ── The end of the river ──
+   Centered, calm, and finite: the mark doing what the climb pose was supplied
+   for, one Fraunces line, one sentence of quiet counsel, and - where there is
+   a pile waiting - the one ember press that sends the reader to it. */
+.feedEnd {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 48px 20px 64px;
+}
+
+.endMark {
+  width: 84px;
+  height: 84px;
+  opacity: 0.92;
+}
+
+.endTitle {
+  margin-top: 12px;
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 500;
+  font-size: clamp(24px, 3.4vw, 30px);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--text);
+}
+
+.endText {
+  margin-top: 10px;
+  max-width: 300px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.endBtn {
+  margin-top: 24px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: none;
+  border-radius: 14px;
+  background: var(--ember);
+  color: var(--ember-ink);
+  font-family: 'Inter', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
 }
