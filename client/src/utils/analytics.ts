@@ -63,7 +63,13 @@ export type Surface =
 
 export interface EventFields {
   surface?: Surface;
-  layout?: 'list' | 'cards' | 'magazine';
+  /**
+   * How the thing was drawn when the event fired. The legacy trio stays for
+   * the surfaces that still offer it (site, search); the feed's Pond styles
+   * report themselves alongside - dashboards read this field, so both
+   * vocabularies are legitimate values and neither gets renamed under them.
+   */
+  layout?: 'list' | 'cards' | 'magazine' | 'headlines' | 'mosaic' | 'timeline';
   /** A site's host. Pass a URL through hostOf first. */
   domain?: string | null;
   feedItemId?: string;
