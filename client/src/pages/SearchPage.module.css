@@ -153,7 +153,7 @@
   padding: 0;
   border: none;
   background: none;
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 15px;
   font-weight: 500;
   line-height: 1.35;
@@ -542,7 +542,7 @@
   background: var(--surface2);
   border: 1px solid var(--border);
   border-radius: 10px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   color: var(--muted);
   cursor: pointer;

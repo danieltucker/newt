@@ -75,7 +75,7 @@
 
 .modalTitle {
   margin: 0;
-  font-family: 'Bricolage Grotesque', 'Hanken Grotesk', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 22px;
   font-weight: 600;
   line-height: 1.15;
@@ -150,7 +150,7 @@
   border-radius: var(--ctl-r);
   background: var(--surface2);
   color: var(--muted);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   font-weight: 650;
   white-space: nowrap;
@@ -186,7 +186,7 @@
   border-radius: 999px;
   background: var(--surface2);
   color: var(--text);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
@@ -210,7 +210,7 @@
   border-radius: 999px;
   background: none;
   color: var(--muted);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
@@ -240,7 +240,7 @@
   border: 1px solid var(--border);
   border-radius: var(--ctl-r);
   padding: 8px 12px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 14px;
   color: var(--text);
   outline: none;
@@ -271,7 +271,7 @@
   border: 1px solid transparent;
   border-radius: var(--ctl-r);
   color: var(--on-accent);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -311,7 +311,7 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--ctl-h);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   font-weight: 500;
   padding: 0 12px;
@@ -435,7 +435,7 @@
 }
 
 .ghostLabel {
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
@@ -458,7 +458,7 @@
   border: none;
   border-radius: 6px;
   background: none;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   font-weight: 600;
   color: var(--text);
@@ -480,7 +480,7 @@
   background: var(--surface2);
   border: 1px solid var(--border);
   border-radius: 999px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   font-weight: 600;
   color: var(--text);
@@ -505,7 +505,7 @@
   border: 1px solid transparent;
   border-radius: 999px;
   background: var(--accent);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   font-weight: 600;
   color: var(--on-accent);
@@ -1081,7 +1081,7 @@
 }
 
 .title {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 16px;
   font-weight: 500;
   color: var(--text);

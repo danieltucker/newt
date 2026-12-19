@@ -44,7 +44,7 @@
 .body :global(h1),
 .body :global(h2),
 .body :global(h3) {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 15.5px;
   margin: 16px 0 7px;
 }

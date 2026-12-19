@@ -26,7 +26,7 @@
 
 .introTitle {
   margin: 0;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 17px;
   font-weight: 700;
   color: var(--text);
@@ -35,7 +35,7 @@
 .introText {
   margin: 0;
   max-width: 62ch;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   line-height: 1.5;
   color: var(--muted);
@@ -71,7 +71,7 @@
   border-radius: 7px;
   box-shadow: inset 3px 0 0 transparent;
   color: var(--muted);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   text-align: left;
   cursor: pointer;
@@ -162,7 +162,7 @@
   border: 1px dashed var(--border);
   border-radius: 7px;
   color: var(--muted);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   text-align: left;
   cursor: pointer;
@@ -206,7 +206,7 @@
   border: 1px solid var(--border);
   border-radius: var(--ctl-r);
   color: var(--text);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
 }
 
@@ -269,7 +269,7 @@
   min-height: var(--ctl-h);
   padding: 0 13px;
   border-radius: 999px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   cursor: pointer;
   transition: background 0.12s, color 0.12s, border-color 0.12s;
@@ -387,7 +387,7 @@
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--text);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
 }
 

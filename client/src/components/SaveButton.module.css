@@ -31,7 +31,7 @@
   border: 1px solid var(--border);
   border-radius: var(--ctl-r);
   background: var(--surface2);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   color: var(--text);
   outline: none;
@@ -52,7 +52,7 @@
   border: 1px solid transparent;
   border-radius: var(--ctl-r);
   background: var(--accent);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   font-weight: 650;
   color: var(--on-accent);

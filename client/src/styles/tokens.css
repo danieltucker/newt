@@ -1,16 +1,26 @@
+/* ── Pond ──
+   The rebrand: a green-dark ground with a fern primary and an ember reserved for
+   the one thing to tap. Every value below comes from the Pond brand sheet - the
+   token *names* did not move, only what they hold, so every screen that was ever
+   built out of these variables followed the palette without a single edit. What
+   the sheets name differently from the old names is noted at each block. */
+
 /* Dark theme (default) */
 [data-theme="dark"] {
-  --bg: #08090F;
-  --surface: #14161E;
-  --surface2: #1B1E29;
-  --text: #ECEEF6;
-  --muted: #828BA3;
-  --accent: #8B8BFF;
+  --bg: #0F1411;
+  --surface: #172019;
+  --surface2: #1F2B22;
+  --text: #EDEFE6;
+  --muted: #9FAE9B;
+  /* Fern is the brand primary: selection, focus, the unread dot, anything that
+     means "this is live". Ember - below - stays for actions, so a page can be
+     all fern and still have exactly one orange thing on it. */
+  --accent: #9BCB5E;
   /* Text on a solid --accent fill. It has to flip with the theme: the dark
-     accent is a pale lavender that only carries dark text, and the light one is
-     a deep indigo that only carries white. Hardcoding either one gives you a
-     button that is unreadable in the other theme. */
-  --on-accent: #0B0C13;
+     accent is a bright fern that only carries dark ink, and the light one is
+     a deep moss green that only carries white. Hardcoding either one gives you
+     a button that is unreadable in the other theme. */
+  --on-accent: #0F1411;
   /* Destructive: delete, ban, revoke, dismiss, and error text.
 
      Four different reds were doing this job in the modules - #E5484D (the most
@@ -20,9 +30,9 @@
      fallback for ever and no theme could reach them. This is that property, and
      every one of those literals now points here.
 
-     #FF4500 is the one that changed appearance: it was orange-red, and this is
-     crimson. It was also the worst of the four for contrast - 3.44:1 on white,
-     against the 4.5:1 that body text needs. */
+     Crimson survived the rebrand unchanged: it sits far enough from fern and
+     ember in hue that it can never be mistaken for either, which is the whole
+     job of a warning colour. */
   --danger: #E5484D;
   /* Favorited tags. Deliberately not --accent: an unread card is already
      accent-outlined, and a favorite has to be legible on top of that. */
@@ -31,16 +41,32 @@
      published post at a glance, and every other state in the list already wears
      --accent. Amber reads as "not finished" without reading as an error. */
   --draft: #E8A33D;
-  /* Reading-list pressure. Four steps that walk the brand gradient (see
-     NewtMark) backwards, teal through sky to violet and then a brighter
-     orchid: the pile changes colour as it grows without ever leaving Newt's
-     palette. Amber and red were the obvious ramp and the wrong one - they are
-     the colours of a warning, and a stack of things you chose to save is not
-     an error state. */
+  /* Reading-list pressure. Kept from the old palette for now: this ramp used to
+     walk the *old* brand gradient backwards, and the Pond-correct replacement
+     (fern steps, or a distinct signal family) belongs to the reading-list
+     redesign, where the whole surface is being rebuilt anyway. */
   --pile-1: #36D6A6;
   --pile-2: #5BC8E6;
   --pile-3: #9B8CFF;
   --pile-4: #C77DFF;
+
+  /* ── Brand constants ──
+     Ember: the action colour - primary buttons, the centre FAB, badges, save.
+     The fill never changes between themes; only ember-as-text does (see the
+     light block). The ink on a fill is warm near-black, not the page ground,
+     so an ember chip sitting on a fern wash still reads. */
+  --ember: #FF8A3D;
+  --ember-ink: #1A0E05;
+  /* Ember as text on the dark ground needs no deepening - the fill colour
+     already carries AA here. Declared anyway so `var(--ember-text)` resolves
+     in both themes and no module has to know which is which. */
+  --ember-text: #FF8A3D;
+  /* Dots and fills that are not buttons. On dark there is only one fern, so
+     this is the accent; on light the sheet splits them (see below). */
+  --fern-fill: #9BCB5E;
+  /* The mark: fern on dark. NewtMark.tsx fills itself with this, which is why
+     the component ships one geometry per cut instead of dark/light pairs. */
+  --mark: #9BCB5E;
 
   /* ── Paper ──
      The writing surfaces: the block editor, the notes console, the comment
@@ -52,7 +78,12 @@
      Kept as their own ramp rather than folded into --surface/--text because
      the editor needs finer gradations than the rest of the app does (three
      surface levels, five text weights) and because a document surface wants
-     slightly more contrast than page chrome. */
+     slightly more contrast than page chrome.
+
+     The neutrals stayed put through the rebrand - paper is deliberately its
+     own quiet material - but the accent family now derives from --accent, so
+     selections and links inside the editor wear fern instead of the old
+     lavender, mixed against whatever paper level they sit on. */
   --paper: #16181f;
   --paper-2: #1b1e26;
   --paper-3: #212530;
@@ -64,11 +95,11 @@
   --paper-muted: #8b93a7;
   --paper-faint: #6d7488;
   --paper-ghost: #565d70;
-  --paper-accent: #9b9bff;
-  --paper-accent-2: #b0b0ff;
-  --paper-accent-wash: #23233a;
-  --paper-accent-wash-2: #2b2b47;
-  --paper-accent-line: #3d3d66;
+  --paper-accent: var(--accent);
+  --paper-accent-2: color-mix(in oklab, var(--accent) 72%, #fff);
+  --paper-accent-wash: color-mix(in oklab, var(--accent) 15%, var(--paper));
+  --paper-accent-wash-2: color-mix(in oklab, var(--accent) 23%, var(--paper));
+  --paper-accent-line: color-mix(in oklab, var(--accent) 38%, var(--paper-3));
   --paper-danger: #f06a6a;
   --paper-danger-2: #ff8f8f;
   --paper-danger-wash: #2e1c1e;
@@ -80,28 +111,39 @@
   --paper-note-line: #3a3222;
   --paper-code: #ff9ec4;
   --paper-shadow: rgba(0, 0, 0, 0.5);
-  --border: rgba(255, 255, 255, 0.08);
-  --shadow: rgba(0, 0, 0, 0.4);
-  --overlay: rgba(8, 9, 12, 0.62);
-  --bg-gradient: linear-gradient(180deg, #0b0c13 0%, #0a0b10 50%, #08090d 100%);
-  --blob1-color: rgba(139, 145, 255, 0.13);
-  --blob2-color: rgba(105, 110, 240, 0.08);
-  --blob3-color: rgba(139, 145, 255, 0.05);
+  /* The line token went from a translucent white wash to the sheet's actual
+     border colour: Pond draws cards with a visible 1px edge (#2A382D), not a
+     hint of frost. Modules that used --border for hairlines get the designed
+     edge, which is what they were approximating. */
+  --border: #2A382D;
+  --shadow: rgba(5, 9, 6, 0.45);
+  --overlay: rgba(10, 14, 11, 0.62);
+  --bg-gradient: linear-gradient(180deg, #131912 0%, #0F1411 50%, #0C100C 100%);
+  --blob1-color: rgba(155, 203, 94, 0.10);
+  --blob2-color: rgba(94, 154, 34, 0.07);
+  --blob3-color: rgba(255, 138, 61, 0.04);
   --grain-opacity: 0.055;
 }
 
 /* Light theme */
 [data-theme="light"] {
-  --bg: #F2F3F9;
+  --bg: #F6F5EE;
   --surface: #FFFFFF;
-  --surface2: #F5F6FA;
-  --text: #14161E;
-  --muted: #717A92;
-  --accent: #5B5BE6;
-  /* See the dark block: white is the only thing that carries on this indigo. */
+  /* The design's one light secondary tint - the same #E8EBDD its chips wear. */
+  --surface2: #E8EBDD;
+  --text: #17201A;
+  --muted: #5A6956;
+  /* Fern as *text* and as thin marks has to darken for the light ground: the
+     sheet splits fern into a text tone (#3F6B14, what --accent takes) and a
+     fill/dot tone (#5E9A22, kept here for the screens that paint with it).
+     Filled controls carry --on-accent white. */
+  --accent: #3F6B14;
+  /* See the dark block: white is the only thing that carries on this moss. */
   --on-accent: #FFFFFF;
-  /* Deepened until it carries as text on white - #E5484D is a shade too light
-     against --surface for body-sized text. See the dark block for the rest. */
+  /* The mid fern the sheet reserves for dots and fills that are not buttons. */
+  --fern-fill: #5E9A22;
+  /* Deepened until it carries on the warm paper - see the dark block for the
+     rest of the danger story. */
   --danger: #C93A3F;
   /* Lighter than it wants to be would fail on white - this is about as bright
      as the gold gets while the chip labels stay readable. */
@@ -109,15 +151,24 @@
   /* Same amber, taken down until it carries on white - see --fav above. */
   --draft: #A76A08;
   /* The same four steps, deepened until each one carries as text on white.
-     The dark values are all well over 60% lightness and would read as tints. */
+     Deferred along with the dark ramp - see the note there. */
   --pile-1: #0E9E76;
   --pile-2: #1B87B0;
   --pile-3: #6B5BE6;
   --pile-4: #9333EA;
 
+  /* Ember keeps its fill in both themes; what changes is ember *as text*,
+     which on this paper has to deepen to #B84E06 to carry AA. */
+  --ember: #FF8A3D;
+  --ember-ink: #1A0E05;
+  --ember-text: #B84E06;
+  /* The mark: the sheet's light fern. */
+  --mark: #3F6B14;
+
   /* The paper ramp in light, which is the set the editor always had - these
      are the values that were hardcoded through its stylesheets. See the note
-     in the dark block above. */
+     in the dark block above. The accent family derives from --accent like its
+     dark counterpart. */
   --paper: #ffffff;
   --paper-2: #f7f8fa;
   --paper-3: #eef0f4;
@@ -129,11 +180,11 @@
   --paper-muted: #6b7180;
   --paper-faint: #9aa0b0;
   --paper-ghost: #b5bac6;
-  --paper-accent: #5b5be6;
-  --paper-accent-2: #4a4ad8;
-  --paper-accent-wash: #f4f4fe;
-  --paper-accent-wash-2: #ecebfd;
-  --paper-accent-line: #c9c9f5;
+  --paper-accent: var(--accent);
+  --paper-accent-2: color-mix(in oklab, var(--accent) 85%, #000);
+  --paper-accent-wash: color-mix(in oklab, var(--accent) 7%, #fff);
+  --paper-accent-wash-2: color-mix(in oklab, var(--accent) 13%, #fff);
+  --paper-accent-line: color-mix(in oklab, var(--accent) 28%, #fff);
   --paper-danger: #d64545;
   --paper-danger-2: #b4292d;
   --paper-danger-wash: #fdeaea;
@@ -145,13 +196,14 @@
   --paper-note-line: #f0e2c8;
   --paper-code: #d6336c;
   --paper-shadow: rgba(20, 22, 30, 0.18);
-  --border: rgba(20, 22, 30, 0.09);
-  --shadow: rgba(20, 22, 30, 0.10);
-  --overlay: rgba(20, 22, 30, 0.35);
-  --bg-gradient: linear-gradient(180deg, #f8f9fc 0%, #f3f4f8 55%, #eceef3 100%);
+  /* The sheet's light line, solid rather than a wash - see the dark block. */
+  --border: #DDDBCF;
+  --shadow: rgba(31, 40, 30, 0.10);
+  --overlay: rgba(23, 32, 26, 0.35);
+  --bg-gradient: linear-gradient(180deg, #FBFAF3 0%, #F6F5EE 55%, #EFEEE4 100%);
   --blob1-color: rgba(255, 255, 255, 0.85);
-  --blob2-color: rgba(99, 102, 241, 0.09);
-  --blob3-color: rgba(99, 102, 241, 0.06);
+  --blob2-color: rgba(63, 107, 20, 0.07);
+  --blob3-color: rgba(184, 78, 6, 0.05);
   --grain-opacity: 0.05;
 }
 
@@ -179,8 +231,8 @@
   /* Mixed over --surface2 rather than transparent, which gives the fill a floor.
      Over transparent it was the tint and nothing else, so a dark folder colour
      on a dark panel came out invisible - the selected folder looked unmarked
-     while the accent-tinted places looked fine, purely because the accent is
-     the lighter colour. A floor makes the mark legible whatever tint it is
+     while the accent-tinted places looked fine, purely because the accent is the
+     lighter colour. A floor makes the mark legible whatever tint it is
      carrying, which is the whole point of parameterising it. */
   --sel-bg: linear-gradient(
     100deg,
@@ -247,15 +299,15 @@
    apart. Padding then only ever decides width; height comes from the token.
 
    --ctl-h-sm controls nested inside another control: the Undo in a ghost card's
-              pill, the two answers in the post-read bar. These can't take the
-              standalone height without the thing containing them growing by the
-              difference twice over.
+               pill, the two answers in the post-read bar. These can't take the
+               standalone height without the thing containing them growing by the
+               difference twice over.
    --ctl-h    every standalone inline control: filter chips, active-filter
-              pills, segmented switches, card action pills and squares, icon
-              buttons, close buttons.
+               pills, segmented switches, card action pills and squares, icon
+               buttons, close buttons.
    --ctl-h-lg text inputs and the buttons that commit them. Taller because you
-              type into these and because they are the end of a task, not
-              chrome you skim past.
+               type into these and because they are the end of a task, not
+               chrome you skim past.
    --ctl-r    the radius for rectangular controls - see the shape rule below.
 
    ── Shape ──
@@ -373,7 +425,10 @@ html {
 }
 
 body {
-  font-family: 'Hanken Grotesk', sans-serif;
+  /* Inter for all UI text - buttons, tabs, chips, metadata. Headlines belong
+     to Fraunces (serif), which the screens that show them name explicitly;
+     this is the voice underneath everything else. */
+  font-family: 'Inter', sans-serif;
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -402,7 +457,7 @@ button, a, [role="button"], summary, label, input, select, textarea {
 /* ── iOS focus-zoom ──
    WebKit on iOS silently zooms the whole page in whenever you focus a form
    control whose computed font-size is under 16px, and it does not zoom back out
-   when you leave the field. Every browser on iOS is WebKit, so this is Safari,
+   once you leave the field. Every browser on iOS is WebKit, so this is Safari,
    Arc, Chrome and the rest alike. The symptom is not "the keyboard looks odd":
    the app stays scaled up afterwards, so the chrome is cut off at both edges and
    the page has picked up a horizontal scroll it never had.
@@ -455,7 +510,7 @@ button, a, [role="button"], summary, label, input, select, textarea {
 @keyframes bg-float-2 {
   0%   { transform: translate(0, 0) scale(1); }
   50%  { transform: translate(-75px, 65px) scale(1.15); }
-  100% { transform: translate(50px, -45px) scale(0.94); }
+  100% { transform: translate(50px, -45px) scale(0.95); }
 }
 
 @keyframes bg-float-3 {

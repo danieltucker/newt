@@ -74,7 +74,7 @@
   border-radius: 6px;
   background: none;
   color: var(--paper-muted);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
@@ -110,7 +110,7 @@
   border-radius: 6px;
   background: none;
   color: var(--paper-muted);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   font-weight: 500;
   line-height: 1;
@@ -186,7 +186,7 @@
   border-radius: 6px;
   background: none;
   color: var(--paper-body);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   text-align: left;
   cursor: pointer;
@@ -257,7 +257,7 @@
   border: 1px solid var(--paper-line-2);
   border-radius: 7px;
   background: var(--paper-2);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   color: var(--paper-text-2);
   outline: none;
@@ -284,7 +284,7 @@
 
 .emojiEmpty {
   padding: 18px 4px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   text-align: center;
   color: var(--paper-faint);
@@ -365,7 +365,7 @@
 }
 
 .colorLabel {
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
@@ -381,7 +381,7 @@
   border: none;
   border-radius: 5px;
   background: none;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 11px;
   font-weight: 500;
   color: var(--paper-muted);
@@ -408,7 +408,7 @@
   border: 1px solid transparent;
   border-radius: 5px;
   background: none;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   font-weight: 600;
   line-height: 1;
@@ -445,7 +445,7 @@
   border: 1px solid var(--paper-line-2);
   border-radius: 6px;
   background: var(--paper);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   color: var(--paper-text-2);
   outline: none;
@@ -485,7 +485,7 @@
   outline: none;
   min-height: 100%;
   padding: 4px 32px 40px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 15px;
   line-height: 1.65;
   color: var(--paper-text-2);
@@ -601,7 +601,7 @@
   border: 1px solid var(--paper-line-2);
   border-radius: 7px;
   background: var(--paper);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   color: var(--paper-text-2);
   outline: none;
@@ -645,7 +645,7 @@
   border-radius: 6px;
   background: var(--paper);
   color: var(--paper-muted);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   line-height: 1;
   white-space: nowrap;
@@ -757,7 +757,7 @@
    the number changes under the pointer. */
 .tbReadout {
   padding: 0 4px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   color: var(--paper-faint);
@@ -767,7 +767,7 @@
 /* ── Image upload feedback ── */
 .uploadNote, .uploadError {
   margin: 0 32px 10px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   padding: 7px 11px;
   border-radius: 8px;
@@ -800,7 +800,7 @@
 }
 
 .editor h1, .editor h2, .editor h3 {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-weight: 600;
   color: var(--paper-text);
   line-height: 1.25;
@@ -1191,7 +1191,7 @@
 }
 
 :global(.note-embed[data-variant='large'] .note-embed-title) {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 17px;
   -webkit-line-clamp: 3;
 }
@@ -1393,7 +1393,7 @@
   border-radius: 999px;
   background: rgb(22 22 28 / 0.88);
   color: #fff;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 11.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -1504,7 +1504,7 @@
 }
 
 .slashLabel {
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   color: var(--paper-text-2);
   flex-shrink: 0;
@@ -1544,7 +1544,7 @@
 }
 
 .linkTitle {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 15px;
   font-weight: 600;
   color: var(--paper-text);
@@ -1572,7 +1572,7 @@
   border: 1px solid var(--paper-line-2);
   border-radius: 7px;
   background: var(--paper);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   color: var(--paper-text-2);
   outline: none;
@@ -1604,7 +1604,7 @@
   border: none;
   border-radius: 6px;
   background: none;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   color: var(--paper-muted);
   cursor: pointer;
@@ -1640,7 +1640,7 @@
 .linkRemove {
   padding: 6px 12px;
   border-radius: 7px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s, color 0.12s;
@@ -1701,7 +1701,7 @@
 
 .refEmpty {
   padding: 26px 16px;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   line-height: 1.6;
   color: var(--paper-faint);
@@ -1746,7 +1746,7 @@
 }
 
 .refTitle {
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13.5px;
   font-weight: 600;
   color: var(--paper-text-2);
@@ -1758,7 +1758,7 @@
 }
 
 .refMeta {
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 11.5px;
   color: var(--paper-faint);
   white-space: nowrap;
@@ -1783,7 +1783,7 @@
   border: none;
   border-radius: 6px;
   background: none;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   color: var(--paper-muted);
   cursor: pointer;

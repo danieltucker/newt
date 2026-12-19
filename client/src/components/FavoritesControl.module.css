@@ -95,7 +95,7 @@
 }
 
 .menuHead {
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -105,7 +105,7 @@
 
 .menuHint {
   margin: 5px 0 0;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 11.5px;
   line-height: 1.45;
   color: var(--muted);
@@ -122,7 +122,7 @@
 }
 
 .empty {
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   line-height: 1.45;
   color: var(--muted);
@@ -139,7 +139,7 @@
   border: 1px solid color-mix(in oklab, var(--fav) 40%, transparent);
   background: color-mix(in oklab, var(--fav) 12%, transparent);
   color: var(--fav);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12px;
   font-weight: 550;
 }
@@ -195,7 +195,7 @@
   border-radius: var(--ctl-r);
   background: var(--surface2);
   color: var(--text);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   outline: none;
 }
@@ -210,7 +210,7 @@
   border-radius: var(--ctl-r);
   background: var(--surface2);
   color: var(--text);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;

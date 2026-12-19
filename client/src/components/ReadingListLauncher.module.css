@@ -20,7 +20,7 @@
   padding: 18px 20px 20px;
   overflow: hidden;
   text-align: left;
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   /* Three layers, back to front: a glow anchored on the badge so the colour
      looks like it is coming off the count rather than being painted on the
      panel; a long diagonal fade that keeps the right-hand end from going flat;
@@ -92,7 +92,7 @@
 }
 
 .badgeNum {
-  font-family: 'Bricolage Grotesque', 'Hanken Grotesk', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 32px;
   font-weight: 700;
   line-height: 1;

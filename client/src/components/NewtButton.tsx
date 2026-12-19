@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styles from './NewtButton.module.css';
 import { EmbedData } from '../utils/noteEmbed';
 import {
@@ -161,10 +161,6 @@ export default function NewtButton({
   // just as the console opens over it doesn't set state into a dead component.
   const msgTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => { msgTimers.current.forEach(clearTimeout); }, []);
-
-  // The close cross paints itself with the brand gradient, and a gradient needs
-  // an id of its own - two newt buttons on one page must not share one.
-  const crossGradient = useId();
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -612,20 +608,13 @@ export default function NewtButton({
         <span className={`${styles.glyph} ${showX ? styles.glyphOpen : ''}`} aria-hidden>
           <span className={styles.letter}>n</span>
           <svg className={styles.cross} viewBox="0 0 24 24" fill="none">
-            <defs>
-              {/* Its own gradient per instance, the same way NewtMark does
-                  it - two marks on one page must not share an id. */}
-              <linearGradient id={crossGradient} x1="6" y1="6" x2="18" y2="18" gradientUnits="userSpaceOnUse">
-                <stop offset="0" stopColor="#9B8CFF" />
-                <stop offset=".55" stopColor="#5BC8E6" />
-                <stop offset="1" stopColor="#36D6A6" />
-              </linearGradient>
-            </defs>
             {/* Sized to the mark it replaces: 12 of 24 units across, which
-                lands within a pixel of the "n"'s own width. */}
+                lands within a pixel of the "n"'s own width. Flat fern like
+                the letter behind it - the old per-instance gradient went
+                with the rebrand. */}
             <path
               d="M6 6l12 12M18 6L6 18"
-              stroke={`url(#${crossGradient})`}
+              stroke="var(--mark)"
               strokeWidth="2.8"
               strokeLinecap="round"
             />

@@ -211,7 +211,7 @@
 .identity { min-width: 0; }
 
 .displayName {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 24px;
   font-weight: 650;
   color: var(--text);
@@ -641,7 +641,7 @@
   padding: 0;
   margin: 2px 0 12px;
   cursor: pointer;
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 22px;
   font-weight: 650;
   line-height: 1.25;
@@ -770,7 +770,7 @@
 }
 
 .postTitle {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 17px;
   font-weight: 650;
   line-height: 1.25;
@@ -904,7 +904,7 @@
   padding: 56px 16px;
 }
 .big {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 18px;
   font-weight: 600;
   color: var(--text);

@@ -1,7 +1,8 @@
 /* The author's own view of their blog, and a console like the two next door.
 
    It used to be the odd one out of the three: a bare 760px column - a width
-   nothing else in the app used - under a 26px Bricolage heading and a line of
+   nothing else in the app used - under a 26px Bricolage heading (Fraunces now;
+   the name it arrived under) and a line of
    counts, with the "New post" button floating beside them. Settings and Admin
    had long since agreed on a console card with a sticky nav and a small
    wordmark, and there was no reason a list of your posts should be a third
@@ -307,7 +308,7 @@
   padding: 56px 16px;
 }
 .big {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 18px;
   font-weight: 600;
   color: var(--text);

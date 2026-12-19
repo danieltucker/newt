@@ -485,7 +485,7 @@
   background: none;
   border: none;
   color: var(--text);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   cursor: pointer;
   transition: background 0.1s;
@@ -522,7 +522,7 @@
   border: 1px dashed var(--border);
   border-radius: 13px;
   color: var(--muted);
-  font-family: 'Hanken Grotesk', sans-serif;
+  font-family: 'Inter', sans-serif;
   font-size: 13px;
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s, transform 0.12s;

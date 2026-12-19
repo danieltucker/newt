@@ -133,15 +133,14 @@
 }
 
 .letter {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-size: 1em;
   font-weight: 700;
   line-height: 1;
-  background: linear-gradient(135deg, #9B8CFF 0%, #5BC8E6 55%, #36D6A6 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
+  /* Flat fern. The rebrand took the tri-colour gradient text with it - one
+     calm mark colour beats three shouting ones, and --mark flips with the
+     theme the same way every other brand surface does. */
+  color: var(--mark);
 }
 
 .cross {
