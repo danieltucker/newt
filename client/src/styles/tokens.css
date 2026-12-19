@@ -78,6 +78,16 @@
      dimming against near-black - the same opacity would look *more* faded in
      light, not less. */
   --dim-read: 0.62;
+  /* Reading-activity ramp, five steps exactly as the board drew them - empty
+     through the top. Empty keeps a hairline of its own rather than borrowing
+     --surface2, because a grid cell that reads as "panel" invites counting it
+     as data. */
+  --activity-0: #1F2B22;
+  --activity-1: #2F4A2F;
+  --activity-2: #3F6B3A;
+  --activity-3: #6FA84A;
+  --activity-4: #9CCC5F;
+
   /* The mark: fern on dark. NewtMark.tsx fills itself with this, which is why
      the component ships one geometry per cut instead of dark/light pairs. */
   --mark: #9BCB5E;
@@ -184,6 +194,14 @@
   /* See the dark block: dimming reads stronger on paper than on pitch, so
      already-read items lose less of themselves here. */
   --dim-read: 0.85;
+  /* The light ramp from the same boards: a neutral empty (not --surface2 -
+     see the dark note) climbing to the sheet's top moss. */
+  --activity-0: #E3E6D6;
+  --activity-1: #C6DDA9;
+  --activity-2: #9CC873;
+  --activity-3: #6FA84A;
+  --activity-4: #3F6B14;
+
   /* The mark: the sheet's light fern. */
   --mark: #3F6B14;
 

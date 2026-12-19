@@ -53,6 +53,47 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
   res.json(toAccountJson(user));
 });
 
+// ── Reading activity (§4.7's graph) ───────────────────────────────────────────
+// Articles newly read per day over a recent window - the contribution grid on
+// the profile, with real numbers instead of the design's sample. A row in
+// ReadFeedItem is written once per article per reader (every mark-read path
+// inserts with skipDuplicates), so readAt IS "the day this was first opened"
+// and counting rows counts articles, not revisits. Self-only by construction:
+// the router sits behind requireAuth, there is no username to enumerate, and
+// another reader's habits stay nobody's business but their own.
+//
+// Days are keyed on the READER's local calendar: the client passes its
+// getTimezoneOffset() minutes (UTC-minus-local, ±14h enforced) and each stamp
+// is shifted before it is sliced to a date. Grouping in UTC instead would move
+// every evening read across midnight for anyone west of Greenwich - the graph
+// claims days, so it had better mean theirs.
+const ACTIVITY_WINDOW_DAYS = 161; // 23 weeks, so the grid always fits 22 whole ones
+
+router.get('/reading-activity', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const offRaw = Number(req.query.tzOff);
+    const tzOff = Number.isFinite(offRaw) && Math.abs(offRaw) <= 840 ? offRaw : 0;
+    const since = new Date(Date.now() - ACTIVITY_WINDOW_DAYS * 86_400_000);
+    const rows = await prisma.readFeedItem.findMany({
+      where: { userId: req.userId!, readAt: { gte: since } },
+      select: { readAt: true },
+    });
+    const days = new Map<string, number>();
+    for (const r of rows) {
+      const local = new Date(r.readAt.getTime() - tzOff * 60_000);
+      const key = local.toISOString().slice(0, 10);
+      days.set(key, (days.get(key) ?? 0) + 1);
+    }
+    const list = [...days.entries()]
+      .map(([date, count]) => ({ date, count }))
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    res.json({ days: list, total: rows.length, windowDays: ACTIVITY_WINDOW_DAYS });
+  } catch (err) {
+    logger.error(err, 'Reading activity error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
 router.patch('/', async (req: AuthRequest, res: Response): Promise<void> => {
   const { firstName, lastName, avatar, email, coverImage, coverTheme, profileLinks } =
     req.body as Record<string, unknown>;

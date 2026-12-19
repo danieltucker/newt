@@ -1091,3 +1091,20 @@
   font-size: 12.5px;
   color: var(--muted);
 }
+
+/* ── The activity slot (§4.7) ──
+   The reader's own history under their name at every width; on wide screens
+   the rail card takes it over and this steps aside, so the grid is never in
+   two places at once (and was only ever fetched once either way). */
+.activitySlot { padding: 0; }
+
+@media (min-width: 1000px) {
+  .activitySlot { display: none; }
+}
+
+/* The rail became a column of cards the moment the graph joined it. */
+.profileRail { gap: 16px; }
+
+@media (min-width: 1000px) {
+  .profileRail { display: flex; flex-direction: column; }
+}
