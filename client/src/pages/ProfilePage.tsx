@@ -9,6 +9,7 @@ import { linkIcon, linkLabel } from '../utils/profileLinks';
 import { relTime } from '../utils/notifications';
 import { useCommentCounts } from '../hooks/useCommentCounts';
 import { shareOrCopy } from '../utils/share';
+import ReadingActivity, { useReadingActivity } from '../components/ReadingActivity';
 import { threadPathFor } from '../utils/articleUrl';
 import { profilePathFor } from '../utils/profileUrl';
 import { blogPathFor } from '../utils/blogUrl';
@@ -238,7 +239,13 @@ export default function ProfilePage({ username, accessToken, currentUsername, na
     ] : []),
   ];
 
-  // ── The sticky mini-header (§4.8) ──
+  // Reading activity (§4.7): self profiles only - the endpoint sits behind
+  // requireAuth for exactly that reason. Fetched once here because it is drawn
+  // in two places on wide screens' worth of data: the slot under the header
+  // and the rail card beside the Posts tab.
+  const activity = useReadingActivity(profile.isSelf && !!accessToken);
+
+  // ── Sticky mini-header (§4.8) ──
   // Once the cover-and-name block has scrolled out of sight, a slim bar takes
   // its place under the shell bar: the face, the name, and the very same tabs.
   // Sentinel-driven rather than scroll-math - an observer on a marker strip
@@ -276,6 +283,15 @@ export default function ProfilePage({ username, accessToken, currentUsername, na
         onRelationChange={rel => setProfile(p => (p ? { ...p, relation: rel } : p))}
         onBlockedChange={blocked => setProfile(p => (p ? { ...p, blocked, relation: 'none' } : p))}
       />
+
+      {/* §4.7's slot: the reader's own reading history under their name. Wide
+          screens carry it in the rail instead (below), so this one steps out
+          of the way there - same data, one fetch, never two blocks at once. */}
+      {profile.isSelf && (
+        <div className={styles.activitySlot}>
+          <ReadingActivity grid={activity.grid} />
+        </div>
+      )}
 
       {/* Where the header ends. When this marker leaves the top of the viewport,
           the mini-header takes over - see the observer above. */}
@@ -347,6 +363,14 @@ export default function ProfilePage({ username, accessToken, currentUsername, na
                 also why the counts live here and not only in the header pills. */}
             {tab === 'posts' && (
               <aside className={styles.profileRail} aria-label="Profile details">
+                {/* §4.11's pair, in the board's order: what you read, then who
+                    you are. The graph rides here compact; the header slot above
+                    has already stepped aside at this width. */}
+                {profile.isSelf && activity.grid && (
+                  <div className={styles.railCard}>
+                    <ReadingActivity grid={activity.grid} compact />
+                  </div>
+                )}
                 <div className={styles.railCard}>
                   <h3 className={styles.railTitle}>Profile</h3>
                   {profile.profileLinks.length > 0 && (

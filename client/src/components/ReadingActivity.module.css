@@ -1,0 +1,76 @@
+/* The activity grid's furniture. Cell size is a custom property so the same
+   component serves the wide header slot and the narrow rail card by swapping
+   one number; everything else - five ramp steps, a quiet head, tooltips left
+   to the browser - stays identical between the two. */
+
+.root {
+  --ra-cell: 11px;
+  margin-top: 18px;
+}
+
+.compact {
+  --ra-cell: 9px;
+  margin-top: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.title {
+  margin: 0;
+  font-family: 'Inter', sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.legendCell {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+/* The honest sentence (§4.7): totals and range, visible to anyone who needs
+   them said, and hidden from the visual layout entirely. */
+.summary {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.grid {
+  display: grid;
+  grid-template-rows: repeat(7, var(--ra-cell));
+  grid-auto-flow: column;
+  gap: 3px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+
+.cell {
+  width: var(--ra-cell);
+  height: var(--ra-cell);
+  border-radius: 3px;
+}
+
+.cell:hover {
+  outline: 1.5px solid color-mix(in oklab, var(--accent) 60%, transparent);
+  outline-offset: 0;
+}
