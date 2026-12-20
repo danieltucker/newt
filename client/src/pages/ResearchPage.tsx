@@ -794,6 +794,10 @@ export default function ResearchPage({
   const [scope, setScope] = useState<string>('feeds');
   // The scope popover's open state lives here so /folder can open it.
   const [scopeOpen, setScopeOpen] = useState(false);
+  // Searching the kept conversations, the way the board's chats column draws
+  // it: a glyph that becomes the field, filtering the list in place.
+  const [chatSearchOpen, setChatSearchOpen] = useState(false);
+  const [chatQuery, setChatQuery] = useState('');
   // The inline "Read N articles" chip, open or collapsed.
   const [sourcesOpen, setSourcesOpen] = useState(false);
   // Which answer's Copy has just been pressed, so it can say so.
@@ -1668,6 +1672,9 @@ export default function ResearchPage({
    * so there is one implementation of what a row means, and the two places
    * differ only in where they stand.
    */
+  const visibleThreads = chatQuery.trim()
+    ? threads.filter(t => t.title.toLowerCase().includes(chatQuery.trim().toLowerCase()))
+    : threads;
   const threadList = threads.length === 0 && scheduled.length === 0 ? (
     <div className={styles.listEmpty}>
       <p className={styles.blankLead}>Nothing kept yet</p>
@@ -1695,13 +1702,13 @@ export default function ResearchPage({
           ))}
         </Fragment>
       )}
-      {threads.map((t, i) => {
+      {visibleThreads.map((t, i) => {
         const domain = domainOf(t.sourceUrl);
         const shared = t.visibility !== 'private';
         // The board buckets the list by recency; a header appears wherever the
         // bucket changes, so the column reads grouped rather than as one stack.
         const bucket = threadBucket(t.updatedAt);
-        const showHeader = i === 0 || bucket !== threadBucket(threads[i - 1].updatedAt);
+        const showHeader = i === 0 || bucket !== threadBucket(visibleThreads[i - 1].updatedAt);
         return (
           <Fragment key={t.id}>
           {showHeader && <div className={styles.groupLabel}>{BUCKET_LABEL[bucket]}</div>}
@@ -1745,22 +1752,6 @@ export default function ResearchPage({
             )}
 
             <div className={styles.convTools}>
-              {/* Who can see it, said on the card rather than buried one
-                  click inside the conversation. It doubles as the way in:
-                  "is this shared?" and "share this" are the same question
-                  asked a moment apart, and they should not live in two
-                  different places. */}
-              <button
-                className={`${styles.convShare} ${shared ? styles.convShared : ''}`}
-                onClick={() => { setShareWanted(t.id); openThread(t.id); }}
-                title={shared
-                  ? 'Change who can see this, or copy the link'
-                  : 'Choose who can see this conversation'}
-              >
-                {shared ? VIS_META[t.visibility].icon : <ShareIcon />}
-                {shared ? (t.visibility === 'public' ? 'Public' : 'Friends') : 'Share'}
-              </button>
-
               {confirmDelete === t.id ? (
                 <span className={styles.confirmRow}>
                   <button className={styles.dangerBtn} onClick={() => handleDelete(t.id)}>Delete</button>
@@ -1991,13 +1982,41 @@ export default function ResearchPage({
       {wide && (
         <aside className={styles.sidebar} aria-label="Previous asks">
           <header className={styles.sidebarHead}>
-            <h2 className={styles.sidebarTitle}>Chats</h2>
-            <button className={styles.chatNewBtn} onClick={newThread} aria-label="New ask" title="New ask">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-                <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-            </button>
+            <div className={styles.sidebarHeadRow}>
+              <h2 className={styles.sidebarTitle}>Chats</h2>
+              <div className={styles.sidebarHeadActions}>
+                {chatSearchOpen ? (
+                  <input
+                    className={styles.chatSearch}
+                    autoFocus
+                    value={chatQuery}
+                    onChange={e => setChatQuery(e.target.value)}
+                    onBlur={() => { if (!chatQuery.trim()) setChatSearchOpen(false); }}
+                    onKeyDown={e => { if (e.key === 'Escape') { setChatQuery(''); setChatSearchOpen(false); } }}
+                    placeholder="Search chats"
+                    aria-label="Search chats"
+                  />
+                ) : (
+                  <button
+                    className={styles.chatSearchBtn}
+                    onClick={() => setChatSearchOpen(true)}
+                    aria-label="Search chats"
+                    title="Search chats"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" />
+                    </svg>
+                  </button>
+                )}
+                <button className={styles.chatNewBtn} onClick={newThread} aria-label="New ask" title="New ask">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+                    <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
           </header>
           {threadList}
         </aside>
