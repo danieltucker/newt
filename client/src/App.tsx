@@ -34,6 +34,7 @@ const PAGE_FALLBACK = null;
 // from a link somebody sent, one at a time, and never by using the app.
 const SharedExplorePage = lazy(() => import('./pages/SharedExplorePage'));
 import { parseProfilePath, profilePathFor } from './utils/profileUrl';
+import { isReadingPath } from './utils/readingUrl';
 import { parseArticlePath } from './utils/articleUrl';
 import { parseSitePath } from './utils/siteUrl';
 import { parseBlogPath, parseBlogEditPath } from './utils/blogUrl';
@@ -451,6 +452,7 @@ export default function App() {
     : profileUsername ? { kind: 'profile', username: profileUsername, tab: profileTab, tag: profileTag }
     : siteDomain ? { kind: 'site', domain: siteDomain }
     : (path === '/blog' || path === '/blog/') ? { kind: 'myblog' }
+    : isReadingPath(path) ? { kind: 'reading' }
     : null;
 
   return (

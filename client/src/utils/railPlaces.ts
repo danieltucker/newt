@@ -91,5 +91,6 @@ export function activeRailPlace(path: string): string | null {
   if (path === '/blog' || path.startsWith('/blog/')) return 'posts';
   if (isExplorePath(path)) return 'explore';
   if (isAskPath(path)) return 'ask';
+  if (path === '/reading' || path === '/reading/') return 'reading';
   return null;
 }

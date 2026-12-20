@@ -1513,6 +1513,7 @@ function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, 
                 item={upNextItem}
                 onArchive={() => requestArchive(upNextItem.id)}
                 onOpen={() => openTriageItem(upNextItem)}
+                onDone={() => onAddToLibrary(upNextItem.id, true)}
               />
             </>
           )}
