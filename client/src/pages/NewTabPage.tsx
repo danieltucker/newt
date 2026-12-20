@@ -15,7 +15,6 @@ import { SETTINGS_PATH, settingsPathFor, type SettingsSection } from '../utils/s
 import { searchPathFor, type SearchFilter } from '../utils/searchUrl';
 import { ADMIN_PATH, adminPathFor, type AdminTab } from '../utils/adminUrl';
 import ImportOpmlModal from '../components/ImportOpmlModal';
-import ArticleModal from '../components/ArticleModal';
 import Console from '../components/Console';
 import FeedPanel, { type FeedAppearance } from '../components/FeedPanel';
 import { resolveFeedStyle } from '../utils/feedStyle';
@@ -106,7 +105,7 @@ import { apiGet } from '../services/api';
 import { siteAddress, siteName } from '../utils/site';
 import { isJustSignedUp, clearJustSignedUp, followIntents, clearFollowIntents } from '../utils/welcome';
 import { track, Surface } from '../utils/analytics';
-import { FeedFolder, FeedSubscription, CommentPrefs } from '../types';
+import { FeedFolder, FeedSubscription, CommentPrefs, ArticleMeta } from '../types';
 import { ThemeSetting, ResolvedTheme } from '../App';
 
 // Background depth - max px each blob leans as the cursor crosses the viewport.
@@ -416,13 +415,17 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // state instead of routing - ArticleDetailModal owns the reader history entry
   // while it is up, and putting it in the router as well would leave two things
   // pushing the same URL.
-  const [thread, setThread] = useState<{ url: string; commentId?: string } | null>(() => {
+  const [thread, setThread] = useState<{ url: string; commentId?: string; meta?: ArticleMeta } | null>(() => {
     const url = parseArticlePath(window.location.pathname);
     if (!url) return null;
     const c = new URLSearchParams(window.location.search).get('c');
     return { url, commentId: c ?? undefined };
   });
   const openThread = useCallback((url: string, commentId?: string) => setThread({ url, commentId }), []);
+  // The same reader, opened from a row that already knows the article - the
+  // Library's. The reader still resolves by URL; the row's own headline, source
+  // and lead are what it falls back on when the archive has nothing for it.
+  const openSaved = useCallback((url: string, meta?: ArticleMeta) => setThread({ url, meta }), []);
 
   // Where a search result for an article or a post actually goes.
   //
@@ -548,7 +551,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     if (!accessToken) return;
     apiGet<UserProfile>('/api/v1/account').then(setProfile).catch(() => {});
   }, [accessToken]);
-  const [articleUrl, setArticleUrl] = useState<string | null>(null);
 
   /**
    * What "this page" means to a question asked from here.
@@ -566,7 +568,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
    */
   const page = useMemo<{ url?: string; label: string | null }>(() => {
     if (thread?.url) return { url: thread.url, label: 'this article' };
-    if (articleUrl) return { url: articleUrl, label: 'this article' };
     if (view?.kind === 'post') {
       return {
         url: `${window.location.origin}${blogPathFor(view.username, view.slug)}`,
@@ -574,7 +575,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
       };
     }
     return { url: undefined, label: null };
-  }, [thread, articleUrl, view]);
+  }, [thread, view]);
 
   /**
    * The search bar's /ask, which goes straight to Ask.
@@ -859,7 +860,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     setEditingSite(null);
     setEditingFolder(null);
     setSavingArticle(null);
-    setArticleUrl(null);
   }, []);
 
   useEffect(() => { if (showNotes) dismissOtherOverlays('notes'); }, [showNotes, dismissOtherOverlays]);
@@ -1202,7 +1202,12 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 currentUsername={username}
                 navigate={navigate}
                 library={readingListBinding}
-                onOpenArticle={setArticleUrl}
+                // The Library's rows open in Newt's reader, the same door the
+                // feed and the reading list use. They used to go through an
+                // iframe reader that asked the server whether the publisher
+                // allowed framing - most do not - and fell back to a popup
+                // the browser was free to block.
+                onOpenArticle={openSaved}
                 onOpenThread={openThread}
                 initialTab={view.tab}
                 initialTag={view.tag}
@@ -1609,13 +1614,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
         />
       )}
 
-      {articleUrl && (
-        <ArticleModal
-          url={articleUrl}
-          onClose={() => setArticleUrl(null)}
-        />
-      )}
-
       {showNotifications && (
         <NotificationsModal
           accessToken={accessToken}
@@ -1640,7 +1638,11 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
       {thread && (
         <ArticleDetailModal
           url={thread.url}
-          title=""
+          title={thread.meta?.title ?? ''}
+          source={thread.meta?.source}
+          imageUrl={thread.meta?.imageUrl || null}
+          readTime={thread.meta?.readTime}
+          snippet={thread.meta?.snippet}
           prefs={commentPrefs}
           focusCommentId={thread.commentId}
           onClose={() => setThread(null)}

@@ -44,6 +44,14 @@ comment opens the composer with a switch beside it, "Mark as done when I
 send", on by default, because a comment is usually the last thing one does
 with an article.
 
+**The iframe reader is gone altogether.** The Library tab on your profile was
+the last place still opening articles through it; its rows open the same
+reader now, carrying their own headline, source, image and lead so a saved
+link the archive never stored still opens on the article rather than on its
+domain. The component went with its last caller, and so did the server's
+`check-frame` endpoint - one fewer place that fetched a reader-supplied URL,
+even behind the SSRF gate.
+
 **Done means read, and counts.** The two chips above the question are the
 page's two faces now. Done shows what you finished - by today, yesterday,
 earlier, each row with its time, its comment count and the way back - with

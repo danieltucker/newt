@@ -502,8 +502,7 @@ export default function SettingsPage({
   // Every successful save lands here. Besides the local state and the shell's
   // top-bar avatar, it announces on the window - the profile page is one Back
   // away and would otherwise come back showing the old photo, cover and links
-  // off whatever it had already fetched. ArticleModal signals the same way when
-  // its reader closes.
+  // off whatever it had already fetched.
   const applyProfile = useCallback((p: UserProfile) => {
     setProfile(p);
     onProfileChange?.(p);

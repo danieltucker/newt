@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import styles from './LibraryPanel.module.css';
-import { ReadingListItem, ReadingFolder } from '../types';
+import { ArticleMeta, ReadingListItem, ReadingFolder } from '../types';
 import { useReadingFolders, SHELF_COLORS as COLORS, nextShelfColor } from '../hooks/useReadingFolders';
 
 // Null is the Unsorted shelf, not "no selection" - see ReadingListItem.folderId.
@@ -16,7 +16,8 @@ interface Props {
   onDelete: (id: string) => void;
   /** Articles a deleted shelf dropped into Unsorted. */
   onFoldersDeleted: (unsortedIds: string[]) => void;
-  onOpenArticle?: (url: string) => void;
+  /** The row rides along so the reader has a headline even when the archive has none. */
+  onOpenArticle?: (url: string, meta: ArticleMeta) => void;
 }
 
 function hostOf(url: string): string {
@@ -238,7 +239,7 @@ export default function LibraryPanel({
           <div key={item.id} className={styles.card}>
             <button
               className={styles.cardMain}
-              onClick={() => onOpenArticle?.(item.url)}
+              onClick={() => onOpenArticle?.(item.url, item)}
             >
               {item.imageUrl && <img className={styles.thumb} src={item.imageUrl} alt="" />}
               <div className={styles.cardText}>

@@ -132,6 +132,15 @@ export interface ReadingListItem {
 }
 
 /** A shelf in the Library. Self-only - never rendered on a public profile. */
+/**
+ * What an opener already knows about an article it is sending to the reader.
+ * The reader resolves content by URL, but when the archive has no row for the
+ * URL - a hand-saved link, an expired feed - this is all the headline it will
+ * get, so a Library row hands its own along rather than leaving the reader to
+ * print the domain.
+ */
+export type ArticleMeta = Partial<Pick<ReadingListItem, 'title' | 'source' | 'imageUrl' | 'readTime' | 'snippet'>>;
+
 export interface ReadingFolder {
   id: string;
   name: string;
