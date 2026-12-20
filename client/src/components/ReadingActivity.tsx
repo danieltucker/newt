@@ -187,9 +187,11 @@ function YearModal({ startYear, onClose }: { startYear: number; onClose: () => v
 
 export default function ReadingActivity({ compact }: { compact?: boolean }) {
   const [now] = useState(() => new Date());
-  // Six months back, including the present one - the card's whole question.
+  // Three months back, including the present one. The card is a glance, not
+  // a study: a quarter of week columns reads as shape at rail size, where half
+  // a year shrank the cells past the point of telling one day from another.
   const from = useMemo(() => {
-    const d = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+    const d = new Date(now.getFullYear(), now.getMonth() - 2, 1);
     return keyOf(d);
   }, [now]);
   const to = useMemo(() => keyOf(now), [now]);
@@ -197,7 +199,7 @@ export default function ReadingActivity({ compact }: { compact?: boolean }) {
   const [modal, setModal] = useState(false);
 
   const rangeLabel = useMemo(() => {
-    const a = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+    const a = new Date(now.getFullYear(), now.getMonth() - 2, 1);
     const sameYear = a.getFullYear() === now.getFullYear();
     return `${MONTHS_SHORT[a.getMonth()]}${sameYear ? '' : ` ${a.getFullYear()}`} – ${MONTHS_SHORT[now.getMonth()]} ${now.getFullYear()}`;
   }, [now]);

@@ -514,6 +514,12 @@ interface Props {
   // *because* the user asked to write - a reply, a new comment - where landing
   // anywhere else means a wasted click.
   autoFocus?: boolean;
+  // A reduced toolbar for short writing surfaces - the comment composer's. The
+  // full bar carries a document's worth of tools; a comment lives on six of
+  // them at a glance, with Aa opening the rest. The selection bubble keeps the
+  // full set either way: it appears because text is selected, and a selection
+  // is already an act of formatting.
+  compactToolbar?: boolean;
   // Reads a URL's title and artwork, so a link can be inserted as a card.
   // Injected for the same reason onUploadImage is: the editor knows how to
   // render a card, not how this app talks to its server. Absent, the link
@@ -884,7 +890,7 @@ function setImageWidth(img: HTMLImageElement, width: number) {
 
 function RichEditor({
   initialHtml, onChange, readOnly = false, onUploadImage, references, commentCounts,
-  onEmbedsChange, findable = false, autoFocus = false, onFetchPageMeta,
+  onEmbedsChange, findable = false, autoFocus = false, compactToolbar = false, onFetchPageMeta,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -951,6 +957,10 @@ function RichEditor({
   // a 190px shell with overflow hidden, so a panel that lived in the flow would
   // swallow the writing area and an absolute one would be clipped away.
   const [emojiAt, setEmojiAt] = useState<{ left: number; top: number } | null>(null);
+  // The compact bar's second tier: Aa opens the rest of the tools. It lives
+  // with the editor because the button does - a comment's toolbar closes with
+  // the composer that opened it.
+  const [tbMore, setTbMore] = useState(false);
   const [emojiQuery, setEmojiQuery] = useState('');
   const emojiRef = useRef<HTMLDivElement>(null);
   const emojiBtnRef = useRef<HTMLSpanElement>(null);
@@ -3676,6 +3686,49 @@ function RichEditor({
           >
             Done
           </WordBtn>
+        ) : compactToolbar ? (
+        <>
+        {/* The comment composer's bar: the marks a comment actually uses, then
+            what it quotes or shows, then Aa - the door to the rest. Order
+            follows the board: formatting first, inserts next, the door last. */}
+        <TBtn title="Bold (Ctrl+B)"      active={marks.bold}   onRun={() => execInline('bold')}><b>B</b></TBtn>
+        <TBtn title="Italic (Ctrl+I)"    active={marks.italic} onRun={() => execInline('italic')}><i>I</i></TBtn>
+        <TBtn title="Add link" onRun={applyLink}><LinkIcon /></TBtn>
+        <TBtn title="Quote"      onRun={() => applyBlock('quote')}><QuoteIcon /></TBtn>
+        <TBtn title="Code block" onRun={() => applyBlock('code')}><CodeIcon /></TBtn>
+        {onUploadImage && (
+          <TBtn
+            title={uploading ? 'Uploading…' : 'Insert image - or paste and drop one'}
+            onRun={() => pickImage('image')}
+            disabled={uploading}
+          >
+            <ImageIcon />
+          </TBtn>
+        )}
+        <span className={styles.tbSep} />
+        <TBtn
+          title={tbMore ? 'Fewer tools' : 'More formatting'}
+          active={tbMore}
+          onRun={() => setTbMore(m => !m)}
+        >
+          Aa
+        </TBtn>
+        {tbMore && (
+          <>
+            <span className={styles.tbSep} />
+            <TBtn title="Heading 1" onRun={() => applyBlock('h1')}>H1</TBtn>
+            <TBtn title="Heading 2" onRun={() => applyBlock('h2')}>H2</TBtn>
+            <TBtn title="Heading 3" onRun={() => applyBlock('h3')}>H3</TBtn>
+            <TBtn title="Bullet list"   onRun={() => applyBlock('ul')}>•</TBtn>
+            <TBtn title="Numbered list" onRun={() => applyBlock('ol')}>1.</TBtn>
+            <TBtn title="Underline (Ctrl+U)" active={marks.underline} onRun={() => execInline('underline')}><u>U</u></TBtn>
+            <TBtn title="Strikethrough"      active={marks.strike}    onRun={() => execInline('strikeThrough')}><s>S</s></TBtn>
+            {/* Last on the tier, as on the full bar: the thing you reach for
+                when the rest of the bar has not worked. */}
+            <WordBtn title="Edit the markdown behind this comment" onRun={toggleSource}>Markdown</WordBtn>
+          </>
+        )}
+        </>
         ) : (
         <>
         {inlineBtns}

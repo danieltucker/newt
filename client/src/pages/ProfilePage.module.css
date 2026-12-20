@@ -1079,7 +1079,10 @@
 .railCard {
   border: 1px solid var(--border);
   border-radius: 20px;
-  background: var(--surface);
+  /* Muted against the page: the rail is a zone beside the content, not a
+     second stack of bright cards. A whisper of the surface over the ground
+     reads as its own material at the same level as everything else. */
+  background: color-mix(in oklab, var(--surface) 55%, transparent);
   padding: 20px;
 }
 

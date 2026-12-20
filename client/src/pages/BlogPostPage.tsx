@@ -73,16 +73,6 @@ function Shell({ embedded, children, className }: { embedded?: boolean; children
   );
 }
 
-// The send glyph on the docked composer's ember circle - a paper plane drawn
-// at the system's stroke weight, filled none like every other icon here.
-function SendGlyph() {
-  return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M21 3L10.5 13.5M21 3l-6.8 18-3.7-7.5L3 9.8 21 3z" />
-    </svg>
-  );
-}
-
 export default function BlogPostPage({ username, slug, accessToken, navigate, embedded }: Props) {
   const [state, setState] = useState<LoadState>('loading');
   const [post, setPost] = useState<BlogPost | null>(null);
@@ -92,7 +82,6 @@ export default function BlogPostPage({ username, slug, accessToken, navigate, em
   // §4.10's docked composer and its two receipts: each dock press hands a
   // signal to the panel below (which opens and scrolls to the writing surface),
   // and a clipboard share says Copied on its own button for a moment.
-  const [composeSignal, setComposeSignal] = useState(0);
   const [shared, setShared] = useState(false);
 
   // Refetch when auth changes: signing in can reveal a friends-only post that
@@ -162,7 +151,7 @@ export default function BlogPostPage({ username, slug, accessToken, navigate, em
   };
 
   return (
-    <Shell embedded={embedded} className={canComment ? styles.wrapWithDock : undefined}>
+    <Shell embedded={embedded}>
       <div className={styles.topbar}>
         {/* Two groups rather than a flat row: leaving this post is one job and
             acting on it is another, and a bar of five equal children spread by
@@ -332,39 +321,10 @@ export default function BlogPostPage({ username, slug, accessToken, navigate, em
             prefs={ANON_PREFS}
             readOnly={!accessToken}
             onViewProfile={name => navigate(profilePathFor(name))}
-            dockedPrompt={canComment}
-            composeSignal={composeSignal}
           />
         </div>
       ) : (
         <div className={styles.commentsOff}>Comments are turned off for this post.</div>
-      )}
-
-      {/* ── The docked composer (§4.10) ──
-          A rounded field and its ember send, riding above the bottom edge
-          wherever the reader is in the page - because wanting to reply is not
-          something that waits until you have scrolled to the bottom of a long
-          thread. Both halves hand the same signal down: the panel opens the
-          writing surface and scrolls it into sight. This screen has no tab bar
-          (the shell stands it down for posts), so the edge it rides is clear. */}
-      {canComment && (
-        <div className={styles.dock}>
-          <button
-            type="button"
-            className={styles.dockField}
-            onClick={() => setComposeSignal(n => n + 1)}
-          >
-            Add a comment…
-          </button>
-          <button
-            type="button"
-            className={styles.dockSend}
-            onClick={() => setComposeSignal(n => n + 1)}
-            aria-label="Write a comment"
-          >
-            <SendGlyph />
-          </button>
-        </div>
       )}
 
       <Lightbox image={zoomedHero} onClose={() => setZoomedHero(null)} />

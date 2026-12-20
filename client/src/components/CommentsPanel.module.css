@@ -513,11 +513,15 @@
 
 .actions {
   display: flex;
-  gap: 10px;
-  margin-top: 1px;
+  align-items: center;
+  gap: 12px;
+  margin-top: 2px;
 }
 
 .actionBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 0;
   border: none;
   background: none;
@@ -531,13 +535,68 @@
 
 .actionBtn:hover:not(:disabled) { color: var(--accent); }
 .actionBtn:disabled { opacity: 0.5; cursor: default; }
-.deleteAction:hover:not(:disabled) { color: var(--danger); }
 
-/* Report is available on every comment but wanted on almost none, so it stays
-   quieter than Reply until hovered. Not red like the moderator's Remove - this
-   one asks somebody to look, it doesn't destroy anything. */
-.reportAction { opacity: 0.62; }
-.reportAction:hover { opacity: 1; }
+/* ── The comment's overflow ──
+   Edit, Delete, Report, Remove - everything but Reply - behind one glyph. Not
+   portalled: the row it hangs from lives in the thread, and the pop is small
+   and opens down, into the thread's own flow. */
+.overflowWrap { position: relative; flex: none; }
+
+.overflowBtn {
+  display: inline-flex;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.overflowBtn:hover {
+  color: var(--text);
+  background: color-mix(in oklab, var(--text) 8%, transparent);
+}
+
+.overflowPop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  min-width: 148px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.overflowRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+  text-align: left;
+}
+
+.overflowRow:hover { background: color-mix(in oklab, var(--accent) 8%, transparent); }
+
+/* The destructive rows wear the danger tint; Delete and Remove are the only
+   two in the set that take something away. */
+.overflowDanger { color: var(--danger); }
+.overflowDanger:hover { background: color-mix(in oklab, var(--danger) 10%, transparent); }
+
+.overflowIcon { display: inline-flex; opacity: 0.8; }
 
 /* Nested replies indent at every level via a clickable thread rail. The rail is
    the collapse target; a small per-level indent keeps deep threads readable
@@ -605,10 +664,9 @@
 }
 
 /* ── Compose prompt ──
-   The resting state of the composer: a field you can click straight into and a
-   button that says what happens next. It replaces a lone "Add comment" button,
-   which asked the reader to find an action before it would show them a place to
-   write. Clicking either half opens the real composer.
+   The resting state of the composer: a field with the reader's face beside it,
+   and the whole row is the door into the writing surface. The separate button
+   it replaces was the same door wearing a label.
 
    It looks like an input but is a button, because that is what it does - a real
    <input> here would take a keystroke and then have to hand it over to a
@@ -616,57 +674,54 @@
 .promptRow {
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-
-.promptField {
-  flex: 1;
-  min-width: 0;
-  padding: 9px 12px;
-  border-radius: 9px;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--surface2);
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
   text-align: left;
   cursor: text;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.promptField:hover {
+.promptRow:hover {
   border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
   background: var(--surface);
 }
 
-.promptField:focus-visible {
+.promptRow:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
-.promptBtn {
-  flex-shrink: 0;
-  padding: 9px 16px;
-  border-radius: 9px;
-  border: 1px solid color-mix(in oklab, var(--accent) 45%, transparent);
-  background: color-mix(in oklab, var(--accent) 10%, transparent);
+.promptAvatar,
+.promptAvatarFallback {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  flex: none;
+  object-fit: cover;
+}
+
+.promptAvatarFallback {
+  display: grid;
+  place-items: center;
+  background: color-mix(in oklab, var(--accent) 18%, var(--surface));
   color: var(--accent);
-  font: inherit;
+}
+
+.promptField {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
   font-size: 13px;
-  font-weight: 650;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-.promptBtn:hover {
-  background: color-mix(in oklab, var(--accent) 18%, transparent);
-  border-color: var(--accent);
-}
-
-/* On a phone the button keeps its label but stops crowding the field */
+/* On a phone the row keeps its proportions - there is no second button left
+   to crowd the field. */
 @media (max-width: 520px) {
-  .promptField { padding: 8px 10px; }
-  .promptBtn { padding: 8px 12px; }
+  .promptRow { padding: 8px 10px; }
 }
 
 /* ── The admin-only "write as" row ──
@@ -713,9 +768,9 @@
 .composer {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border-radius: 10px;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--surface2);
 }
@@ -738,6 +793,33 @@
 
 /* The note editor styles itself as light "paper" and lays out as a flex column
    (toolbar + scroll area), so it needs a bounded, light shell to sit in. */
+/* Whose words the writing continues, and the door back out. */
+.contextRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px 0;
+}
+
+.contextText { font-size: 12px; color: var(--muted); min-width: 0; }
+.contextName { color: var(--text); font-weight: 650; }
+
+.contextClose {
+  display: inline-flex;
+  padding: 4px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.contextClose:hover {
+  color: var(--text);
+  background: color-mix(in oklab, var(--text) 8%, transparent);
+}
+
 .editorShell {
   display: flex;
   flex-direction: column;
@@ -753,6 +835,20 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.footLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* The chord the editor accepts, said where the reader will look for it. */
+.kbdHint {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .composerBtns {
@@ -776,69 +872,81 @@
 
 .charCountOver { color: var(--danger); }
 
-/* Three-way visibility segmented control */
-.visSwitch {
+/* ── The visibility menu ──
+   One chip that names the current tier, and a list that explains all three.
+   The segmented control it replaces asked the reader to know the vocabulary
+   before choosing it; the chip's popover teaches it as it goes. Not portalled
+   (the way SplitMenuButton's is): this sits in the composer's footer with the
+   thread below it, where nothing scrolls the button out of sight. */
+.visMenu { position: relative; flex: none; }
+
+.visChip {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
+  gap: 6px;
+  padding: 5px 10px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
-}
-
-.visOption {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
+  color: var(--text);
   font: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 650;
   cursor: pointer;
-  transition: color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.15s ease;
 }
 
-.visOption:hover { color: var(--text); }
-
-.visOptionActive {
-  color: var(--accent);
-  background: color-mix(in oklab, var(--accent) 14%, transparent);
+.visChip:hover,
+.visChipOpen {
+  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
 }
 
-/* ── The composer footer on a phone ──
-   The switch and the buttons don't fit on one row at this width: the row ran
-   past the right edge, taking Cancel and Post off the screen and parking what
-   was left under the floating notes button in the corner. Stacking them gives
-   the switch its own line and puts the buttons on the next one, left-aligned -
-   which is also what moves them out from under that button, since it is pinned
-   bottom-*right*. */
-@media (max-width: 560px) {
-  .composerFoot {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-  }
+.visChipIcon { display: inline-flex; color: var(--muted); }
 
-  .composerBtns { justify-content: flex-start; }
-
-  /* The switch is a segmented control, not a block: stretching it would leave
-     three buttons floating in a track the width of the page. */
-  .visSwitch { align-self: flex-start; }
-
-  /* Reordered past the buttons rather than left where the markup puts it: with
-     the buttons packed left, a count between them and the edge would read as a
-     label on Post. `order` moves it to the end of the row and the auto margin
-     pins it to the right, which is where a counter belongs. */
-  .charCount { order: 1; margin-left: auto; margin-right: 0; }
-
-  /* Comfortable thumb targets now that there's room for them. */
-  .postBtn, .cancelBtn { min-height: 36px; padding: 8px 18px; font-size: 12.5px; }
+.visPop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  width: 290px;
+  max-width: 76vw;
+  padding: 5px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
+
+.visRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 9px;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.visRow:hover { background: color-mix(in oklab, var(--accent) 8%, transparent); }
+.visRowOn { background: color-mix(in oklab, var(--accent) 10%, transparent); }
+
+.visRowIcon { display: inline-flex; margin-top: 2px; color: var(--muted); }
+
+.visRowText { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.visRowLabel { font-size: 12.5px; font-weight: 650; color: var(--text); }
+.visRowHint { font-size: 11px; color: var(--muted); line-height: 1.35; }
+
+.visRowCheck { display: inline-flex; color: var(--accent); margin-top: 2px; }
+
+/* Opened upward when the room below is the dock's (see VisMenu). */
+.visPopUp { top: auto; bottom: calc(100% + 6px); }
+
 
 /* There was a `@media (max-width: 380px) { .visOptionLabel { display: none } }`
    here, dropping the switch to bare icons on the narrowest screens. It is gone
@@ -869,14 +977,44 @@
   transition: opacity 0.15s ease, background 0.15s ease;
 }
 
+/* The board's send is ember, not fern: the one warm thing in the composer is
+   the press that commits, and ember is what the app spends on "go". */
 .postBtn {
   border: none;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--ember);
+  color: var(--ember-ink);
 }
 
-.postBtn:hover:not(:disabled) { opacity: 0.88; }
+.postBtn:hover:not(:disabled) { filter: brightness(1.06); }
 .postBtn:disabled { opacity: 0.45; cursor: default; }
+
+/* The label on a wide screen; the glyph takes over on a phone (see above). */
+.postIcon { display: none; }
+
+/* ── The composer footer on a phone ──
+   The board's phone composer is one row: the visibility chip at the left, the
+   round send at the right, and nothing between them - the chord hint has no
+   keyboard to press, and Cancel has the context row's close to stand in for.
+   The send becomes the round ember glyph the drawing shows, because a labelled
+   pill does not fit beside a chip, and a thumb wants a circle. */
+@media (max-width: 560px) {
+  .kbdHint { display: none; }
+  .cancelBtn { display: none; }
+
+  .postLabel { display: none; }
+  .postIcon { display: inline-flex; }
+
+  .postBtn {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 50%;
+  }
+
+  /* The count keeps its own room, pinned right of whatever the chip leaves,
+     before the send. */
+  .charCount { margin-left: auto; margin-right: 2px; }
+}
 
 .cancelBtn {
   border: 1px solid var(--border);
@@ -887,24 +1025,13 @@
 .cancelBtn:hover:not(:disabled) { color: var(--text); }
 
 @media (prefers-reduced-motion: reduce) {
-  .chevron, .toggle, .actionBtn, .visOption, .postBtn { transition: none; }
+  .chevron, .toggle, .actionBtn, .visChip, .postBtn { transition: none; }
 }
 
 /* ── Moderation ──
-   Deliberately unlike the author's own Delete: this acts on somebody else's
-   words, so it carries the shield and sits in the destructive register even
-   before the confirm step. */
-.modAction {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--danger);
-}
-.modAction:hover {
-  color: var(--danger);
-  background: color-mix(in oklab, var(--danger) 12%, transparent);
-}
-
+   The confirm step, kept from the flat-row design: the overflow's Remove row
+   opens it here rather than confirming inside the menu, where a stray tap
+   would act on somebody else's words. */
 .modConfirm {
   display: inline-flex;
   align-items: center;
@@ -938,9 +1065,21 @@
 .modConfirmBtn:hover { filter: brightness(1.08); }
 .modConfirmBtn:disabled { opacity: 0.6; cursor: default; filter: none; }
 
-/* The author's handle, shown to moderators beside the display name */
-.modHandle {
+/* The author's handle, beside the name the way the board draws every byline */
+.authorHandle {
   font-size: 11.5px;
   color: var(--muted);
   font-family: 'IBM Plex Mono', monospace;
 }
+
+/* The tier's glyph beside the byline. Public stays quiet - it is the default
+   read - while friends carries the amber the old chip wore, and private the
+   neutral of a note to oneself. */
+.visIcon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  opacity: 0.9;
+}
+
+.visIcon_friends { color: #d98b2b; opacity: 1; }

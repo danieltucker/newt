@@ -631,7 +631,19 @@ router.get('/:username/posts', async (req: AuthRequest, res: Response): Promise<
 
     const hasMore = rows.length > FEED_PAGE_SIZE;
     const posts = hasMore ? rows.slice(0, FEED_PAGE_SIZE) : rows;
-    res.json({ posts, nextCursor: hasMore ? posts[posts.length - 1].id : null });
+    // The number on each card's footline. Counted in one grouped query rather
+    // than embedded in the post select: comments live in their own table keyed
+    // by the thread's article URL, and a page of posts is one round trip.
+    const counts = posts.length
+      ? await prisma.comment.groupBy({
+          by: ['articleUrl'],
+          where: { articleUrl: { in: posts.map(p => p.url) } },
+          _count: { _all: true },
+        })
+      : [];
+    const countBy = new Map(counts.map(c => [c.articleUrl, c._count._all]));
+    const postsWithCounts = posts.map(p => ({ ...p, commentCount: countBy.get(p.url) ?? 0 }));
+    res.json({ posts: postsWithCounts, nextCursor: hasMore ? posts[posts.length - 1].id : null });
   } catch (err) {
     logger.error(err, 'List blog posts error');
     res.status(500).json({ error: 'Server error' });

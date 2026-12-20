@@ -982,7 +982,7 @@ function PostArticle({ post, onOpen, tag, onSelectTag, shared, onShare }: {
       <div className={styles.postFoot}>
         <button type="button" className={styles.footLink} onClick={() => onOpen(post.slug)}>
           <ChatGlyph />
-          Comments
+          Comments{post.commentCount ? ` · ${post.commentCount}` : ''}
         </button>
         <button
           type="button"

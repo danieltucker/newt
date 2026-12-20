@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, type ReactNode, type RefObject } from 'react';
 import { apiGet, apiPost, apiPatch, apiDelete } from '../services/api';
 import { ArticleComment, CommentPrefs, CommentVisibility, CommentHistory } from '../types';
 import RichEditor from './RichEditor';
@@ -38,15 +38,6 @@ interface Props {
   // A thread can be long, and landing at the top of one leaves you hunting for
   // the comment you clicked.
   focusCommentId?: string | null;
-  // The docked-composer arrangement (§4.10): the page renders its own bar at
-  // the bottom of the screen, so this panel stops carrying a resting prompt -
-  // one writing surface per screen, whatever its shape. See composeSignal.
-  dockedPrompt?: boolean;
-  /** Incremented by the page's dock on every press: each increment opens the
-      composer here and scrolls the writing surface into sight. A signal rather
-      than a callback because the trigger lives above and the surface below,
-      and neither owns the other. */
-  composeSignal?: number;
 }
 
 function countTree(nodes: ArticleComment[]): number {
@@ -81,6 +72,11 @@ function commentTextLength(html: string): number {
   return html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().length;
 }
 
+// The posting chord is Ctrl on a PC and the symbol on an Apple keyboard. The
+// footer's hint says whichever one the reader is holding.
+const MAC_PLATFORM = typeof navigator !== 'undefined'
+  && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
+
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -94,6 +90,174 @@ function textToHtml(text: string): string {
 
 function initialOf(name: string): string {
   return (name.trim()[0] ?? '?').toUpperCase();
+}
+
+// ── Who is writing ─────────────────────────────────────────────────────────
+// The resting field wears the reader's own face, so the panel asks the account
+// endpoint for it - once per session, cached at module level the way the
+// reading-activity ranges are. A failed fetch is not an error state: the field
+// falls back to a quiet glyph, because an avatar is decoration, not a gate.
+interface Viewer { avatar: string | null; }
+let viewerCache: Viewer | null = null;
+let viewerPending: Promise<Viewer | null> | null = null;
+
+function fetchViewer(): Promise<Viewer | null> {
+  if (viewerCache) return Promise.resolve(viewerCache);
+  if (viewerPending) return viewerPending;
+  viewerPending = apiGet<{ avatar?: string | null }>('/api/v1/account/')
+    .then(a => {
+      viewerCache = { avatar: a.avatar ?? null };
+      viewerPending = null;
+      return viewerCache;
+    })
+    .catch(() => { viewerPending = null; return null; });
+  return viewerPending;
+}
+
+function useViewer(active: boolean): Viewer | null {
+  const [viewer, setViewer] = useState<Viewer | null>(viewerCache);
+  useEffect(() => {
+    if (!active || viewerCache) return;
+    let live = true;
+    fetchViewer().then(v => { if (live) setViewer(v); });
+    return () => { live = false; };
+  }, [active]);
+  return viewer;
+}
+
+// ── The panel's two small menus ────────────────────────────────────────────
+// The visibility chip and the comment's overflow. Both obey the same rules -
+// a click outside or Escape closes them - and both are simple because neither
+// is a split pill: the whole chip is the door. SplitMenuButton owns the
+// split-pill shell (a label that commits, a caret that opens); these carry
+// their own lighter one rather than borrow a shape they do not have.
+function useDismiss(open: boolean, wrapRef: RefObject<HTMLDivElement | null>, onClose: () => void) {
+  // Through a ref: callers pass this inline, and a dependency on the function
+  // itself would re-register the listeners on every render the menu is open.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    function onDown(e: MouseEvent) {
+      if (!wrapRef.current?.contains(e.target as Node)) closeRef.current();
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') closeRef.current();
+    }
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open, wrapRef]);
+}
+
+/** One menu, three tiers. The chip names the current one; the list explains
+    all three - the three radio buttons this replaced asked the reader to know
+    the vocabulary before choosing it. */
+function VisMenu({ value, onChange }: { value: CommentVisibility; onChange: (v: CommentVisibility) => void }) {
+  const [open, setOpen] = useState(false);
+  const [up, setUp] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useDismiss(open, wrapRef, () => setOpen(false));
+
+  // The chip lives at the foot of the composer, and on a docked page the foot
+  // of the page is where the dock lives: opening downward there would put the
+  // three tiers under the dock's bar. Measured once per opening - the room
+  // below, against the room the rows want.
+  function toggle() {
+    if (!open) {
+      const r = wrapRef.current?.getBoundingClientRect();
+      setUp(!!r && window.innerHeight - r.bottom < 250);
+    }
+    setOpen(o => !o);
+  }
+
+  return (
+    <div className={styles.visMenu} ref={wrapRef}>
+      <button
+        type="button"
+        className={`${styles.visChip} ${open ? styles.visChipOpen : ''}`}
+        onClick={toggle}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Who can see this comment"
+      >
+        <span className={styles.visChipIcon} aria-hidden>{VIS_META[value].icon}</span>
+        {VIS_META[value].label}
+        <ChevronIcon />
+      </button>
+      {open && (
+        <div
+          className={`${styles.visPop} ${up ? styles.visPopUp : ''}`}
+          role="menu"
+          aria-label="Who can see this comment"
+        >
+          {VIS_ORDER.map(v => (
+            <button
+              key={v}
+              type="button"
+              role="menuitemradio"
+              aria-checked={value === v}
+              className={`${styles.visRow} ${value === v ? styles.visRowOn : ''}`}
+              onClick={() => { onChange(v); setOpen(false); }}
+            >
+              <span className={styles.visRowIcon} aria-hidden>{VIS_META[v].icon}</span>
+              <span className={styles.visRowText}>
+                <span className={styles.visRowLabel}>{VIS_META[v].label}</span>
+                <span className={styles.visRowHint}>{VIS_META[v].hint}</span>
+              </span>
+              {value === v && <span className={styles.visRowCheck} aria-hidden><CheckIcon /></span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface ItemAction { label: string; icon?: ReactNode; danger?: boolean; onClick: () => void; }
+
+/** Everything a comment has but Reply, behind one glyph. The flat row this
+    replaced set Report and Delete - and a moderator's Remove - level with
+    Reply, and a destructive action one mis-click from a friendly one is how
+    threads get hurt. */
+function OverflowMenu({ actions }: { actions: ItemAction[] }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useDismiss(open, wrapRef, () => setOpen(false));
+  if (actions.length === 0) return null;
+  return (
+    <div className={styles.overflowWrap} ref={wrapRef}>
+      <button
+        type="button"
+        className={styles.overflowBtn}
+        onClick={() => setOpen(o => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="More actions on this comment"
+      >
+        <MoreIcon />
+      </button>
+      {open && (
+        <div className={styles.overflowPop} role="menu">
+          {actions.map((a, i) => (
+            <button
+              key={i}
+              type="button"
+              role="menuitem"
+              className={`${styles.overflowRow} ${a.danger ? styles.overflowDanger : ''}`}
+              onClick={() => { setOpen(false); a.onClick(); }}
+            >
+              {a.icon && <span className={styles.overflowIcon} aria-hidden>{a.icon}</span>}
+              {a.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 // The three visibility tiers live in VisibilityMeta so the blog composer shows
@@ -238,7 +402,7 @@ function openImageAt(e: React.MouseEvent) {
 // flip needs a render, to enable the Post button.
 function Composer({
   allowTitle, initialTitle = '', initialBody = '', defaultVisibility, submitLabel,
-  autoFocusBody, busy, onSubmit, onCancel,
+  autoFocusBody, busy, contextLabel, onSubmit, onCancel,
 }: {
   allowTitle: boolean;
   initialTitle?: string;
@@ -249,6 +413,10 @@ function Composer({
   // to write a comment, so that is where the caret belongs.
   autoFocusBody?: boolean;
   busy: boolean;
+  // Names whose words this continues, when it continues them - the board's
+  // "Replying to …" row. Absent for a top-level comment, which needs no
+  // introduction.
+  contextLabel?: ReactNode;
   onSubmit: (v: { title: string; body: string; visibility: CommentVisibility }) => void;
   onCancel?: () => void;
 }) {
@@ -259,6 +427,16 @@ function Composer({
   const [visibility, setVisibility] = useState<CommentVisibility>(defaultVisibility);
   const tooLong = textLen > MAX_COMMENT_TEXT;
 
+  // Ctrl/Cmd+Enter posts, the way the footer's hint says it does. The editor
+  // itself never claims that chord - Enter there makes paragraphs - so the
+  // wrapper around it is where the shortcut lives.
+  function onEditorKeyDown(e: React.KeyboardEvent) {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !empty && !busy && !tooLong) {
+      e.preventDefault();
+      onSubmit({ title: title.trim(), body: bodyRef.current, visibility });
+    }
+  }
+
   const handleChange = useCallback((html: string) => {
     bodyRef.current = html;
     const blank = htmlIsBlank(html);
@@ -268,6 +446,25 @@ function Composer({
 
   return (
     <div className={styles.composer}>
+      {/* Whose words this continues, and the door back out. The board puts the
+          reply's target up here rather than in the footer, where it would read
+          as metadata about the button instead of about the writing. */}
+      {contextLabel && (
+        <div className={styles.contextRow}>
+          <span className={styles.contextText}>{contextLabel}</span>
+          {onCancel && (
+            <button
+              type="button"
+              className={styles.contextClose}
+              onClick={onCancel}
+              aria-label="Close the composer"
+              title="Close"
+            >
+              <CloseIcon />
+            </button>
+          )}
+        </div>
+      )}
       {allowTitle && (
         <input
           className={styles.titleInput}
@@ -277,31 +474,24 @@ function Composer({
           maxLength={200}
         />
       )}
-      <div className={styles.editorShell}>
+      <div className={styles.editorShell} onKeyDown={onEditorKeyDown}>
         <RichEditor
           initialHtml={initialBody}
           onChange={handleChange}
           onUploadImage={uploadImage}
           onFetchPageMeta={fetchPageMeta}
           autoFocus={autoFocusBody}
+          compactToolbar
         />
       </div>
       <div className={styles.composerFoot}>
-        <div className={styles.visSwitch} role="radiogroup" aria-label="Who can see this comment">
-          {VIS_ORDER.map(v => (
-            <button
-              key={v}
-              type="button"
-              role="radio"
-              aria-checked={visibility === v}
-              className={`${styles.visOption} ${visibility === v ? styles.visOptionActive : ''}`}
-              onClick={() => setVisibility(v)}
-              title={VIS_META[v].hint}
-            >
-              {VIS_META[v].icon}
-              <span className={styles.visOptionLabel}>{VIS_META[v].label}</span>
-            </button>
-          ))}
+        <div className={styles.footLeft}>
+          <VisMenu value={visibility} onChange={setVisibility} />
+          {/* The chord the editor accepts and the field does not advertise on
+              its own. Hidden on a phone, where the chord has no keyboard. */}
+          <span className={styles.kbdHint} aria-hidden>
+            {MAC_PLATFORM ? '⌘' : 'Ctrl'} + Enter
+          </span>
         </div>
         <div className={styles.composerBtns}>
           {textLen > MAX_COMMENT_TEXT * 0.8 && (
@@ -321,7 +511,10 @@ function Composer({
             title={tooLong ? `Comment is too long - keep it under ${MAX_COMMENT_TEXT.toLocaleString()} characters` : undefined}
             onClick={() => onSubmit({ title: title.trim(), body: bodyRef.current, visibility })}
           >
-            {busy ? 'Saving…' : submitLabel}
+            {/* The label on a wide screen, the glyph on a phone, where the
+                board's composer ends in a round send and the words do not fit. */}
+            <span className={styles.postLabel}>{busy ? 'Saving…' : submitLabel}</span>
+            <span className={styles.postIcon} aria-hidden><SendIcon /></span>
           </button>
         </div>
       </div>
@@ -424,19 +617,24 @@ function CommentItem({
             edited {commentDate(node.updatedAt)}
           </button>
         )}
-        {/* Tag your own comments (all three tiers), and others' friends-only
-            comments so it's clear why you can see them. Others' public comments
-            need no tag - public is the default read. A moderator sees the tier
-            on everything, because who can read a comment is half of whether it
-            needs acting on. */}
-        {!node.deleted && (node.mine || node.canModerate || node.visibility === 'friends') && (
-          <span className={`${styles.visTag} ${styles[`visTag_${node.visibility}`]}`}>
-            {VIS_META[node.visibility].tag}
-          </span>
+        {/* The handle beside the name, the way the board draws every comment's
+            byline - and it is what a moderator acts on, which is the only
+            reason it was here before, for moderators alone. */}
+        {!node.deleted && node.author.username && (
+          <span className={styles.authorHandle}>@{node.author.username}</span>
         )}
-        {/* The handle, so a moderator can act on an author rather than a name */}
-        {!node.deleted && node.canModerate && node.author.username && (
-          <span className={styles.modHandle}>@{node.author.username}</span>
+        {/* Who can read it, as the board draws it: the tier's glyph beside the
+            byline, quiet for public and explained by its tooltip. The text
+            chips this replaced spent a word per comment to say what an icon
+            says, and the glyph is what a moderator's eye scans a thread by. */}
+        {!node.deleted && (
+          <span
+            className={`${styles.visIcon} ${styles[`visIcon_${node.visibility}`]}`}
+            title={VIS_META[node.visibility].hint}
+            aria-label={VIS_META[node.visibility].label}
+          >
+            {VIS_META[node.visibility].icon}
+          </span>
         )}
       </div>
 
@@ -467,57 +665,47 @@ function CommentItem({
           />
           {!readOnly && (
             <div className={styles.actions}>
-              <button className={styles.actionBtn} onClick={() => onReply(node.id)}>Reply</button>
-              {node.mine && <button className={styles.actionBtn} onClick={() => onEdit(node.id)}>Edit</button>}
-              {/* Somebody else's words, so there is something to report. Quiet
-                  by default - it earns attention only when it's needed. */}
-              {!node.mine && (
-                <button className={`${styles.actionBtn} ${styles.reportAction}`} onClick={() => setReporting(true)}>
-                  Report
-                </button>
-              )}
-              {node.mine && (
-                <button
-                  className={`${styles.actionBtn} ${styles.deleteAction}`}
-                  onClick={() => onDelete(node.id)}
-                  disabled={busyId === node.id}
-                >
-                  Delete
-                </button>
-              )}
-              {/* Moderation. Two-step, because it acts on somebody else's words
-                  and - when the comment has replies - reshapes a live thread. */}
-              {node.canModerate && (
-                confirmingMod ? (
-                  <span className={styles.modConfirm}>
-                    <span className={styles.modConfirmText}>
-                      {replyCount > 0
-                        ? `Remove the text? The ${replyCount} ${replyCount === 1 ? 'reply' : 'replies'} below stay.`
-                        : 'Remove this comment permanently?'}
-                    </span>
-                    <button
-                      className={styles.modConfirmBtn}
-                      onClick={() => { setConfirmingMod(false); onModerate(node.id); }}
-                      disabled={busyId === node.id}
-                    >
-                      {busyId === node.id ? 'Removing…' : 'Remove'}
-                    </button>
-                    <button className={styles.actionBtn} onClick={() => setConfirmingMod(false)}>
-                      Cancel
-                    </button>
+              <button className={styles.actionBtn} onClick={() => onReply(node.id)}>
+                <ReplyIcon />
+                Reply
+              </button>
+              {/* Everything else lives behind the glyph: Edit and Delete for
+                  your own words, Report for somebody else's, Remove for a
+                  moderator's. Picking a row closes the menu; the moderator's
+                  Remove keeps its two-step by opening the confirm in this row
+                  rather than confirming inside the menu, where a stray tap
+                  would act on somebody else's words. */}
+              <OverflowMenu
+                actions={[
+                  ...(node.mine
+                    ? [{ label: 'Edit', icon: <EditIcon />, onClick: () => onEdit(node.id) }]
+                    : [{ label: 'Report', icon: <FlagIcon />, onClick: () => setReporting(true) }]),
+                  ...(node.mine
+                    ? [{ label: 'Delete', icon: <TrashIcon />, danger: true, onClick: () => onDelete(node.id) }]
+                    : []),
+                  ...(node.canModerate
+                    ? [{ label: 'Remove', icon: <ShieldIcon />, danger: true, onClick: () => setConfirmingMod(true) }]
+                    : []),
+                ]}
+              />
+              {confirmingMod && (
+                <span className={styles.modConfirm}>
+                  <span className={styles.modConfirmText}>
+                    {replyCount > 0
+                      ? `Remove the text? The ${replyCount} ${replyCount === 1 ? 'reply' : 'replies'} below stay.`
+                      : 'Remove this comment permanently?'}
                   </span>
-                ) : (
                   <button
-                    className={`${styles.actionBtn} ${styles.modAction}`}
-                    onClick={() => setConfirmingMod(true)}
-                    title={replyCount > 0
-                      ? 'Moderate: removes the content and keeps the thread below it'
-                      : 'Moderate: permanently removes this comment'}
+                    className={styles.modConfirmBtn}
+                    onClick={() => { setConfirmingMod(false); onModerate(node.id); }}
+                    disabled={busyId === node.id}
                   >
-                    <ShieldIcon />
-                    Remove
+                    {busyId === node.id ? 'Removing…' : 'Remove'}
                   </button>
-                )
+                  <button className={styles.actionBtn} onClick={() => setConfirmingMod(false)}>
+                    Cancel
+                  </button>
+                </span>
               )}
             </div>
           )}
@@ -539,6 +727,7 @@ function CommentItem({
         <Composer
           allowTitle={false}
           autoFocusBody
+          contextLabel={<>Replying to <b className={styles.contextName}>{node.author.displayName}</b></>}
           defaultVisibility={prefs.defaultVisibility}
           submitLabel="Reply"
           busy={busyId === node.id}
@@ -643,7 +832,7 @@ function CommentHistoryPanel({ loading, error, history }: {
 
 export default function CommentsPanel({
   articleUrl, articleTitle, prefs, onCountChange, legacyNote, onLegacyNoteMigrated, onViewProfile, readOnly,
-  focusCommentId, dockedPrompt, composeSignal,
+  focusCommentId,
 }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -652,6 +841,8 @@ export default function CommentsPanel({
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // The resting field's face, asked for only where the field is shown.
+  const viewer = useViewer(!readOnly);
 
   const rootRef = useRef<HTMLElement>(null);
   const migratedRef = useRef(false);
@@ -659,19 +850,6 @@ export default function CommentsPanel({
   legacyRef.current = { legacyNote, onLegacyNoteMigrated };
   const countRef = useRef(onCountChange);
   countRef.current = onCountChange;
-
-  // The docked composer's presses arrive from above (see composeSignal). Each
-  // one opens the writing surface and scrolls it into sight - a dock that
-  // opened a form below the fold would be worse than no dock. The rAF waits
-  // for the Composer to mount before measuring anything.
-  const restComposerRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!composeSignal) return;
-    setComposing(true);
-    requestAnimationFrame(() => {
-      restComposerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  }, [composeSignal]);
 
   const publish = useCallback((tree: ArticleComment[]) => {
     setComments(tree);
@@ -837,31 +1015,21 @@ export default function CommentsPanel({
         {readOnly && <span className={styles.readOnlyHint}>Sign in to join the conversation</span>}
       </div>
 
-      {/* The resting composer. A field to click into and a button that names the
-          action, rather than an "Add comment" button that hid the writing
-          surface behind a step. Both halves do the same thing - the field is
-          what a reader aims at, the button is what they look for.
+      {/* The resting composer: a field with the reader's face beside it, the
+          way the board draws it, and the whole row is the door into the
+          writing surface. The separate button it replaces was the same door
+          wearing a label.
 
           Stepped aside entirely when the page docks its own composer at the
           bottom of the screen (§4.10): one writing surface per screen,
           whatever its shape. */}
-      {!composing && !loading && !readOnly && !dockedPrompt && (
-        <div className={styles.promptRow}>
-          <button
-            type="button"
-            className={styles.promptField}
-            onClick={() => setComposing(true)}
-          >
-            Add a comment…
-          </button>
-          <button
-            type="button"
-            className={styles.promptBtn}
-            onClick={() => setComposing(true)}
-          >
-            Comment
-          </button>
-        </div>
+      {!composing && !loading && !readOnly && (
+        <button type="button" className={styles.promptRow} onClick={() => setComposing(true)}>
+          {viewer?.avatar
+            ? <img className={styles.promptAvatar} src={viewer.avatar} alt="" />
+            : <span className={styles.promptAvatarFallback} aria-hidden><CommentIcon /></span>}
+          <span className={styles.promptField}>Add a comment</span>
+        </button>
       )}
 
       {/* Below the composer's resting state, above the thread: where an admin
@@ -899,7 +1067,7 @@ export default function CommentsPanel({
       )}
 
       {composing && (
-        <div ref={restComposerRef}>
+        <div>
           <Composer
             allowTitle
             autoFocusBody
@@ -999,3 +1167,86 @@ function ShareIcon() {
 
 // GlobeIcon / LockIcon / FriendsIcon now live in VisibilityMeta alongside the
 // tier labels they belong to.
+
+// The actions row, the menus and the composer's send: stroke-based glyphs,
+// matching the rest of the app's 24-viewBox set.
+function ReplyIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M9 14L4 9l5-5" />
+      <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+    </svg>
+  );
+}
+
+function MoreIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" />
+    </svg>
+  );
+}
+
+function ChevronIcon() {
+  return (
+    <svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M2.5 4.5L6 8l3.5-3.5" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M1.5 6.5L4.5 9.5 10.5 2.5" />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M18 6L6 18M6 6l12 12" />
+    </svg>
+  );
+}
+
+function SendIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M22 2L11 13" /><path d="M22 2l-7 20-4-9-9-4z" />
+    </svg>
+  );
+}
+
+function EditIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 20l4-1L19 8l-3-3L5 16z" /><path d="M15 5l3 3" />
+    </svg>
+  );
+}
+
+function FlagIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 22V4" /><path d="M4 4h12l-2 4 2 4H4" />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+    </svg>
+  );
+}

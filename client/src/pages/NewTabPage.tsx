@@ -1371,40 +1371,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           </div>
         ) : (
           <div>
-            <div className={styles.bottomRow}>
-              <ReadingList
-                items={readingList}
-                onAsk={openAsk}
-                onSave={saveItem}
-                onUpdate={updateItem}
-                onAddToLibrary={setInLibrary}
-                onDelete={removeItem}
-                onRestore={restoreItem}
-                onArchive={handleArchiveReadingItem}
-                onRefresh={refreshReadingList}
-                readingFolders={readingFolders}
-                onCreateFolder={handleCreateReadingFolder}
-                onMoveToFolder={moveToFolder}
-                onOpenLibrary={handleOpenLibrary}
-                articleOpenMode={(() => {
-                const m = settings.readingListOpenMode ?? settings.articleOpenMode;
-                return m === 'reader' ? 'iframe' : m;
-              })()}
-                onOpenArticle={setArticleUrl}
-                layout={settings.readingListLayout ?? 'magazine'}
-                onLayoutChange={handleReadingLayoutChange}
-                commentPrefs={commentPrefs}
-                onViewProfile={onViewProfile}
-                onOpenSite={goSite}
-                favoriteTags={favoriteTags}
-                onToggleFavoriteTag={handleToggleFavoriteTag}
-                onSetFavoriteTags={handleSetFavoriteTags}
-                favoriteDomains={favoriteDomains}
-                openRequest={rlOpenRequest}
-                closeRequest={rlCloseRequest}
-                onOpenChange={setRlRoomOpen}
-              />
-            </div>
             {/* What's new from your favorite sites, above the river. Renders
                 nothing until there's a favorite with something unread. */}
             {rssOn && (
@@ -1483,6 +1449,41 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
 
       </div>
       </div>
+
+            <div className={styles.bottomRow}>
+              <ReadingList
+                items={readingList}
+                onAsk={openAsk}
+                onSave={saveItem}
+                onUpdate={updateItem}
+                onAddToLibrary={setInLibrary}
+                onDelete={removeItem}
+                onRestore={restoreItem}
+                onArchive={handleArchiveReadingItem}
+                onRefresh={refreshReadingList}
+                readingFolders={readingFolders}
+                onCreateFolder={handleCreateReadingFolder}
+                onMoveToFolder={moveToFolder}
+                onOpenLibrary={handleOpenLibrary}
+                articleOpenMode={(() => {
+                const m = settings.readingListOpenMode ?? settings.articleOpenMode;
+                return m === 'reader' ? 'iframe' : m;
+              })()}
+                onOpenArticle={setArticleUrl}
+                layout={settings.readingListLayout ?? 'magazine'}
+                onLayoutChange={handleReadingLayoutChange}
+                commentPrefs={commentPrefs}
+                onViewProfile={onViewProfile}
+                onOpenSite={goSite}
+                favoriteTags={favoriteTags}
+                onToggleFavoriteTag={handleToggleFavoriteTag}
+                onSetFavoriteTags={handleSetFavoriteTags}
+                favoriteDomains={favoriteDomains}
+                openRequest={rlOpenRequest}
+                closeRequest={rlCloseRequest}
+                onOpenChange={setRlRoomOpen}
+              />
+            </div>
 
       {/* Fixed to the viewport, so it belongs outside .page's flow. Stacks above
           the notes launcher below. Not while the reading list room is up: the
