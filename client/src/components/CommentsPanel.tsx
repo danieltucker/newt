@@ -97,16 +97,17 @@ function initialOf(name: string): string {
 // endpoint for it - once per session, cached at module level the way the
 // reading-activity ranges are. A failed fetch is not an error state: the field
 // falls back to a quiet glyph, because an avatar is decoration, not a gate.
-interface Viewer { avatar: string | null; }
+interface Viewer { avatar: string | null; name: string; }
 let viewerCache: Viewer | null = null;
 let viewerPending: Promise<Viewer | null> | null = null;
 
 function fetchViewer(): Promise<Viewer | null> {
   if (viewerCache) return Promise.resolve(viewerCache);
   if (viewerPending) return viewerPending;
-  viewerPending = apiGet<{ avatar?: string | null }>('/api/v1/account/')
+  viewerPending = apiGet<{ avatar?: string | null; username: string; firstName?: string | null }>('/api/v1/account/')
     .then(a => {
-      viewerCache = { avatar: a.avatar ?? null };
+      const name = (a.firstName ?? '').trim() || a.username;
+      viewerCache = { avatar: a.avatar ?? null, name };
       viewerPending = null;
       return viewerCache;
     })
@@ -426,6 +427,10 @@ function Composer({
   const [title, setTitle] = useState(initialTitle);
   const [visibility, setVisibility] = useState<CommentVisibility>(defaultVisibility);
   const tooLong = textLen > MAX_COMMENT_TEXT;
+  // The context row's chip wears the reader's own face. The module-level cache
+  // makes this free for every composer on the page, and a failed fetch leaves
+  // the chip out rather than guessing at a name.
+  const viewer = useViewer(true);
 
   // Ctrl/Cmd+Enter posts, the way the footer's hint says it does. The editor
   // itself never claims that chord - Enter there makes paragraphs - so the
@@ -452,7 +457,17 @@ function Composer({
       {contextLabel && (
         <div className={styles.contextRow}>
           <span className={styles.contextText}>{contextLabel}</span>
-          {onCancel && (
+          {viewer ? (
+            /* Whose words these are, the way the board carries it: your face
+               and your name at the row's right, so a reply never reads as
+               belonging to somebody else. The close lives in the bar now. */
+            <span className={styles.contextChip} title={`Posting as ${viewer.name}`}>
+              {viewer.avatar
+                ? <img className={styles.contextChipAvatar} src={viewer.avatar} alt="" />
+                : <span className={styles.contextChipFallback}>{initialOf(viewer.name)}</span>}
+              <span className={styles.contextChipName}>{viewer.name}</span>
+            </span>
+          ) : onCancel && (
             <button
               type="button"
               className={styles.contextClose}
@@ -474,7 +489,11 @@ function Composer({
           maxLength={200}
         />
       )}
-      <div className={styles.editorShell} onKeyDown={onEditorKeyDown}>
+      {/* One band at the foot of the writing: the formatting bar and the
+          posting controls together, the way the board draws it. The bar pins
+          to the shell's bottom by flex order (see .editorShellBelow), so the
+          controls riding its right end sit on the same line. */}
+      <div className={`${styles.editorShell} ${styles.editorShellBelow}`} onKeyDown={onEditorKeyDown}>
         <RichEditor
           initialHtml={initialBody}
           onChange={handleChange}
@@ -482,41 +501,41 @@ function Composer({
           onFetchPageMeta={fetchPageMeta}
           autoFocus={autoFocusBody}
           compactToolbar
+          toolbarTrailing={(
+            <>
+              <VisMenu value={visibility} onChange={setVisibility} />
+              {/* The chord the editor accepts and the field does not advertise
+                  on its own. Hidden on a phone, where the chord has no
+                  keyboard. */}
+              <span className={styles.kbdHint} aria-hidden>
+                {MAC_PLATFORM ? '⌘' : 'Ctrl'} + Enter
+              </span>
+              {textLen > MAX_COMMENT_TEXT * 0.8 && (
+                <span className={`${styles.charCount} ${tooLong ? styles.charCountOver : ''}`}>
+                  {textLen.toLocaleString()} / {MAX_COMMENT_TEXT.toLocaleString()}
+                </span>
+              )}
+              {onCancel && (
+                <button type="button" className={styles.cancelBtn} onClick={onCancel} disabled={busy}>
+                  Cancel
+                </button>
+              )}
+              <button
+                type="button"
+                className={styles.postBtn}
+                disabled={empty || busy || tooLong}
+                title={tooLong ? `Comment is too long - keep it under ${MAX_COMMENT_TEXT.toLocaleString()} characters` : undefined}
+                onClick={() => onSubmit({ title: title.trim(), body: bodyRef.current, visibility })}
+              >
+                {/* The label on a wide screen, the glyph on a phone, where the
+                    board's composer ends in a round send and the words do not
+                    fit. */}
+                <span className={styles.postLabel}>{busy ? 'Saving…' : submitLabel}</span>
+                <span className={styles.postIcon} aria-hidden><SendIcon /></span>
+              </button>
+            </>
+          )}
         />
-      </div>
-      <div className={styles.composerFoot}>
-        <div className={styles.footLeft}>
-          <VisMenu value={visibility} onChange={setVisibility} />
-          {/* The chord the editor accepts and the field does not advertise on
-              its own. Hidden on a phone, where the chord has no keyboard. */}
-          <span className={styles.kbdHint} aria-hidden>
-            {MAC_PLATFORM ? '⌘' : 'Ctrl'} + Enter
-          </span>
-        </div>
-        <div className={styles.composerBtns}>
-          {textLen > MAX_COMMENT_TEXT * 0.8 && (
-            <span className={`${styles.charCount} ${tooLong ? styles.charCountOver : ''}`}>
-              {textLen.toLocaleString()} / {MAX_COMMENT_TEXT.toLocaleString()}
-            </span>
-          )}
-          {onCancel && (
-            <button type="button" className={styles.cancelBtn} onClick={onCancel} disabled={busy}>
-              Cancel
-            </button>
-          )}
-          <button
-            type="button"
-            className={styles.postBtn}
-            disabled={empty || busy || tooLong}
-            title={tooLong ? `Comment is too long - keep it under ${MAX_COMMENT_TEXT.toLocaleString()} characters` : undefined}
-            onClick={() => onSubmit({ title: title.trim(), body: bodyRef.current, visibility })}
-          >
-            {/* The label on a wide screen, the glyph on a phone, where the
-                board's composer ends in a round send and the words do not fit. */}
-            <span className={styles.postLabel}>{busy ? 'Saving…' : submitLabel}</span>
-            <span className={styles.postIcon} aria-hidden><SendIcon /></span>
-          </button>
-        </div>
       </div>
     </div>
   );

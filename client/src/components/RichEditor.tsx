@@ -520,6 +520,11 @@ interface Props {
   // full set either way: it appears because text is selected, and a selection
   // is already an act of formatting.
   compactToolbar?: boolean;
+  // Controls the embedding surface wants on the bar's right end. The comment
+  // composer's posting controls ride the formatting bar as one band - the way
+  // the board draws one row at the foot of the writing - rather than sitting
+  // in a footer of their own below it.
+  toolbarTrailing?: React.ReactNode;
   // Reads a URL's title and artwork, so a link can be inserted as a card.
   // Injected for the same reason onUploadImage is: the editor knows how to
   // render a card, not how this app talks to its server. Absent, the link
@@ -890,7 +895,7 @@ function setImageWidth(img: HTMLImageElement, width: number) {
 
 function RichEditor({
   initialHtml, onChange, readOnly = false, onUploadImage, references, commentCounts,
-  onEmbedsChange, findable = false, autoFocus = false, compactToolbar = false, onFetchPageMeta,
+  onEmbedsChange, findable = false, autoFocus = false, compactToolbar = false, toolbarTrailing, onFetchPageMeta,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -3758,6 +3763,10 @@ function RichEditor({
             of the bar has not worked. */}
         <WordBtn title="Edit the markdown behind this post" onRun={toggleSource}>Markdown</WordBtn>
         </>
+        )}
+
+        {toolbarTrailing && (
+          <span className={styles.tbTrailing}>{toolbarTrailing}</span>
         )}
 
         {/* Row/column controls appear only while the caret is in a table. They
