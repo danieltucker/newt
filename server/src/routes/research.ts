@@ -12,9 +12,22 @@ import {
   SUGGESTION_MARKER, CONDENSE_SYSTEM, parseCondensed,
 } from '../lib/llm/prompts';
 import { articleContextFor, renderContext } from '../lib/llm/articleContext';
-import { renderFeedContext, renderReadingListContext } from '../lib/llm/feedContext';
+import { renderFeedContext, renderReadingListContext, readingListHits, type FeedHit, type ReadingListHit } from '../lib/llm/feedContext';
 import { aiPrefs, gatherFeedContext } from '../lib/llm/feedPlanner';
 import { researchDepth, condenseDepth, isDepth } from '../lib/llm/depth';
+import { nextRunFrom, isValidTime } from '../lib/scheduledAsks';
+
+/** Whether a stamp falls on today's UTC date - the "only what arrived today"
+    scope's whole meaning. A stamp that won't parse is not today. */
+function isTodayIso(iso: string | null): boolean {
+  if (!iso) return false;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return false;
+  const now = new Date();
+  return d.getUTCFullYear() === now.getUTCFullYear()
+    && d.getUTCMonth() === now.getUTCMonth()
+    && d.getUTCDate() === now.getUTCDate();
+}
 import { estimateCost } from '../lib/llm/cost';
 import { markdownToHtml } from '../lib/llm/markdown';
 import {
@@ -456,7 +469,7 @@ router.post('/threads/:id/messages', researchLimiter, async (req: AuthRequest, r
   const thread = await ownThread(req.userId!, req.params.id);
   if (!thread) { res.status(404).json({ error: 'Not found' }); return; }
 
-  const { question, credentialId, refs, depth: depthParam } = req.body as Record<string, unknown>;
+  const { question, credentialId, refs, depth: depthParam, scope: scopeParam } = req.body as Record<string, unknown>;
   if (question !== undefined && question !== null) {
     if (typeof question !== 'string' || !question.trim()) {
       res.status(400).json({ error: 'Type a question first' });
@@ -534,17 +547,41 @@ router.post('/threads/:id/messages', researchLimiter, async (req: AuthRequest, r
   // or the opening question when the thread has only just been created.
   const asked = typeof question === 'string' ? question : turns[turns.length - 1].content;
 
-  const { feedHits, savedHits } = await gatherFeedContext(req.userId!, cred, asked, prefs, addUsage);
+  // A folder scope reads the shelf directly and skips the feed search: the
+  // folder IS the corpus, so a feed search would only add noise to it. Any
+  // other scope gathers both halves the usual way.
+  const folderId = typeof scopeParam === 'string' && scopeParam.startsWith('folder:')
+    ? scopeParam.slice('folder:'.length) : null;
+  let feedHits: FeedHit[] = [];
+  let savedHits: ReadingListHit[] = [];
+  if (folderId) {
+    try { savedHits = await readingListHits(req.userId!, [], folderId); } catch { /* an empty shelf is a valid answer */ }
+  } else {
+    const gathered = await gatherFeedContext(req.userId!, cred, asked, prefs, addUsage);
+    // The scope the composer's chip carries. All feeds leans on the feed search;
+    // Reading list on the saved slate alone - where the saved articles ARE the
+    // material, so they become the sources the answer stands on; Today narrows
+    // the feed search to what arrived today. Absent or unknown is All feeds.
+    const scope = scopeParam === 'saved' || scopeParam === 'today' ? scopeParam : 'feeds';
+    feedHits = scope === 'saved'
+      ? []
+      : scope === 'today' ? gathered.feedHits.filter(h => isTodayIso(h.pubDate)) : gathered.feedHits;
+    savedHits = gathered.savedHits;
+  }
+  // The saved slate is the source set when the reader asked across their own
+  // shelf (a folder, or the whole list); otherwise the feed hits are.
+  const savedAsSources = folderId !== null || scopeParam === 'saved';
   // Saved with the answer further down, so the citations are still there on a
   // thread opened weeks later. The search cannot be re-run to rebuild them: it
   // ranks a river that has moved on, and some of what was read has aged out of
-  // the feed since. Only the feed hits are sources; the reading-list slate is
-  // suggestions, and suggestions are not claims an answer stands on.
-  const sources: SourceJson[] = feedHits.map(h => ({
-    title: h.title, url: h.url, source: h.source, pubDate: h.pubDate, snippet: h.snippet,
+  // the feed since.
+  const sources: SourceJson[] = (savedAsSources ? savedHits : feedHits).map(h => ({
+    title: h.title, url: h.url, source: h.source,
+    pubDate: 'pubDate' in h ? h.pubDate : h.savedAt,
+    snippet: h.snippet,
   }));
-  if (feedHits.length > 0 || savedHits.length > 0) {
-    if (feedHits.length > 0) {
+  if (sources.length > 0 || savedHits.length > 0) {
+    if (sources.length > 0) {
       // Told to the client as it happens: a pause before the answer starts is
       // otherwise unexplained, and knowing which of your own articles were
       // consulted is most of what makes this trustworthy.
@@ -556,7 +593,7 @@ router.post('/threads/:id/messages', researchLimiter, async (req: AuthRequest, r
     // question's search results into the whole conversation.
     const blocks: string[] = [];
     if (feedHits.length > 0) blocks.push(renderFeedContext(feedHits));
-    if (savedHits.length > 0) blocks.push(renderReadingListContext(savedHits));
+    if (savedHits.length > 0) blocks.push(renderReadingListContext(savedHits, savedAsSources));
     const last = turns[turns.length - 1];
     turns[turns.length - 1] = { role: 'user', content: `${blocks.join('\n\n')}\n\n${last.content}` };
   }
@@ -748,6 +785,61 @@ router.post('/threads/:id/condense', researchLimiter, async (req: AuthRequest, r
     logger.error(err, 'Research condense error');
     res.status(500).json({ error: 'Server error' });
   }
+});
+
+// ── Scheduled asks ──
+// The morning brief, and any question asked to recur. CRUD only: the running is
+// the scheduler's (lib/scheduledAsks), which walks due rows on its own clock.
+// These routes own the record - what to ask, where to look, how hard to think,
+// and when - and hand the tick everything it needs on the row.
+
+router.get('/scheduled', async (req: AuthRequest, res: Response): Promise<void> => {
+  const rows = await prisma.scheduledAsk.findMany({
+    where: { userId: req.userId! },
+    orderBy: { nextRunAt: 'asc' },
+  });
+  res.json({ scheduled: rows });
+});
+
+router.post('/scheduled', researchLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const { question, scope, depth, timeUtc } = req.body as Record<string, unknown>;
+  if (typeof question !== 'string' || !question.trim()) { res.status(400).json({ error: 'Type a question first' }); return; }
+  if (question.length > MAX_QUESTION) { res.status(400).json({ error: 'That question is too long' }); return; }
+  const s = scope === 'saved' || scope === 'today' ? scope : 'feeds';
+  const d = isDepth(depth) ? depth : 'balanced';
+  const t = isValidTime(timeUtc) ? timeUtc : '07:00';
+  const created = await prisma.scheduledAsk.create({
+    data: { userId: req.userId!, question: question.trim(), scope: s, depth: d, timeUtc: t, nextRunAt: nextRunFrom(t, new Date()) },
+  });
+  res.json({ scheduled: created });
+});
+
+async function ownSchedule(id: string, userId: string) {
+  return prisma.scheduledAsk.findFirst({ where: { id, userId } });
+}
+
+router.patch('/scheduled/:id', researchLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const existing = await ownSchedule(req.params.id, req.userId!);
+  if (!existing) { res.status(404).json({ error: 'Not found' }); return; }
+  const { question, scope, depth, timeUtc, enabled } = req.body as Record<string, unknown>;
+  const data: Record<string, unknown> = {};
+  if (typeof question === 'string' && question.trim() && question.length <= MAX_QUESTION) data.question = question.trim();
+  if (scope === 'feeds' || scope === 'saved' || scope === 'today') data.scope = scope;
+  if (isDepth(depth)) data.depth = depth;
+  if (typeof enabled === 'boolean') data.enabled = enabled;
+  if (isValidTime(timeUtc)) {
+    data.timeUtc = timeUtc;
+    data.nextRunAt = nextRunFrom(timeUtc, new Date());
+  }
+  const updated = await prisma.scheduledAsk.update({ where: { id: existing.id }, data });
+  res.json({ scheduled: updated });
+});
+
+router.delete('/scheduled/:id', researchLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const existing = await ownSchedule(req.params.id, req.userId!);
+  if (!existing) { res.status(404).json({ error: 'Not found' }); return; }
+  await prisma.scheduledAsk.delete({ where: { id: existing.id } });
+  res.json({ ok: true });
 });
 
 export default router;

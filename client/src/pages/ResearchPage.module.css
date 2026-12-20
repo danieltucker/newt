@@ -2065,3 +2065,291 @@ button.refChipTitle:hover { color: var(--accent); }
 }
 
 .railSaveAll:hover { border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
+
+/* ── The chats column's recency buckets ── */
+.groupLabel {
+  margin: 10px 4px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ── The new-chat suggestion cards ── */
+.suggestCards {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+.suggestCard {
+  flex: 1 1 200px;
+  max-width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.suggestCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
+
+.suggestKicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.suggestText { font-size: 13px; font-weight: 600; color: var(--text); line-height: 1.35; }
+
+/* ── The composer's scope chip + Add article ── */
+.footLeft { display: flex; align-items: center; gap: 8px; }
+
+.scopeChipWrap { position: relative; }
+
+.scopeChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.scopeChip:hover { border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
+
+.scopePop {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  min-width: 150px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.scopeOn, .scopeOff {
+  border: none;
+  border-radius: 7px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 9px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.scopeOn { color: var(--accent); background: color-mix(in oklab, var(--accent) 12%, transparent); }
+.scopeOff:hover { background: color-mix(in oklab, var(--accent) 8%, transparent); }
+
+.addArticle {
+  border: none;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+
+.addArticle:hover:not(:disabled) { color: var(--text); }
+.addArticle:disabled { opacity: 0.5; cursor: default; }
+
+/* The depth toggle rides to the right of the scope chip. */
+.depthToggle { margin-left: auto; }
+
+/* ── The slash-command popover ── */
+.slashPop {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+}
+
+.slashRow {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.slashRow:hover:not(:disabled) { background: color-mix(in oklab, var(--accent) 8%, transparent); }
+.slashRow:disabled { opacity: 0.45; cursor: default; }
+
+.slashCmd {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  flex: none;
+}
+
+.slashDesc { font-size: 12px; color: var(--muted); }
+
+/* ── The phone home's recent chats, beneath the suggestions ── */
+.recentWrap {
+  margin-top: 22px;
+  width: 100%;
+  max-width: 420px;
+  text-align: left;
+}
+
+.recentLabel {
+  margin: 0 4px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ── The phone pass ──
+   The board's phone screens are narrower statements of the same pieces:
+   two suggestions side by side, icon-only actions, and a composer that is
+   just the field and the send — the scope and depth dials step aside where
+   there is no room for them. */
+@media (max-width: 640px) {
+  .suggestCard { flex: 1 1 45%; max-width: none; }
+
+  .answerAction .actionLabel { display: none; }
+
+  .composerFoot .depthToggle,
+  .composerFoot .scopeChipWrap,
+  .composerFoot .addArticle { display: none; }
+
+  /* The header keeps its way in and its way out; the share and the post
+     door step aside on a phone, where the answer's own action row carries
+     make-a-post and the list carries the rest. */
+  .head .shareBtn,
+  .head .sharedBtn,
+  .head .primaryBtn { display: none; }
+}
+
+/* ── The scheduled brief's surfaces ── */
+.convMuted { opacity: 0.55; }
+
+.briefCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 420px;
+  margin: 14px auto 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.briefCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
+
+.briefIcon { display: inline-flex; color: var(--accent); flex: none; }
+
+.briefText { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+
+.briefTitle { font-size: 13px; font-weight: 650; color: var(--text); }
+
+.briefMeta { font-size: 11.5px; color: var(--muted); }
+
+.briefArrow { color: var(--muted); flex: none; }
+
+/* The runs-at line under the composer, with its Edit. */
+.schedLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+
+.schedLine svg { color: var(--muted); flex: none; }
+
+.schedTime {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  padding: 3px 6px;
+}
+
+.schedSave, .schedCancel, .schedEdit {
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.schedCancel { color: var(--muted); }
+
+/* ── The [n] citations, as superscripts ──
+   The number is the door: pressing it opens the source the rail lists under
+   that number, so a claim in the answer is one press from its evidence. */
+.citeSup button {
+  border: none;
+  background: none;
+  padding: 0 1px;
+  cursor: pointer;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.72em;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: super;
+}
+
+.citeSup button:hover { text-decoration: underline; }
+
+/* The hairline between the standing scopes and the reader's folders. */
+.scopeSep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}

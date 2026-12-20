@@ -391,7 +391,40 @@ export const streamResearchReply = (
   question: string | undefined,
   refs: string[],
   depth: 'brief' | 'balanced' | 'thorough' | undefined,
+  scope: string | undefined,
   handlers: StreamHandlers,
-) => streamPost(`/api/v1/research/threads/${threadId}/messages`, { question, refs, depth }, handlers);
+) => streamPost(`/api/v1/research/threads/${threadId}/messages`, { question, refs, depth, scope }, handlers);
 
 export { apiErrorText };
+
+// ── Scheduled asks ──
+// The morning brief and any question asked to recur. The record (what to ask,
+// where to look, how hard to think, when) lives server-side; the running is the
+// scheduler's. These are the doors to the record.
+export interface ScheduledAsk {
+  id: string;
+  question: string;
+  scope: string;
+  depth: string;
+  /** "HH:MM" on the UTC clock the brief fires at. */
+  timeUtc: string;
+  enabled: boolean;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+  /** The thread the most recent run produced, so "the brief is ready" is a door. */
+  lastThreadId: string | null;
+}
+
+export const listScheduled = () =>
+  apiGet<{ scheduled: ScheduledAsk[] }>('/api/v1/research/scheduled');
+
+export const createScheduled = (question: string, scope: string, depth: string, timeUtc: string) =>
+  apiPost<{ scheduled: ScheduledAsk }>('/api/v1/research/scheduled', { question, scope, depth, timeUtc });
+
+export const patchScheduled = (
+  id: string,
+  patch: Partial<Pick<ScheduledAsk, 'question' | 'scope' | 'depth' | 'timeUtc' | 'enabled'>>,
+) => apiPatch<{ scheduled: ScheduledAsk }>(`/api/v1/research/scheduled/${id}`, patch);
+
+export const deleteScheduled = (id: string) =>
+  apiDelete<{ ok: true }>(`/api/v1/research/scheduled/${id}`);
