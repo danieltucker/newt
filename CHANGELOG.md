@@ -2,6 +2,75 @@
 
 Notable changes to Newt, newest first.
 
+## v2.4.0 - The reading list asks how long you have, and keeps its word
+
+**2026-12-20**
+
+**The queue is a sitting, not a search.** Pick 5, 15 or 30 minutes and the
+page packs a queue to it - that much it did before. What it did not do was
+hold still: every article you finished let the window refill behind you, so
+"your 15 minute queue" never ended. Now the pick freezes the sitting. The line
+over the card counts up ("1 of 4 done", with a bar), the tally on the right
+turns into what is left, and when the last one lands the page says so -
+"That's your 15 minutes", what you read, how long it took, how many remain -
+with one ember press for another round and the way back to Today. The sitting
+lives in memory: a reload starts a fresh one, which is what a sitting is.
+The arithmetic is in `utils/readingSession.ts`, tested; removed articles leave
+the count rather than inflating it, and an article that left the pile from
+another tab is treated as removed, never as read.
+
+**The card is the way in.** Read now is gone from the up-next card; tapping
+the card opens the article, the two presses underneath are Done and Comment
+(with the thread's count on it), and the footnote says the rest: tap to read,
+swipe left to remove. The flick was wired backwards - a rightward swipe bared
+a label reading Remove on the far side - and both labels showed at once. Now
+a swipe right bares Done on the left in fern, a swipe left bares Remove on the
+right in the danger wash, each only for its own direction, and the card tips
+as it slides, the way the board draws it. Under the card the rest of the
+sitting is a numbered list on a wide screen - running total down the side,
+done rows struck through in place with Undo · Comment · Write a post - and
+plain rows on the phone, which already has the card for a number.
+
+**Done opens Newt's own reader, never a frame.** Articles from the list used
+to open in an iframe reader that first asked the server whether the publisher
+allowed framing, and most do not - so what you got was a popup the browser may
+well have blocked, and a page that otherwise went nowhere. The list now opens
+the reader the feed uses, wearing the board's chrome for the pile: "← Reading
+list · 2 of 4" in the bar, the source and age over the title, the lead with a
+single wide Keep reading that is an ordinary link to a new tab, and a dock at
+the foot - Add a comment, Write a post, Ask when a model is connected, and
+Done in ember. Done takes you back to the list and the next card. Add a
+comment opens the composer with a switch beside it, "Mark as done when I
+send", on by default, because a comment is usually the last thing one does
+with an article.
+
+**Done means read, and counts.** The two chips above the question are the
+page's two faces now. Done shows what you finished - by today, yesterday,
+earlier, each row with its time, its comment count and the way back - with
+the week's grid at the top. The number on that chip no longer includes the
+articles Pond cleanup swept away: those go to the Archived shelf unread, and
+the sheet says in so many words that they do not count. Marking done is its
+own request on the server (`POST /reading-list/:id/done`), which moves the
+row, stamps it opened, and marks every feed copy of the article read - which
+is what the profile's reading activity counts, and the one thing that makes
+the card's "counts toward the reading activity on your profile" true rather
+than hopeful.
+
+**A Done says so, briefly, with something to do about it.** The toast is the
+board's inverted pill - dark on the light theme, light on the dark - with
+Undo at its end and Comment and Write a post underneath. It floats over the
+phone's tab bar now instead of under it: the page column is a stacking context
+of its own, so the toast, the reader and the cleanup sheet are all hoisted to
+the document the way the shell's other overlays already were.
+
+**Pond cleanup names its press.** "Look over them" became "Remove 66", which
+is what the press leads to; the sheet it opens is the board's - three named
+articles with Keep beside each (Kept, in fern, once pressed), See all, one
+wide ember Remove and a quiet Not now - and it sits on the bottom edge of a
+phone with its corners rounded only at the top. The shelf picker and the
+add-by-URL field that had crept in beside the tallies are gone; neither was
+in the design, and shelves have a home on the Library already.
+
 ## v2.3.1 - Explore points at the pages you already have
 
 **2026-12-16**

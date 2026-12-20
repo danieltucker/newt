@@ -1,10 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CleanupCard, QueueLine, TriageChips, UpNextCard, type CleanupRunResult } from '../components/ReadingTriage';
-import { QUEUE_CAPACITIES, buildQueue, staleCandidates } from '../utils/readingQueue';
-import { totalMinutes } from '../utils/readingTime';
+import { createPortal } from 'react-dom';
+import {
+  CleanupCard, DoneToast, FinishedCard, QueueLine, TriageChips, UpNextCard, WeekCard,
+  type CleanupRunResult,
+} from '../components/ReadingTriage';
+import ArticleDetailModal from '../components/ArticleDetailModal';
+import { useCommentCounts } from '../hooks/useCommentCounts';
 import type { ReadingListBinding } from '../hooks/useReadingList';
-import type { ReadingListItem, ReadingFolder } from '../types';
+import type { CommentPrefs, ReadingFolder, ReadingListItem } from '../types';
+import { parseMinutes, staleCandidates } from '../utils/readingQueue';
+import {
+  clearOutcome, deferItem, positionOf, recordOutcome, restartIfEmpty, startSession, viewSession,
+  type ReadingSession,
+} from '../utils/readingSession';
 import { relTime } from '../utils/notifications';
+import { articleEmbed } from '../utils/noteEmbed';
+import { startRepost } from '../utils/composerSeed';
 import styles from './ReadingPage.module.css';
 
 /*
@@ -12,39 +23,50 @@ import styles from './ReadingPage.module.css';
  *
  * It used to be a modal room: a sheet raised over whatever you were reading,
  * which meant the list only ever existed on top of something else. The board
- * gives it an address and a page instead — the rail's Reading door lands here,
- * the phone tab bar's does too — so it can be where you are rather than an
+ * gives it an address and a page instead - the rail's Reading door lands here,
+ * the phone tab bar's does too - so it can be where you are rather than an
  * interruption.
  *
- * The pieces are the room's own: the capacity chips, the queue header, the
- * up-next card (swipe included) and the cleanup card were drawn from this same
- * board, and reusing them is what keeps the page and any future surface of the
- * list from disagreeing about what triage means.
+ * Two faces on the same two chips. To read is the triage: "How long have you
+ * got?", a window picked, a sitting packed to it (utils/readingSession - the
+ * queue freezes when you pick, counts up as you go, and ends with the finish),
+ * the UP NEXT card with its presses and flicks, the rest of the sitting under
+ * it, and Pond cleanup at the foot. Done is the record: what landed, by day,
+ * each row undoable, with the week's grid at the top.
+ *
+ * The article itself opens in Newt's own reader, carrying the sitting's
+ * context (ArticleDetailModal's ReaderContext): "← Reading list · 1 of 4",
+ * Keep reading, and the dock with Done. Never an iframe - most publishers
+ * refuse to be framed, and the reader that tried anyway ended in a popup.
  */
 
 interface Props {
   binding: ReadingListBinding;
-  onOpenArticle: (url: string) => void;
-  /** The reader's shelves. They live beside the pile rather than over it: the
-      board's page is about what to read next, and a shelf is where things go
-      once read, so the two get one quiet control between them. */
+  /** The reader's shelves. Only consulted for which one is the Archived shelf:
+      a row there was removed without reading, and must not count as done. */
   folders: ReadingFolder[];
+  /** Removing without reading. The shell's, not the binding's, because the
+      first archive is what creates the Archived shelf and the shell folds the
+      shelf it gets back into `folders` - without that, the rows just removed
+      would count as Done until the next reload. */
+  onArchive: (id: string) => Promise<ReadingFolder | undefined>;
+  prefs: CommentPrefs;
+  onViewProfile?: (username: string) => void;
+  onAsk?: (url: string, title: string) => void;
+  /** The finish's "Back to Today". */
+  onBackToToday: () => void;
 }
 
-const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-
-/** Items finished in each day of the current week, Monday first. The opened
-    stamp is the signal: opening is how an article gets marked done. */
-function doneThisWeek(items: ReadingListItem[]): { counts: number[]; total: number } {
+/** Items finished in each day of the current week, Monday first. */
+function doneThisWeek(finished: readonly ReadingListItem[]): { counts: number[]; total: number } {
   const now = new Date();
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const dow = (monday.getDay() + 6) % 7;
   monday.setDate(monday.getDate() - dow);
   const counts = [0, 0, 0, 0, 0, 0, 0];
   let total = 0;
-  for (const i of items) {
-    if (!i.openedAt) continue;
-    const d = new Date(i.openedAt);
+  for (const i of finished) {
+    const d = new Date(i.openedAt ?? i.savedAt);
     if (isNaN(d.getTime()) || d < monday) continue;
     const idx = (d.getDay() + 6) % 7;
     counts[idx] += 1;
@@ -63,9 +85,17 @@ function relSaved(iso: string): string {
   return relTime(iso);
 }
 
+/** When a finished row landed, the board's way: the clock for today, the day otherwise. */
+function doneWhen(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  if (d >= start) return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '');
+  return relSaved(iso);
+}
 
 /** Finished articles grouped by when they landed: today, yesterday, earlier. */
-function groupDone(items: ReadingListItem[]): [string, ReadingListItem[]][] {
+function groupDone(items: readonly ReadingListItem[]): [string, ReadingListItem[]][] {
   const now = new Date();
   const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const startYesterday = new Date(startToday);
@@ -82,113 +112,174 @@ function groupDone(items: ReadingListItem[]): [string, ReadingListItem[]][] {
   return buckets.filter(([, list]) => list.length > 0);
 }
 
-export default function ReadingPage({ binding, onOpenArticle, folders }: Props) {
-  const { items, archiveItem, setInLibrary, markOpened, reloadReadingList } = binding;
+function commentsLabel(n: number | undefined): string {
+  return n && n > 0 ? `${n} comment${n === 1 ? '' : 's'}` : '';
+}
+
+const CheckSmall = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M20 6L9 17l-5-5" />
+  </svg>
+);
+
+const WEEK_NOTE = 'Everything you mark done counts toward the reading activity on your profile.';
+
+export default function ReadingPage({ binding, folders, onArchive: archiveItem, prefs, onViewProfile, onAsk, onBackToToday }: Props) {
+  const { items, setInLibrary, markDone: markDoneRemote, markOpened, reloadReadingList } = binding;
+
   // The board opens on the fifteen-minute window; the reader widens or narrows
-  // it with the chips, and All is the whole pile.
+  // it with the chips, and each pick packs a fresh sitting.
   const [capacity, setCapacity] = useState('15');
-  // Which shelf the page is showing: the pile and its triage by default, or one
-  // named shelf once filed. And whether the add-a-URL field is open.
-  // The two tallies are a switch, not just counts: the board's phone home moves
-  // between what is waiting and what is finished on those same two chips.
+  const [session, setSession] = useState<ReadingSession | null>(null);
   const [mode, setMode] = useState<'read' | 'done'>('read');
-  const [shelf, setShelf] = useState<string>('pile');
-  const [shelfMenu, setShelfMenu] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [addUrl, setAddUrl] = useState('');
-  const [addTitle, setAddTitle] = useState('');
-  const [addBusy, setAddBusy] = useState(false);
+  // J moves this through the sitting without changing its order; the card
+  // shows whichever waiting row it rests on, or the first one when it rests on
+  // nothing. Null between sittings and after every pick.
+  const [cursor, setCursor] = useState<string | null>(null);
 
   const pile = useMemo(() => items.filter(i => !i.inLibrary), [items]);
-  const shelfItems = shelf === 'pile' ? null : items.filter(i => i.folderId === shelf);
-  const shelfName = folders.find(f => f.id === shelf)?.name ?? 'Shelf';
+  const archivedId = folders.find(f => f.system === 'archived')?.id ?? null;
+  // Done means read, not merely out of the pile: a row on the Archived shelf
+  // was removed without reading, and the sheet says in so many words that it
+  // does not count.
+  const finished = useMemo(
+    () => items.filter(i => i.inLibrary && (archivedId === null || i.folderId !== archivedId)),
+    [items, archivedId],
+  );
 
-  const submitAdd = useCallback(async () => {
-    const url = addUrl.trim();
-    if (!url || addBusy) return;
-    setAddBusy(true);
-    try {
-      await binding.saveItem({
-        url,
-        title: addTitle.trim() || url,
-        source: '',
-        readTime: '1 min',
-        tag: '',
-        imageUrl: '',
-        snippet: '',
-      });
-      setAddUrl(''); setAddTitle(''); setAdding(false);
-    } finally { setAddBusy(false); }
-  }, [addUrl, addTitle, addBusy, binding]);
-  const done = items.length - pile.length;
-  const queue = capacity !== 'all' ? buildQueue(pile, capacity) : null;
-  const restRows = queue ? queue.items.slice(1) : pile.slice(1);
-  const minutes = queue ? queue.totalMinutes : totalMinutes(pile);
-  const capacityLabel = QUEUE_CAPACITIES.find(c => c.key === capacity)?.label ?? capacity;
+  // The sitting: packed when the pile first arrives, repacked on each chip,
+  // and left alone otherwise - see readingSession for why it does not refill.
+  useEffect(() => {
+    if (session === null) {
+      if (pile.length > 0) setSession(startSession(pile, capacity));
+      return;
+    }
+    const next = restartIfEmpty(session, pile);
+    if (next !== session) setSession(next);
+  }, [session, pile, capacity]);
 
-  // Marking something done says so once, briefly, with the way back: the board's
-  // post-done toast. Any newer press replaces it; five seconds is enough to read
-  // the title and decide.
+  const view = useMemo(() => (session ? viewSession(session, items) : null), [session, items]);
+  const upNext = useMemo(() => {
+    if (!view) return null;
+    return view.remaining.find(r => r.id === cursor) ?? view.upNext;
+  }, [view, cursor]);
+
+  const pickCapacity = useCallback((key: string) => {
+    setCapacity(key);
+    setSession(startSession(pile, key));
+    setCursor(null);
+  }, [pile]);
+
+  // How much discussion each row has drawn: the sitting's rows, plus the first
+  // screenful of the Done side when it is showing.
+  const countUrls = useMemo(() => {
+    const urls = (view?.rows ?? []).map(r => r.url);
+    if (mode === 'done') for (const f of finished.slice(0, 60)) urls.push(f.url);
+    return [...new Set(urls)];
+  }, [view, mode, finished]);
+  const { counts, setCount } = useCommentCounts(countUrls);
+
+  // ── The reader ──
+  const [reader, setReader] = useState<{ id: string; composeTick: number } | null>(null);
+  const readerItem = reader ? items.find(i => i.id === reader.id) ?? null : null;
+  const openItem = useCallback((item: ReadingListItem, comments = false) => {
+    void markOpened(item.id);
+    setReader({ id: item.id, composeTick: comments ? Date.now() : 0 });
+  }, [markOpened]);
+
+  // ── The toast ──
+  // Marking something done says so once, briefly, with the way back and the
+  // two things one might do with it. Any newer press replaces it; six seconds
+  // is enough to read it and decide.
   const toastTimer = useRef<number | null>(null);
-  const [toast, setToast] = useState<{ id: string; title: string } | null>(null);
+  const [toast, setToast] = useState<ReadingListItem | null>(null);
   const showToast = useCallback((item: ReadingListItem) => {
-    setToast({ id: item.id, title: item.title });
+    setToast(item);
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 5000);
+    toastTimer.current = window.setTimeout(() => setToast(null), 6000);
   }, []);
   useEffect(() => () => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
   }, []);
+
+  // ── The decisions ──
+  // Each one records itself in the sitting at the same moment it fires the
+  // request, so the card moves on without waiting for the server.
+  const doneAt = useRef<Record<string, number>>({});
   const markDone = useCallback((item: ReadingListItem) => {
-    void setInLibrary(item.id, true);
+    doneAt.current[item.id] = Date.now();
+    setSession(s => (s ? recordOutcome(s, item.id, 'done') : s));
+    setCursor(null);
+    void markDoneRemote(item.id);
     showToast(item);
-  }, [setInLibrary, showToast]);
+  }, [markDoneRemote, showToast]);
+
+  const remove = useCallback((item: ReadingListItem) => {
+    setSession(s => (s ? recordOutcome(s, item.id, 'removed') : s));
+    setCursor(null);
+    archiveItem(item.id).catch(() => { void reloadReadingList(); });
+  }, [archiveItem, reloadReadingList]);
+
+  const undo = useCallback((item: ReadingListItem) => {
+    delete doneAt.current[item.id];
+    setSession(s => (s ? clearOutcome(s, item.id) : s));
+    void setInLibrary(item.id, false);
+    setToast(t => (t?.id === item.id ? null : t));
+  }, [setInLibrary]);
+
+  const writePost = useCallback((item: ReadingListItem) => {
+    startRepost({
+      title: item.title,
+      embed: articleEmbed({
+        url: item.url, title: item.title, source: item.source,
+        imageUrl: item.imageUrl || null, readTime: item.readTime,
+      }),
+    });
+  }, []);
 
   // The board's keys, wired to the card in front of the reader: J steps to the
-  // next article, E marks this one done, X removes it without reading, S keeps
-  // it for later by sending it to the back of the pile, Enter opens it. A key
-  // pressed inside a field is somebody typing, not triaging.
-  const [pointer, setPointer] = useState(0);
-  const [deferred, setDeferred] = useState<string[]>([]);
-  const baseList = queue ? queue.items : pile;
-  const ordered = useMemo(() => {
-    const rest = baseList.filter(i => !deferred.includes(i.id));
-    const held = baseList.filter(i => deferred.includes(i.id));
-    return [...rest, ...held];
-  }, [baseList, deferred]);
-  const upNextKeyed = ordered[Math.min(pointer, Math.max(0, ordered.length - 1))] ?? null;
-
+  // next article, E marks this one done, X removes it without reading, C opens
+  // the conversation, S keeps it for later by sending it to the back, Enter
+  // opens it. A key pressed inside a field is somebody typing, not triaging;
+  // one pressed with the reader or the Done side up has no card to act on.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-      // The keys triage the pile. While a shelf is lit or the done side of the
-      // tallies is showing, there is no card in front of the reader to act on -
-      // an E pressed over a shelf list would quietly mark some invisible pile
-      // item instead, which is worse than nothing answering.
-      if (shelf !== 'pile' || mode !== 'read') return;
-      if (!upNextKeyed) return;
+      if (mode !== 'read' || reader || !view || !upNext) return;
+      // The cleanup sheet keeps its own open state; a dialog anywhere on the
+      // page means the card is not what the reader is looking at.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       const k = e.key.toLowerCase();
-      if (k === 'j') { setPointer(p => Math.min(p + 1, Math.max(0, ordered.length - 1))); }
-      else if (k === 'e') { markDone(upNextKeyed); }
-      else if (k === 'x') { void archiveItem(upNextKeyed.id); }
-      else if (k === 's') { setDeferred(d => (d.includes(upNextKeyed.id) ? d : [...d, upNextKeyed.id])); }
-      else if (k === 'enter') { void markOpened(upNextKeyed.id); onOpenArticle(upNextKeyed.url); }
+      if (k === 'j') {
+        const at = view.remaining.findIndex(r => r.id === upNext.id);
+        const next = view.remaining[(at + 1) % view.remaining.length];
+        if (next) setCursor(next.id);
+      }
+      else if (k === 'e') markDone(upNext);
+      else if (k === 'x') remove(upNext);
+      else if (k === 'c') openItem(upNext, true);
+      else if (k === 's') { setSession(s => (s ? deferItem(s, upNext.id) : s)); setCursor(null); }
+      else if (k === 'enter') openItem(upNext);
       else return;
       e.preventDefault();
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [upNextKeyed, ordered.length, markDone, markOpened, archiveItem, onOpenArticle, shelf, mode]);
+  }, [mode, reader, view, upNext, markDone, remove, openItem]);
 
-  const upNext = upNextKeyed;
-
-  const stale = useMemo(() => staleCandidates(pile), [pile]);
-  const week = useMemo(() => doneThisWeek(items), [items]);
+  // Oldest first: the sheet reads top-down, and the longest-forgotten is the
+  // easiest call to make.
+  const stale = useMemo(
+    () => staleCandidates(pile).sort((a, b) => Date.parse(a.savedAt) - Date.parse(b.savedAt)),
+    [pile],
+  );
+  const week = useMemo(() => doneThisWeek(finished), [finished]);
 
   // The same per-article archive the room ran, in a loop that reports progress
-  // so the card can say what it is doing while it does it.
+  // so the sheet can say what it is doing while it does it.
   const bulkArchive = useCallback(async (
     ids: readonly string[],
     onProgress: (done: number, total: number) => void,
@@ -205,30 +296,69 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
     return { archived, failed: ids.length - archived };
   }, [archiveItem, reloadReadingList]);
 
-  // The finished side of the two tallies: what is done, grouped by when it
-  // landed, each one undoable. It shares the page's shell so the phone home can
-  // move between waiting and finished on the same two chips.
+  // ── The two chips ──
+  const tally = (
+    <div className={styles.tally} role="tablist" aria-label="Reading list">
+      <button type="button" role="tab" aria-selected={mode === 'read'}
+        className={`${styles.tallyChip} ${mode === 'read' ? styles.tallyOn : ''}`}
+        onClick={() => setMode('read')}>
+        To read <span className={styles.tallyNum}>{pile.length}</span>
+      </button>
+      <button type="button" role="tab" aria-selected={mode === 'done'}
+        className={`${styles.tallyChip} ${mode === 'done' ? styles.tallyOn : ''}`}
+        onClick={() => setMode('done')}>
+        <CheckSmall />
+        Done <span className={styles.tallyNum}>{finished.length}</span>
+      </button>
+    </div>
+  );
+
+  // The reader and the toast are hoisted to <body>: the shell's page column is
+  // a stacking context (z-index 1) with the phone's tab bar beside it, so an
+  // overlay left inside the column paints under the bar whatever it claims.
+  // Same hoist as the shell's own reader - see the note in ResearchPage.
+  const readerEl = reader && readerItem && createPortal(
+    <ArticleDetailModal
+      url={readerItem.url}
+      title={readerItem.title}
+      source={readerItem.source}
+      imageUrl={readerItem.imageUrl || null}
+      readTime={readerItem.readTime}
+      snippet={readerItem.snippet}
+      prefs={prefs}
+      onClose={() => setReader(null)}
+      onViewProfile={onViewProfile}
+      onAsk={onAsk}
+      onCountChange={setCount}
+      composeTick={reader.composeTick}
+      context={{
+        label: mode === 'done' ? 'Done' : 'Reading list',
+        position: view ? positionOf(view, readerItem.id) : null,
+        savedAt: readerItem.savedAt,
+        done: readerItem.inLibrary,
+        onDone: () => markDone(readerItem),
+      }}
+    />,
+    document.body,
+  );
+
+  const toastEl = toast && createPortal(
+    <DoneToast
+      onUndo={() => undo(toast)}
+      onComment={() => { openItem(toast, true); setToast(null); }}
+      onPost={() => writePost(toast)}
+    />,
+    document.body,
+  );
+
+  // ── The Done side ──
   if (mode === 'done') {
-    const finished = items.filter(i => i.inLibrary);
-    const since = new Date(Math.min(...finished.map(i => new Date(i.savedAt).getTime()), Date.now()));
-    const sinceLabel = isNaN(since.getTime()) ? '' :
-      since.toLocaleDateString('en-US', { month: 'long' }) + (since.getFullYear() !== new Date().getFullYear() ? ` ${since.getFullYear()}` : '');
-    const tally = (
-      <div className={styles.tally}>
-        <button type="button" className={styles.tallyChip}
-          onClick={() => setMode('read')} aria-pressed={false}>
-          To read {pile.length}
-        </button>
-        <button type="button" className={styles.tallyOn}
-          onClick={() => setMode('done')} aria-pressed={true}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M20 6L9 17l-5-5" />
-          </svg>
-          Done {done}
-        </button>
-      </div>
-    );
+    const since = finished.reduce<number>((min, i) => Math.min(min, Date.parse(i.openedAt ?? i.savedAt) || Infinity), Infinity);
+    const sinceDate = Number.isFinite(since) ? new Date(since) : null;
+    const sinceLabel = sinceDate
+      ? sinceDate.toLocaleDateString('en-US', { month: 'long' })
+        + (sinceDate.getFullYear() !== new Date().getFullYear() ? ` ${sinceDate.getFullYear()}` : '')
+      : '';
     return (
       <div className={styles.page}>
         <div className={styles.main}>
@@ -238,48 +368,35 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
             {finished.length} article{finished.length === 1 ? '' : 's'} finished
             {sinceLabel ? ` since ${sinceLabel}` : ''}
           </p>
-          <section className={styles.card}>
-            <div className={styles.cardHeadRow}>
-              <h2 className={styles.cardTitle}>Done this week</h2>
-              <span className={styles.weekTotal}>{week.total}</span>
-            </div>
-            <div className={styles.week}>
-              {week.counts.map((c, i) => (
-                <span key={i} className={styles.weekCol}>
-                  <span className={styles.weekCell} data-count={c > 0 ? String(Math.min(c, 3)) : '0'} aria-hidden />
-                  <span className={styles.weekDay}>{WEEKDAYS[i]}</span>
-                </span>
-              ))}
-            </div>
-          </section>
+          <WeekCard counts={week.counts} total={week.total} note="Counts toward the reading activity on your profile." />
+          {finished.length === 0 && (
+            <p className={styles.empty}>Nothing finished yet. Mark something done from the pile and it lands here.</p>
+          )}
           {groupDone(finished).map(([label, list]) => (
             <div key={label} className={styles.doneGroup}>
-              <div className={styles.doneGroupLabel}>{label}</div>
+              <div className={styles.groupLabel}>{label}</div>
               <ul className={styles.doneList}>
                 {list.map(i => (
                   <li key={i.id} className={styles.doneRow}>
-                    <span className={styles.doneCheck} aria-hidden>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M20 6L9 17l-5-5" />
-                      </svg>
-                    </span>
-                    <button type="button" className={styles.doneMain} onClick={() => onOpenArticle(i.url)}>
-                      <span className={styles.queueTitle}>{i.title}</span>
-                      <span className={styles.queueMeta}>
-                        {[i.source || 'Saved article', i.readTime,
-                          relSaved(i.openedAt ?? i.savedAt)].filter(Boolean).join(' · ')}
+                    <span className={styles.doneCheck} aria-hidden><CheckSmall /></span>
+                    <button type="button" className={styles.rowMain} onClick={() => openItem(i)}>
+                      <span className={styles.rowTitle}>{i.title}</span>
+                      <span className={styles.rowMeta}>
+                        {[i.source || 'Saved article', i.readTime, doneWhen(i.openedAt ?? i.savedAt), commentsLabel(counts[i.url])]
+                          .filter(Boolean).join(' · ')}
                       </span>
                     </button>
-                    <button
-                      type="button"
-                      className={styles.doneUndo}
-                      onClick={() => { void setInLibrary(i.id, false); }}
-                      aria-label={`Undo done: ${i.title}`}
-                      title="Move back to the pile"
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <button type="button" className={styles.rowIcon} onClick={() => openItem(i, true)}
+                      aria-label={`Comment on ${i.title}`} title="Comment">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        <path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.2-4.2A8 8 0 1 1 21 12z" />
+                      </svg>
+                    </button>
+                    <button type="button" className={styles.rowIcon} onClick={() => undo(i)}
+                      aria-label={`Undo done: ${i.title}`} title="Back to the pile">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                         <path d="M9 14L4 9l5-5" /><path d="M20 20v-7a4 4 0 0 0-4-4H4" />
                       </svg>
                     </button>
@@ -292,165 +409,137 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
         <aside className={styles.rail}>
           <CleanupCard items={stale} run={bulkArchive} />
         </aside>
+        {readerEl}
       </div>
     );
   }
 
+  // ── The triage ──
+  const left = pile.length;
+  let cumulative = 0;
+
   return (
     <div className={styles.page}>
       <div className={styles.main}>
-        <div className={styles.tally}>
-          <div className={styles.shelfWrap}>
-            <button
-              type="button"
-              className={styles.shelfChip}
-              onClick={() => setShelfMenu(o => !o)}
-              aria-haspopup="menu"
-              aria-expanded={shelfMenu}
-            >
-              {shelf === 'pile' ? 'The pile' : shelfName}
-            </button>
-            {shelfMenu && (
-              <div className={styles.shelfMenu} role="menu">
-                <button type="button" role="menuitemradio" aria-checked={shelf === 'pile'}
-                  className={shelf === 'pile' ? styles.shelfOn : ''}
-                  onClick={() => { setShelf('pile'); setShelfMenu(false); }}>
-                  The pile
-                </button>
-                {folders.map(f => (
-                  <button key={f.id} type="button" role="menuitemradio" aria-checked={shelf === f.id}
-                    className={shelf === f.id ? styles.shelfOn : ''}
-                    onClick={() => { setShelf(f.id); setShelfMenu(false); }}>
-                    {f.name}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <button type="button" className={styles.addToggle} onClick={() => setAdding(o => !o)} title="Add an article by URL">
-            + Add
-          </button>
-          <button type="button" className={styles.tallyOn}
-            onClick={() => setMode('read')} aria-pressed={true}>
-            To read {pile.length}
-          </button>
-          <button type="button" className={styles.tallyChip}
-            onClick={() => setMode('done')} aria-pressed={false}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M20 6L9 17l-5-5" />
-            </svg>
-            Done {done}
-          </button>
-        </div>
+        {tally}
+        <h1 className={styles.heading}>How long have you got?</h1>
+        <TriageChips value={capacity} onChange={pickCapacity} />
 
-        {adding && (
-          <form
-            className={styles.addForm}
-            onSubmit={e => { e.preventDefault(); void submitAdd(); }}
+        {!view || (view.rows.length === 0 && pile.length === 0) ? (
+          <p className={styles.empty}>Nothing in the pile. Save something from your feeds and it lands here.</p>
+        ) : view.finished ? (
+          <FinishedCard
+            capacity={capacity}
+            done={view.done}
+            minutes={view.doneMinutes}
+            left={left}
+            onAnother={left > 0 ? () => { setSession(startSession(pile, capacity)); setCursor(null); } : undefined}
+            onBackToToday={onBackToToday}
           >
-            <input
-              className={styles.addInput}
-              value={addUrl}
-              onChange={e => setAddUrl(e.target.value)}
-              placeholder="https://…"
-              aria-label="Article URL"
-            />
-            <input
-              className={styles.addInput}
-              value={addTitle}
-              onChange={e => setAddTitle(e.target.value)}
-              placeholder="Title (optional)"
-              aria-label="Title"
-            />
-            <button type="submit" className={styles.addSave} disabled={addBusy || !addUrl.trim()}>
-              Save
-            </button>
-          </form>
-        )}
-
-        <h1 className={styles.heading}>{shelf === 'pile' ? 'How long have you got?' : shelfName}</h1>
-
-        {shelf === 'pile' && <TriageChips value={capacity} onChange={setCapacity} />}
-
-        {shelf !== 'pile' ? (
-          <ol className={styles.queue}>
-            {(shelfItems ?? []).map((item, i) => (
-              <li key={item.id} className={styles.queueRow}>
-                <span className={styles.queueNum} aria-hidden>{i + 1}</span>
-                <button type="button" className={styles.queueMain} onClick={() => { void markOpened(item.id); onOpenArticle(item.url); }}>
-                  <span className={styles.queueTitle}>{item.title}</span>
-                  <span className={styles.queueMeta}>
-                    {item.source || 'Saved article'} · {relSaved(item.savedAt)}
-                  </span>
-                </button>
-                <span className={styles.queueMin}>{item.readTime}</span>
-                <span className={styles.queueCheck} aria-hidden>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M20 6L9 17l-5-5" />
-                  </svg>
-                </span>
-              </li>
-            ))}
-          </ol>
+            <WeekCard className={styles.weekInFinish} counts={week.counts} total={week.total}
+              note="Counts toward the reading activity on your profile." />
+          </FinishedCard>
+        ) : view.rows.length === 0 ? (
+          <p className={styles.empty}>
+            Nothing on the list fits in {capacity} minutes. Pick a longer window, or All for the whole pile.
+          </p>
         ) : upNext ? (
           <>
-            <QueueLine capacityLabel={capacityLabel} count={queue ? queue.items.length : pile.length} minutes={minutes} />
-            <UpNextCard
-              item={upNext}
-              onArchive={() => { void archiveItem(upNext.id); }}
-              onOpen={() => { void markOpened(upNext.id); onOpenArticle(upNext.url); }}
-              onDone={() => markDone(upNext)}
+            <QueueLine
+              capacity={capacity}
+              done={view.done}
+              total={view.total}
+              remaining={view.remaining.length}
+              remainingMinutes={view.remainingMinutes}
             />
-            <ol className={styles.queue}>
-              {restRows.map((item, i) => (
-                <li key={item.id} className={styles.queueRow}>
-                  <span className={styles.queueNum} aria-hidden>{i + 1}</span>
-                  <button type="button" className={styles.queueMain} onClick={() => { void markOpened(item.id); onOpenArticle(item.url); }}>
-                    <span className={styles.queueTitle}>{item.title}</span>
-                    <span className={styles.queueMeta}>
-                      {item.source || 'Saved article'} · {relSaved(item.savedAt)}
-                    </span>
-                  </button>
-                  <span className={styles.queueMin}>{item.readTime}</span>
-                  <span className={styles.queueCheck} aria-hidden>
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                      strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M20 6L9 17l-5-5" />
-                    </svg>
-                  </span>
-                </li>
-              ))}
-            </ol>
+            <UpNextCard
+              key={upNext.id}
+              item={upNext}
+              commentCount={counts[upNext.url]}
+              onArchive={() => remove(upNext)}
+              onOpen={() => openItem(upNext)}
+              onDone={() => markDone(upNext)}
+              onComment={() => openItem(upNext, true)}
+            />
+
+            {/* The rest of the sitting. On a wide screen every row, numbered,
+                with the running total down the side and the done ones struck
+                through where they stand; on the phone only what is still
+                waiting, under the card, without the numbers - the card is the
+                number. The difference is CSS, so the two never disagree. */}
+            <section className={styles.queueCard}>
+              <div className={styles.queueHead}>
+                <span>Queue</span>
+                <span>{view.total} article{view.total === 1 ? '' : 's'} · {view.doneMinutes + view.remainingMinutes} min</span>
+              </div>
+              <ol className={styles.queue}>
+                {view.rows.map((item, i) => {
+                  const mins = parseMinutes(item.readTime);
+                  cumulative += mins ?? 0;
+                  const isDone = !view.remaining.includes(item);
+                  const isCurrent = item.id === upNext.id;
+                  const when = doneAt.current[item.id];
+                  return (
+                    <li key={item.id}
+                      className={`${styles.queueRow} ${isDone ? styles.queueRowDone : ''} ${isCurrent ? styles.queueRowCurrent : ''}`}>
+                      <span className={styles.queueNum} aria-hidden>{i + 1}</span>
+                      <div className={styles.rowMain}>
+                        <button type="button" className={styles.rowTitleBtn} onClick={() => openItem(item)}>
+                          <span className={styles.rowTitle}>{item.title}</span>
+                        </button>
+                        {isDone ? (
+                          <span className={styles.rowMeta}>
+                            Done {when ? relTime(new Date(when).toISOString()) : ''}
+                            <span className={styles.rowSep}> · </span>
+                            <button type="button" className={styles.rowLink} onClick={() => undo(item)}>Undo</button>
+                            <span className={styles.rowSep}> · </span>
+                            <button type="button" className={styles.rowLink} onClick={() => openItem(item, true)}>Comment</button>
+                            <span className={styles.rowSep}> · </span>
+                            <button type="button" className={styles.rowLink} onClick={() => writePost(item)}>Write a post</button>
+                          </span>
+                        ) : (
+                          /* The phone has no pill column, so the length joins
+                             the line in place of the age. */
+                          <span className={styles.rowMeta}>
+                            <span className={styles.rowMetaWide}>
+                              {[item.source || 'Saved article', relSaved(item.savedAt), commentsLabel(counts[item.url])]
+                                .filter(Boolean).join(' · ')}
+                            </span>
+                            <span className={styles.rowMetaNarrow}>
+                              {[item.source || 'Saved article', mins != null ? `${mins} min` : '', commentsLabel(counts[item.url])]
+                                .filter(Boolean).join(' · ')}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                      {mins != null && <span className={styles.queueMin}>{mins} min</span>}
+                      <span className={styles.queueCum}>{cumulative} min</span>
+                      {isDone ? (
+                        <span className={`${styles.queueCheck} ${styles.queueCheckOn}`} aria-hidden><CheckSmall /></span>
+                      ) : (
+                        <button type="button" className={styles.queueCheck} onClick={() => markDone(item)}
+                          aria-label={`Mark done: ${item.title}`} title="Done">
+                          <CheckSmall />
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+
+            <div className={styles.cleanupNarrow}>
+              <CleanupCard items={stale} run={bulkArchive} />
+            </div>
           </>
-        ) : (
-          <p className={styles.empty}>Nothing in the pile. Save something from your feeds and it lands here.</p>
-        )}
-        {toast && (
-          <div className={styles.toast} role="status">
-            <span className={styles.toastText}>
-              Marked done<span className={styles.toastTitle}> · {toast.title}</span>
-            </span>
-            <button
-              type="button"
-              className={styles.toastUndo}
-              onClick={() => {
-                void setInLibrary(toast.id, false);
-                setToast(null);
-              }}
-            >
-              Undo
-            </button>
-          </div>
-        )}
+        ) : null}
       </div>
 
       <aside className={styles.rail}>
         <section className={`${styles.card} ${styles.keysCard}`}>
           <h2 className={styles.cardTitle}>Keyboard</h2>
           <ul className={styles.keys}>
-            {[['J', 'Next article'], ['E', 'Done'], ['X', 'Remove without reading'], ['S', 'Keep for later'], ['Enter', 'Open and read']].map(([k, label]) => (
+            {[['J', 'Next article'], ['E', 'Done'], ['X', 'Remove without reading'], ['C', 'Comment'], ['S', 'Keep for later'], ['Enter', 'Open and read']].map(([k, label]) => (
               <li key={k}>
                 <kbd className={styles.key}>{k}</kbd>
                 <span className={styles.keyLabel}>{label}</span>
@@ -459,24 +548,15 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
           </ul>
         </section>
 
-        <section className={styles.card}>
-          <div className={styles.cardHeadRow}>
-            <h2 className={styles.cardTitle}>Done this week</h2>
-            <span className={styles.weekTotal}>{week.total}</span>
-          </div>
-          <div className={styles.week}>
-            {week.counts.map((c, i) => (
-              <span key={i} className={styles.weekCol}>
-                <span className={styles.weekCell} data-count={c > 0 ? String(Math.min(c, 3)) : '0'} aria-hidden />
-                <span className={styles.weekDay}>{WEEKDAYS[i]}</span>
-              </span>
-            ))}
-          </div>
-          <p className={styles.cardNote}>Everything you mark done counts toward the reading activity on your profile.</p>
-        </section>
+        <WeekCard className={styles.weekInRail} counts={week.counts} total={week.total} note={WEEK_NOTE} />
 
-        <CleanupCard items={stale} run={bulkArchive} />
+        <div className={styles.cleanupWide}>
+          <CleanupCard items={stale} run={bulkArchive} />
+        </div>
       </aside>
+
+      {toastEl}
+      {readerEl}
     </div>
   );
 }

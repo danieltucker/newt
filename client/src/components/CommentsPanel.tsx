@@ -38,6 +38,20 @@ interface Props {
   // A thread can be long, and landing at the top of one leaves you hunting for
   // the comment you clicked.
   focusCommentId?: string | null;
+  // The reading page's reader docks its own "Add a comment" at the foot of the
+  // screen, and a second resting field up here would be the same door twice.
+  // That dock opens the composer by bumping this tick; the thread scrolls into
+  // view and the caret lands in the body.
+  composeTick?: number;
+  hidePrompt?: boolean;
+  // One extra row inside the top-level composer, above the editor - the
+  // reading page's "Mark as done when I send" switch. The panel knows nothing
+  // of what it toggles; it only gives it a place to sit.
+  composerExtra?: ReactNode;
+  // Fires after a top-level comment has been posted and the thread reread.
+  // Replies and edits do not count: the reading page uses it to mark the
+  // article done, and answering somebody is not finishing the article.
+  onPosted?: () => void;
 }
 
 function countTree(nodes: ArticleComment[]): number {
@@ -403,7 +417,7 @@ function openImageAt(e: React.MouseEvent) {
 // flip needs a render, to enable the Post button.
 function Composer({
   allowTitle, initialTitle = '', initialBody = '', defaultVisibility, submitLabel,
-  autoFocusBody, busy, contextLabel, onSubmit, onCancel,
+  autoFocusBody, busy, contextLabel, extra, onSubmit, onCancel,
 }: {
   allowTitle: boolean;
   initialTitle?: string;
@@ -418,6 +432,8 @@ function Composer({
   // "Replying to …" row. Absent for a top-level comment, which needs no
   // introduction.
   contextLabel?: ReactNode;
+  // A caller's own row between the title and the editor; see Props.composerExtra.
+  extra?: ReactNode;
   onSubmit: (v: { title: string; body: string; visibility: CommentVisibility }) => void;
   onCancel?: () => void;
 }) {
@@ -489,6 +505,7 @@ function Composer({
           maxLength={200}
         />
       )}
+      {extra}
       {/* One band at the foot of the writing: the formatting bar and the
           posting controls together, the way the board draws it. The bar pins
           to the shell's bottom by flex order (see .editorShellBelow), so the
@@ -851,7 +868,7 @@ function CommentHistoryPanel({ loading, error, history }: {
 
 export default function CommentsPanel({
   articleUrl, articleTitle, prefs, onCountChange, legacyNote, onLegacyNoteMigrated, onViewProfile, readOnly,
-  focusCommentId,
+  focusCommentId, composeTick, hidePrompt, composerExtra, onPosted,
 }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -939,10 +956,23 @@ export default function CommentsPanel({
     return () => clearTimeout(t);
   }, [focusCommentId, comments]);
 
+  // The dock's "Add a comment": open the composer and bring the thread up to
+  // meet it. Keyed on the tick rather than a boolean so a second press after
+  // the composer was closed opens it again. Zero and undefined are "never
+  // asked", so a reader opened without the request leaves the thread at rest.
+  useEffect(() => {
+    if (!composeTick || readOnly) return;
+    setComposing(true);
+    rootRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [composeTick, readOnly]);
+
   const reload = useCallback(async () => {
     const tree = await fetchThread();
     if (tree) publish(tree);
   }, [fetchThread, publish]);
+
+  const postedRef = useRef(onPosted);
+  postedRef.current = onPosted;
 
   async function submitRoot(v: { title: string; body: string; visibility: CommentVisibility }) {
     setBusyId('new');
@@ -953,6 +983,7 @@ export default function CommentsPanel({
       });
       setComposing(false);
       await reload();
+      postedRef.current?.();
     } catch {
       setError('Could not post comment');
     } finally {
@@ -1042,7 +1073,7 @@ export default function CommentsPanel({
           Stepped aside entirely when the page docks its own composer at the
           bottom of the screen (§4.10): one writing surface per screen,
           whatever its shape. */}
-      {!composing && !loading && !readOnly && (
+      {!composing && !loading && !readOnly && !hidePrompt && (
         <button type="button" className={styles.promptRow} onClick={() => setComposing(true)}>
           {viewer?.avatar
             ? <img className={styles.promptAvatar} src={viewer.avatar} alt="" />
@@ -1093,6 +1124,7 @@ export default function CommentsPanel({
             defaultVisibility={prefs.defaultVisibility}
             submitLabel="Post comment"
             busy={busyId === 'new'}
+            extra={composerExtra}
             onSubmit={submitRoot}
             onCancel={() => setComposing(false)}
           />

@@ -440,6 +440,57 @@ router.delete('/:id', async (req: AuthRequest, res: Response): Promise<void> => 
   res.json({ ok: true });
 });
 
+// POST /api/v1/reading-list/:id/done  ->  the item
+//
+// "I have read this." The reading page's Done press, and the flick that means
+// the same. Three things become true at once, and a client PATCHing inLibrary
+// could only make the first of them:
+//
+//   - the row leaves the pile into the Library, on whatever shelf it had
+//     (none, for most) - the same move as PATCH { inLibrary: true };
+//   - it is stamped opened if it never was, because an article you have marked
+//     read is not one the Pond cleanup rule should later call "never opened";
+//   - every copy of the article the feeds hold is marked read for this reader,
+//     which is what the profile's reading activity counts. The page's card says
+//     "everything you mark done counts toward the reading activity on your
+//     profile", and this is the one place that can make the sentence true -
+//     the feed's own read marks only land when a card is scrolled past.
+//
+// Looked up by the article's canonical key, the same way the reader resolves a
+// saved URL to its stored article, so a row saved from a newsletter still
+// marks the feed's copy. Capped: an article syndicated through a dozen feeds
+// still counts once per copy, not once per anything.
+router.post('/:id/done', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const existing = await prisma.readingListItem.findFirst({
+      where: { id: req.params.id, userId: req.userId! },
+    });
+    if (!existing) { res.status(404).json({ error: 'Not found' }); return; }
+
+    const item = await prisma.readingListItem.update({
+      where: { id: existing.id },
+      data: { inLibrary: true, ...(existing.openedAt ? {} : { openedAt: new Date() }) },
+    });
+
+    const key = canonicalArticleKey(existing.url);
+    const copies = await prisma.feedItem.findMany({
+      where: { OR: [{ linkKey: key }, { link: existing.url }] },
+      select: { id: true },
+      take: 20,
+    });
+    if (copies.length > 0) {
+      await prisma.readFeedItem.createMany({
+        data: copies.map(c => ({ userId: req.userId!, itemId: c.id })),
+        skipDuplicates: true,
+      });
+    }
+    res.json(item);
+  } catch (err) {
+    logger.error(err, 'Mark reading list item done error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
 // "I opened this one." Idempotent on purpose: the first open stamps the row,
 // every open after keeps the first stamp, because the fact the Pond cleanup
 // rule asks is "was it ever opened", not "when was it last". A PATCH here

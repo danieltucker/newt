@@ -1,7 +1,8 @@
 /* The triage pieces, drawn from the board: pill chips on a quiet row, one
-   card sitting on a visible stack with its ember decision button, and the
-   cleanup slab at the foot. Tokens carry every colour; the geometry is the
-   sheet's (40px chips, 20px corners on the up-next card, 18px on the slab). */
+   card sitting on a visible stack with its two presses, the dark toast that
+   answers a Done, the finish, the week grid, and the cleanup slab with its
+   sheet. Tokens carry every colour; the geometry is the board's (40px chips,
+   20px corners on the up-next card, 18px on the slabs). */
 
 /* ── Capacity chips ── */
 .chips {
@@ -16,7 +17,7 @@
   padding: 0 16px;
   border-radius: 20px;
   border: 1px solid var(--border);
-  background: none;
+  background: var(--surface);
   color: var(--text);
   font-family: 'Inter', sans-serif;
   font-size: 14px;
@@ -34,21 +35,40 @@
   font-weight: 600;
 }
 
-/* ── The window's tally ── */
+/* ── The window's tally, and its progress once something has landed ── */
+.queueLineWrap { padding: 16px 0 0; }
+
 .queueLine {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 12px;
-  padding: 16px 0 0;
   font-size: 13px;
   color: var(--muted);
 }
 
+.queueProgressText { color: var(--muted); }
+
+.progressBar {
+  margin-top: 8px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.progressFillBar {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--fern-fill);
+  transition: width 0.25s var(--ease-settle);
+}
+
 /* ── Up next ──
    A card resting on two hairline layers of itself, so the pile reads through
-   it. The swipe shifts the body by an offset - never a re-layout, so no word
-   clips mid-gesture - and uncovers what the flick means at each end. */
+   it. The swipe shifts and tips the body by an offset - never a re-layout, so
+   no word clips mid-gesture - and uncovers what the flick means at each end. */
 .upStack {
   position: relative;
   margin-top: 12px;
@@ -74,40 +94,88 @@
   opacity: 0.6;
 }
 
+/* Not clipped: the board lets the tipped card ride out past its frame, and the
+   document clips the page's x-overflow anyway (see tokens.css), so nothing
+   scrolls sideways. The panels beneath carry the radius themselves. */
 .upCard {
   position: relative;
   border-radius: 20px;
   background: var(--surface);
   border: 1px solid var(--border);
-  overflow: hidden;
+}
+
+/* Mid-flick the body lifts off its backing - what the eye needs to read "this
+   is coming away", and it gives the tilt an edge to show against. */
+.upCardDragging .upBody {
+  box-shadow: 0 14px 34px rgb(0 0 0 / 0.18);
+  cursor: grabbing;
 }
 
 .upBeneath {
   position: absolute;
   inset: 0;
+  border-radius: 19px;
   display: flex;
   align-items: center;
   font-size: 13px;
   font-weight: 600;
   pointer-events: none;
+  transition: opacity 0.12s ease;
 }
 
-.upBeneathL {
-  justify-content: flex-end;
-  padding-right: 20px;
-  color: var(--muted);
+.beneathMark {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
 }
 
-.upBeneathR {
+/* Done lives on the left edge in the board's fern wash; Remove on the right in
+   the danger wash. Each is bared by the flick that means it. */
+.upBeneathDone {
   justify-content: flex-start;
-  padding-left: 20px;
+  padding-left: 28px;
+  background: color-mix(in oklab, var(--fern-fill) 28%, var(--surface));
   color: var(--accent);
+}
+
+.upBeneathRemove {
+  justify-content: flex-end;
+  padding-right: 28px;
+  background: color-mix(in oklab, var(--danger) 16%, var(--surface));
+  color: var(--danger);
 }
 
 .upBody {
   position: relative;
   padding: 16px;
-  transition: transform 0.2s var(--ease-settle);
+  border-radius: 20px;
+  background: var(--surface);
+  transform-origin: 50% 120%;
+  transition: transform 0.22s var(--ease-settle), box-shadow 0.2s ease;
+  cursor: pointer;
+}
+
+/* The title is the card's one keyboard stop; it looks like a heading until
+   focused, because the whole card is the press and a button-shaped title
+   would say otherwise. */
+.upTitleBtn {
+  display: inline;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  letter-spacing: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.upTitleBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -125,7 +193,8 @@
 
 .upLabel {
   color: var(--ember-text);
-  font-weight: 600;
+  font-weight: 700;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -135,18 +204,15 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  margin-top: 10px;
+  margin: 10px 0 0;
   font-family: 'Fraunces', Georgia, serif;
-  font-weight: 500;
+  font-weight: 600;
   font-size: 21px;
   line-height: 1.2;
   letter-spacing: -0.01em;
   color: var(--text);
-  text-decoration: none;
   overflow-wrap: anywhere;
 }
-
-.upTitle:hover { color: var(--accent); }
 
 .upSnippet {
   margin: 8px 0 0;
@@ -161,52 +227,293 @@
 
 .upActions {
   display: flex;
+  align-items: center;
   gap: 10px;
   margin-top: 16px;
 }
 
-.upGhost {
-  flex: 1;
-  height: 48px;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  background: none;
-  color: var(--text);
-  font-family: 'Inter', sans-serif;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.upGhost:hover { border-color: color-mix(in oklab, var(--text) 35%, transparent); }
-
-.upPrimary {
-  flex: 1.4;
-  height: 48px;
-  border-radius: 14px;
-  border: none;
-  background: var(--ember);
-  color: var(--ember-ink);
+/* The two presses. Done is the filled one - the board fills it with the quiet
+   chip material, not ember, because ember on this page is the chip you picked
+   and the one button that starts another sitting. Comment is its outlined
+   twin, with the count riding at its end. */
+.upDone,
+.upComment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 12px;
   font-family: 'Inter', sans-serif;
   font-size: 14px;
   font-weight: 600;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
+  color: var(--text);
   cursor: pointer;
 }
 
+.upDone {
+  border: 1px solid transparent;
+  background: var(--chip-bg);
+}
+
+.upDone:hover { background: color-mix(in oklab, var(--chip-bg) 90%, var(--text)); }
+
+.upComment {
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.upComment:hover { border-color: color-mix(in oklab, var(--text) 35%, transparent); }
+
+.upCommentCount {
+  color: var(--muted);
+  font-weight: 500;
+}
+
 .upHint {
-  margin-top: 10px;
-  text-align: center;
   font-size: 12px;
   color: var(--muted);
 }
 
+/* "Click the card to read" rides the action row on a wide screen; on a phone
+   the footnote sits under the presses and says the flick too. */
+.upHintWide { margin-left: auto; text-align: right; }
+.upHintNarrow { display: none; margin-top: 12px; text-align: center; }
+
+@media (max-width: 700px) {
+  .upDone, .upComment { flex: 1; padding: 0 12px; }
+  .upHintWide { display: none; }
+  .upHintNarrow { display: block; }
+}
+
+/* ── The done toast ──
+   The board's inverted pill: dark on the light theme, light on the dark one.
+   Fixed at the foot of the screen, clear of the phone's tab bar, one press from
+   undone. */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  /* Over the phone's tab bar (--z-sticky), under any dialog. */
+  z-index: var(--z-content-overlay);
+  width: min(calc(100% - 32px), 440px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-radius: 16px;
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: 0 18px 44px rgb(0 0 0 / 0.28);
+  animation: toastIn 0.22s var(--ease-settle);
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translate(-50%, 10px); }
+  to   { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast { animation: none; }
+}
+
+@media (max-width: 700px) {
+  /* The tab bar floats 14px above the home indicator (PondTabBar); the toast
+     clears it by the same margin again. */
+  .toast { bottom: calc(var(--dock-h, 64px) + 28px + env(safe-area-inset-bottom, 0px)); }
+}
+
+.toastHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.toastCheck {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--fern-fill);
+  color: var(--on-accent);
+}
+
+.toastText {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.toastUndo {
+  flex: none;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 2px;
+}
+
+.toastUndo:hover { text-decoration: underline; }
+
+.toastActions {
+  display: flex;
+  gap: 8px;
+}
+
+.toastBtn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in oklab, var(--bg) 35%, transparent);
+  background: none;
+  color: inherit;
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toastBtn:hover { background: color-mix(in oklab, var(--bg) 12%, transparent); }
+
+/* ── The finish ── */
+.finished {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 36px 0 8px;
+}
+
+.finishedMark {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: color-mix(in oklab, var(--fern-fill) 22%, var(--surface));
+  color: var(--accent);
+}
+
+.finishedTitle {
+  margin: 24px 0 0;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--text);
+}
+
+.finishedSub {
+  margin: 10px 0 0;
+  max-width: 320px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.finishedAnother {
+  margin-top: 24px;
+  width: min(100%, 300px);
+  height: 48px;
+  border: none;
+  border-radius: 12px;
+  background: var(--ember);
+  color: var(--ember-ink);
+  font-family: 'Inter', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.finishedAnother:hover { filter: brightness(1.05); }
+
+.finishedBack {
+  margin-top: 14px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 6px 10px;
+}
+
+.finishedBack:hover { text-decoration: underline; }
+
+.finished > .weekCard {
+  width: 100%;
+  margin-top: 28px;
+  text-align: left;
+}
+
+/* ── Done this week ── */
+.weekCard {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 16px;
+}
+
+.weekHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.weekTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.weekTotal {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.week { display: flex; gap: 6px; justify-content: space-between; }
+
+.weekCol { display: flex; flex-direction: column; align-items: center; gap: 5px; flex: 1; }
+
+/* The cells: a neutral empty and three steps of fern, the board's ramp. The
+   empty is mixed from text rather than taken from --surface2, which carries a
+   green cast of its own and made an empty day look like a faint one. */
+.weekCell {
+  width: 100%;
+  height: 22px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--text) 8%, var(--surface));
+}
+
+.weekCell[data-count='1'] { background: color-mix(in oklab, var(--fern-fill) 45%, var(--surface)); }
+.weekCell[data-count='2'] { background: color-mix(in oklab, var(--fern-fill) 75%, var(--surface)); }
+.weekCell[data-count='3'] { background: var(--accent); }
+
+.weekDay { font-size: 10px; color: var(--muted); }
+
+.weekNote { margin: 12px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+
 /* ── Pond cleanup ──
-   The slab at the foot: what it says, and the outlined ember press that is
-   the only way anything moves. Confirming swaps the row for the twice-ask;
-   running replaces it with progress; done collapses to the summary. */
+   The slab at the foot: what it says, and the outlined ember press that opens
+   the review. Nothing moves from here. */
 .cleanup {
   margin-top: 16px;
   border-radius: 18px;
@@ -235,9 +542,9 @@
 
 .cleanupBtn {
   flex: none;
-  height: 44px;
+  height: 40px;
   padding: 0 14px;
-  border-radius: 12px;
+  border-radius: 10px;
   border: 1px solid var(--ember);
   background: none;
   color: var(--ember-text);
@@ -249,32 +556,11 @@
 
 .cleanupBtn:hover { background: color-mix(in oklab, var(--ember) 12%, transparent); }
 
-.confirmRow {
-  flex: none;
-  display: flex;
-  gap: 8px;
-}
-
-.confirmCancel {
-  height: 44px;
-  padding: 0 12px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: none;
-  color: var(--muted);
-  font-family: 'Inter', sans-serif;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.confirmCancel:hover { color: var(--text); }
-
 .progressWrap {
-  flex: none;
-  width: 140px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  padding: 8px 0;
 }
 
 .progressTrack {
@@ -297,32 +583,10 @@
   text-align: right;
 }
 
-.dismiss {
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.dismiss:hover { color: var(--text); }
-
-@media (max-width: 520px) {
-  /* Phones get the confirm row and the progress under the words instead of
-     beside them - a 140px column next to two buttons is a squeeze. */
-  .cleanup { flex-wrap: wrap; }
-  .confirmRow, .progressWrap { width: 100%; }
-}
 /* ── The cleanup review sheet ──
    A dialog by the app's own rules (modal layer, quiet backdrop), drawn as a
-   sheet on the phone: anchored low, full-width, where thumbs reach. */
-
+   sheet on the phone: anchored to the bottom edge, full-width, rounded only at
+   the top, where thumbs reach. */
 .sheetBackdrop {
   position: fixed;
   inset: 0;
@@ -335,47 +599,60 @@
 }
 
 .sheet {
-  width: min(100%, 460px);
-  max-height: min(72vh, 560px);
+  width: min(100%, 440px);
+  max-height: min(78vh, 640px);
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 18px;
+  padding: 22px 20px 20px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 20px;
   background: var(--surface);
   box-shadow: 0 18px 44px rgb(0 0 0 / 0.22);
 }
 
 @media (max-width: 700px) {
-  .sheetBackdrop { align-items: flex-end; padding: 12px; }
-  .sheet { width: 100%; max-height: 76vh; }
+  .sheetBackdrop { align-items: flex-end; padding: 0; }
+  .sheet {
+    width: 100%;
+    max-height: 84vh;
+    border-radius: 22px 22px 0 0;
+    border-bottom: none;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 .sheetHead {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
 }
 
 .sheetTitle {
   font-family: 'Fraunces', Georgia, serif;
-  font-size: 19px;
+  font-size: 22px;
   font-weight: 600;
+  line-height: 1.2;
   color: var(--text);
 }
 
+/* The sheet's close is for the keyboard and the pointer; on the phone the
+   backdrop and Not now do the job and the corner stays clear. */
+@media (max-width: 700px) {
+  .sheetClose { display: none; }
+}
+
 .sheetSub {
-  margin: 0;
-  font-size: 12.5px;
+  margin: -4px 0 0;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--muted);
 }
 
 .sheetList {
   list-style: none;
-  margin: 0;
+  margin: 4px 0 0;
   padding: 0 2px 0 0;
   overflow-y: auto;
   display: flex;
@@ -386,24 +663,22 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 9px 0;
+  padding: 12px 0;
   border-top: 1px solid var(--border);
 }
 
-.sheetRow:first-child { border-top: none; }
-
-.keptRow { opacity: 0.5; }
+.sheetRow:first-child { border-top: none; padding-top: 4px; }
 
 .rowMain {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .rowTitle {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text);
   line-height: 1.35;
@@ -413,25 +688,28 @@
   overflow: hidden;
 }
 
-.rowMeta { font-size: 11px; color: var(--muted); }
+.rowMeta { font-size: 11.5px; color: var(--muted); }
 
+/* Keep is outlined; Kept is the fern wash - the row is staying, and says so. */
 .keepChip {
   flex: none;
-  padding: 5px 12px;
-  border-radius: 999px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
   border: 1px solid var(--border);
   background: none;
-  font-size: 11.5px;
-  font-weight: 650;
-  color: var(--muted);
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
   cursor: pointer;
 }
 
-.keepChip:hover { border-color: color-mix(in oklab, var(--accent) 45%, transparent); color: var(--text); }
+.keepChip:hover { border-color: color-mix(in oklab, var(--text) 35%, transparent); }
 
 .keepOn {
-  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
-  background: color-mix(in oklab, var(--accent) 12%, transparent);
+  border-color: transparent;
+  background: color-mix(in oklab, var(--fern-fill) 28%, var(--surface));
   color: var(--accent);
 }
 
@@ -441,20 +719,48 @@
   background: none;
   color: var(--accent);
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
-  padding: 4px 8px;
+  padding: 6px 8px;
 }
 
 .seeAll:hover { text-decoration: underline; }
 
 .sheetFoot {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  padding-top: 2px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding-top: 4px;
 }
 
-.sheetFoot .cleanupBtn:disabled { opacity: 0.45; cursor: default; }
+/* The one filled press on the sheet. Ember, full width, because it is the
+   action - the whole sheet exists to make this press a considered one. */
+.removeAll {
+  height: 48px;
+  border: none;
+  border-radius: 12px;
+  background: var(--ember);
+  color: var(--ember-ink);
+  font-family: 'Inter', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.removeAll:hover { filter: brightness(1.05); }
+.removeAll:disabled { opacity: 0.45; cursor: default; filter: none; }
+
+.notNow {
+  height: 44px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.notNow:hover { text-decoration: underline; }

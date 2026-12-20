@@ -1,39 +1,65 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  useEffect, useRef, useState,
+  type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
 import type { ReadingListItem } from '../types';
 import { QUEUE_CAPACITIES, parseMinutes } from '../utils/readingQueue';
+import { capacityPhrase } from '../utils/readingSession';
+import { savedAgo } from '../utils/savedAgo';
 import CloseButton from './CloseButton';
 import styles from './ReadingTriage.module.css';
 
 /*
  * ── The pile, asked how long you have ──
  *
- * Three pieces of the triage board, kept apart from the room they live in:
- * the capacity chips (which window the list below is packing itself to), the
- * UP NEXT card (the head of that window, with the board's two gestures - the
- * buttons, and the flick: left archives, right keeps), and the Pond cleanup
- * card at the foot (the month-old, never-opened pile, archived only when the
- * reader confirms, twice if need be).
+ * The pieces of the triage board, kept apart from the page that lays them out:
+ * the capacity chips (which window the sitting is packed to), the queue line
+ * (with its progress once something has landed), the UP NEXT card (the head of
+ * the sitting, with the board's gestures - Done and Comment as presses, the
+ * card itself as the way in, and the flick: right marks done, left removes),
+ * the toast that answers a Done, the finish when the sitting is over, the week
+ * grid, and the Pond cleanup card with its review sheet.
  *
- * All three are chrome around lists the ReadingList room already owns: they
- * render nothing of the cards themselves, which keep every control they had.
- * The arithmetic behind the chips and the cleanup rule lives in
- * utils/readingQueue, tested; what stands here is glass and press.
+ * None of them own a list. The arithmetic behind the chips, the sitting and
+ * the cleanup rule lives in utils/readingQueue and utils/readingSession,
+ * tested; what stands here is glass and press.
  */
 
-// How far a flick must travel to mean it, and how far it travels at most.
+// How far a flick must travel to mean it, how far it travels at most, and how
+// far the card leans while it does - the board draws the card tipping as it
+// slides, which is what says "this is going somewhere" before it goes.
 const FLICK_COMMIT = 72;
-const FLICK_MAX = 96;
+const FLICK_MAX = 110;
+const FLICK_TILT_DEG = 4;
 
-/** "saved 3 days ago", in the board's plain voice. */
-function savedAgo(savedAt: string): string {
-  const ms = Date.now() - Date.parse(savedAt);
-  if (isNaN(ms)) return '';
-  const days = Math.floor(ms / (24 * 60 * 60 * 1000));
-  if (days <= 0) return 'saved today';
-  if (days === 1) return 'saved yesterday';
-  if (days < 14) return `saved ${days} days ago`;
-  return `saved ${Math.round(days / 7)} weeks ago`;
-}
+const CheckGlyph = ({ size = 12 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M20 6L9 17l-5-5" />
+  </svg>
+);
+
+const CrossGlyph = ({ size = 12 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+    <path d="M18 6L6 18M6 6l12 12" />
+  </svg>
+);
+
+const CommentGlyph = ({ size = 13 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.2-4.2A8 8 0 1 1 21 12z" />
+  </svg>
+);
+
+const PenGlyph = ({ size = 13 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M4 20l4-1 11-11-3-3L5 16z" />
+  </svg>
+);
 
 export function TriageChips({ value, onChange }: {
   value: string;
@@ -56,32 +82,55 @@ export function TriageChips({ value, onChange }: {
   );
 }
 
-export function QueueLine({ capacityLabel, count, minutes }: {
-  capacityLabel: string;
-  count: number;
-  minutes: number;
+/**
+ * The line over the card: which window, how far through it, what is left.
+ * Once one article has landed the line grows a progress bar and the right-hand
+ * tally turns into what remains - the board's "1 of 4 done · 3 articles · 8 min".
+ */
+export function QueueLine({ capacity, done, total, remaining, remainingMinutes }: {
+  capacity: string;
+  done: number;
+  total: number;
+  remaining: number;
+  remainingMinutes: number;
 }) {
+  const phrase = capacityPhrase(capacity);
+  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
-    <div className={styles.queueLine}>
-      <span>Your {capacityLabel.toLowerCase()} queue</span>
-      <span>{count} article{count === 1 ? '' : 's'} · {minutes} min</span>
+    <div className={styles.queueLineWrap}>
+      <div className={styles.queueLine}>
+        <span>
+          {phrase ? `Your ${phrase} queue` : 'Your queue'}
+          {done > 0 && <span className={styles.queueProgressText}> · {done} of {total} done</span>}
+        </span>
+        <span>{remaining} article{remaining === 1 ? '' : 's'} · {remainingMinutes} min</span>
+      </div>
+      {done > 0 && (
+        <div className={styles.progressBar} role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}
+          aria-label={`${done} of ${total} done`}>
+          <span className={styles.progressFillBar} style={{ width: `${pct}%` }} />
+        </div>
+      )}
     </div>
   );
 }
 
 /**
- * The head of the window. One story, its length and age, the lead out, and
- * the board's swipe: flick left and it archives, flick right and it stays -
- * which, since staying is what doing nothing means, answers the gesture with
- * a spring-back rather than an action. The buttons underneath are the same
- * two decisions for anyone who would rather press than flick.
+ * The head of the sitting. One story, its length and age, the lead, and the
+ * board's three ways in: the card itself opens it, Done marks it read without
+ * opening, Comment goes straight to the conversation. And the flick: right
+ * marks done, left removes - both commit, neither springs back into a
+ * decision you have to make twice.
  */
-export function UpNextCard({ item, onArchive, onOpen, onDone }: {
+export function UpNextCard({ item, commentCount, onArchive, onOpen, onDone, onComment }: {
   item: ReadingListItem;
+  /** How much discussion there is to come back for; absent until counted. */
+  commentCount?: number;
   onArchive: () => void;
   onOpen: () => void;
   /** Marking it read without opening it: the board's Done press. */
   onDone: () => void;
+  onComment: () => void;
 }) {
   const [dx, setDx] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -122,13 +171,12 @@ export function UpNextCard({ item, onArchive, onOpen, onDone }: {
     drag.current = null;
     setDragging(false);
     if (!d || d.id !== e.pointerId || d.axis !== 'x') { setDx(0); return; }
-    // The board's two flicks: right marks it done, left removes it without
-    // reading. Both commit; neither springs back into a decision you have to
-    // make again.
     if (dx <= -FLICK_COMMIT) onArchive();
     else if (dx >= FLICK_COMMIT) onDone();
     setDx(0);
   };
+  // A press that travelled is a flick, not a tap: it must not also open the
+  // article, which is what a click on the card body means.
   const onClickCapture = (e: ReactMouseEvent<HTMLDivElement>) => {
     if (moved.current) {
       e.preventDefault();
@@ -136,6 +184,18 @@ export function UpNextCard({ item, onArchive, onOpen, onDone }: {
       moved.current = false;
     }
   };
+  // The card is the way in: a tap anywhere on it opens the article. The title
+  // is the real control - a button, so the keyboard and a screen reader have
+  // one thing to land on - and the body's handler is the convenience around
+  // it. Anything inside that is itself a button (the title, the two presses)
+  // answers for itself and stops here.
+  const onBodyClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    onOpen();
+  };
+
+  const tilt = (dx / FLICK_MAX) * FLICK_TILT_DEG;
+  const reach = Math.min(1, Math.abs(dx) / FLICK_COMMIT);
 
   return (
     <div className={styles.upStack}>
@@ -145,7 +205,7 @@ export function UpNextCard({ item, onArchive, onOpen, onDone }: {
       <div className={styles.upUnder} aria-hidden />
 
       <div
-        className={styles.upCard}
+        className={`${styles.upCard} ${dragging ? styles.upCardDragging : ''}`}
         style={{ touchAction: 'pan-y' }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -153,15 +213,24 @@ export function UpNextCard({ item, onArchive, onOpen, onDone }: {
         onPointerCancel={finish}
         onClickCapture={onClickCapture}
       >
-        {/* What the flick uncovers, both ends. Decorative - the presses that
-            matter are the buttons under the card. */}
-        <div className={`${styles.upBeneath} ${styles.upBeneathL}`} aria-hidden style={{ opacity: dx ? 1 : 0 }}>Done</div>
-        <div className={`${styles.upBeneath} ${styles.upBeneathR}`} aria-hidden style={{ opacity: dx ? 1 : 0 }}>Remove</div>
+        {/* What the flick uncovers. A rightward slide bares the left edge, which
+            is where Done lives; leftward bares the right, which is Remove. Each
+            shows only for its own direction, and brightens as the flick nears
+            the point where it will mean it. */}
+        <div className={`${styles.upBeneath} ${styles.upBeneathDone}`} aria-hidden
+          style={{ opacity: dx > 0 ? 0.55 + reach * 0.45 : 0 }}>
+          <span className={styles.beneathMark}><CheckGlyph size={18} /><span>Done</span></span>
+        </div>
+        <div className={`${styles.upBeneath} ${styles.upBeneathRemove}`} aria-hidden
+          style={{ opacity: dx < 0 ? 0.55 + reach * 0.45 : 0 }}>
+          <span className={styles.beneathMark}><CrossGlyph size={18} /><span>Remove</span></span>
+        </div>
 
         <div
           className={styles.upBody}
+          onClick={onBodyClick}
           style={{
-            transform: dx ? `translateX(${dx}px)` : undefined,
+            transform: dx ? `translateX(${dx}px) rotate(${tilt}deg)` : undefined,
             transition: dragging ? 'none' : undefined,
           }}
         >
@@ -172,45 +241,123 @@ export function UpNextCard({ item, onArchive, onOpen, onDone }: {
               {savedAgo(item.savedAt)}
             </span>
           </div>
-          <a
-            className={styles.upTitle}
-            href={item.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => onOpen()}
-          >
-            {item.title}
-          </a>
+          <h2 className={styles.upTitle}>
+            <button type="button" className={styles.upTitleBtn} onClick={onOpen}>{item.title}</button>
+          </h2>
           {item.snippet && <p className={styles.upSnippet}>{item.snippet}</p>}
           <div className={styles.upActions}>
-            <a
-              className={styles.upPrimary}
-              href={item.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => onOpen()}
-            >
-              Read now
-            </a>
-            <button type="button" className={styles.upGhost} onClick={onDone}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M20 6L9 17l-5-5" />
-              </svg>
+            <button type="button" className={styles.upDone} onClick={onDone}>
+              <CheckGlyph />
               Done
             </button>
-            <button type="button" className={styles.upGhost} onClick={onArchive}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-                <path d="M18 6L6 18M6 6l12 12" />
-              </svg>
-              Remove
+            <button type="button" className={styles.upComment} onClick={onComment}>
+              <CommentGlyph />
+              Comment
+              {commentCount != null && commentCount > 0 && (
+                <span className={styles.upCommentCount}>{commentCount}</span>
+              )}
             </button>
+            <span className={`${styles.upHint} ${styles.upHintWide}`}>Click the card to read</span>
           </div>
-          <div className={styles.upHint}>or swipe: right marks done, left removes</div>
+          <div className={`${styles.upHint} ${styles.upHintNarrow}`}>tap the card to read · swipe left to remove</div>
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * What answers a Done: the board's dark pill, with the way back and the two
+ * things one might do with a finished article. The page decides when it goes;
+ * this only draws it.
+ */
+export function DoneToast({ onUndo, onComment, onPost }: {
+  onUndo: () => void;
+  onComment: () => void;
+  onPost: () => void;
+}) {
+  return (
+    <div className={styles.toast} role="status">
+      <div className={styles.toastHead}>
+        <span className={styles.toastCheck} aria-hidden><CheckGlyph size={11} /></span>
+        <span className={styles.toastText}>Done. Anything to say about it?</span>
+        <button type="button" className={styles.toastUndo} onClick={onUndo}>Undo</button>
+      </div>
+      <div className={styles.toastActions}>
+        <button type="button" className={styles.toastBtn} onClick={onComment}>
+          <CommentGlyph /> Comment
+        </button>
+        <button type="button" className={styles.toastBtn} onClick={onPost}>
+          <PenGlyph /> Write a post
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The end of the sitting. Says what happened in it, offers another of the
+ * same, and the door back to the feed. Whatever is passed as children sits
+ * underneath - the page puts the week grid there on a phone, where there is no
+ * rail to hold it.
+ */
+export function FinishedCard({ capacity, done, minutes, left, onAnother, onBackToToday, children }: {
+  capacity: string;
+  done: number;
+  minutes: number;
+  left: number;
+  /** Absent when there is nothing left to pack another sitting from. */
+  onAnother?: () => void;
+  onBackToToday: () => void;
+  children?: ReactNode;
+}) {
+  const minutesCap = QUEUE_CAPACITIES.find(c => c.key === capacity)?.minutes;
+  const timed = minutesCap != null && Number.isFinite(minutesCap);
+  return (
+    <div className={styles.finished}>
+      <div className={styles.finishedMark} aria-hidden><CheckGlyph size={26} /></div>
+      <h2 className={styles.finishedTitle}>
+        {timed ? `That’s your ${minutesCap} minutes.` : 'That’s the whole list.'}
+      </h2>
+      <p className={styles.finishedSub}>
+        {done} article{done === 1 ? '' : 's'} done · {minutes} min of reading · {left} left on the list
+      </p>
+      {onAnother && (
+        <button type="button" className={styles.finishedAnother} onClick={onAnother}>
+          {timed ? `Another ${minutesCap} minutes` : 'Another round'}
+        </button>
+      )}
+      <button type="button" className={styles.finishedBack} onClick={onBackToToday}>Back to Today</button>
+      {children}
+    </div>
+  );
+}
+
+const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+/** The week's done cells, Monday first, tinted by how many landed each day. */
+export function WeekCard({ counts, total, note, className }: {
+  counts: readonly number[];
+  total: number;
+  note: string;
+  className?: string;
+}) {
+  return (
+    <section className={`${styles.weekCard} ${className ?? ''}`}>
+      <div className={styles.weekHead}>
+        <h2 className={styles.weekTitle}>Done this week</h2>
+        <span className={styles.weekTotal}>{total}</span>
+      </div>
+      <div className={styles.week}>
+        {counts.map((c, i) => (
+          <span key={i} className={styles.weekCol}>
+            <span className={styles.weekCell} data-count={c > 0 ? String(Math.min(c, 3)) : '0'} aria-hidden />
+            <span className={styles.weekDay}>{WEEKDAYS[i]}</span>
+          </span>
+        ))}
+      </div>
+      <p className={styles.weekNote}>{note}</p>
+    </section>
   );
 }
 
@@ -220,7 +367,7 @@ export interface CleanupRunResult {
 }
 
 // How many named articles the sheet shows before it folds behind "See all".
-const SHEET_PREVIEW = 8;
+const SHEET_PREVIEW = 3;
 
 /**
  * Pond cleanup. The card at rest is an invitation; the press opens the board's
@@ -289,11 +436,11 @@ export function CleanupCard({ items, run }: {
         <div className={styles.cleanupText}>
           <div className={styles.cleanupTitle}>Pond cleanup</div>
           <div className={styles.cleanupSub}>
-            {count} item{count === 1 ? '' : 's'} are over a month old and never opened.
+            {count} unread item{count === 1 ? ' is' : 's are'} over a month old.
           </div>
         </div>
         <button type="button" className={styles.cleanupBtn} onClick={() => setPhase('reviewing')}>
-          Look over them
+          Remove {count}
         </button>
       </div>
     );
@@ -301,7 +448,11 @@ export function CleanupCard({ items, run }: {
 
   const shown = expanded ? items : items.slice(0, SHEET_PREVIEW);
 
-  return (
+  // Hoisted to <body>, like every overlay the shell raises: the page column is
+  // a stacking context of its own (z-index 1), so a sheet left inside it paints
+  // under the phone's tab bar whatever z-index it claims - see the note on the
+  // share dialog in ResearchPage for the transform half of the same story.
+  return createPortal(
     <div
       className={styles.sheetBackdrop}
       onClick={e => { if (e.target === e.currentTarget && phase === 'reviewing') closeReview(); }}
@@ -312,24 +463,25 @@ export function CleanupCard({ items, run }: {
           <span className={styles.sheetTitle}>
             {phase === 'done' ? 'Pond cleanup' : `Remove ${remaining} old item${remaining === 1 ? '' : 's'}?`}
           </span>
-          {phase !== 'running' && <CloseButton onClick={closeReview} />}
+          {phase !== 'running' && <span className={styles.sheetClose}><CloseButton onClick={closeReview} /></span>}
         </div>
 
         {phase === 'reviewing' && (
           <>
             <p className={styles.sheetSub}>
-              Over a month old and never opened. Keep anything you want; the rest
-              move to your Library&rsquo;s Archived shelf, where each comes back on a tap.
+              Saved more than a month ago and never opened. They leave the list and do not count as read.
             </p>
             <ul className={styles.sheetList}>
               {shown.map(item => {
                 const isKept = kept.has(item.id);
+                const mins = parseMinutes(item.readTime);
                 return (
-                  <li key={item.id} className={`${styles.sheetRow} ${isKept ? styles.keptRow : ''}`}>
+                  <li key={item.id} className={styles.sheetRow}>
                     <span className={styles.rowMain}>
                       <span className={styles.rowTitle}>{item.title}</span>
                       <span className={styles.rowMeta}>
-                        {[item.source || 'Saved article', savedAgo(item.savedAt)].filter(Boolean).join(' · ')}
+                        {[savedAgo(item.savedAt).replace(/^saved/, 'Saved'), mins != null ? `${mins} min` : '']
+                          .filter(Boolean).join(' · ')}
                       </span>
                     </span>
                     <button
@@ -338,7 +490,7 @@ export function CleanupCard({ items, run }: {
                       onClick={() => toggleKeep(item.id)}
                       aria-pressed={isKept}
                     >
-                      {isKept ? 'Keeping' : 'Keep'}
+                      {isKept ? 'Kept' : 'Keep'}
                     </button>
                   </li>
                 );
@@ -350,11 +502,11 @@ export function CleanupCard({ items, run }: {
               </button>
             )}
             <div className={styles.sheetFoot}>
-              <button type="button" className={styles.confirmCancel} onClick={closeReview}>
-                Not now
-              </button>
-              <button type="button" className={styles.cleanupBtn} disabled={remaining === 0} onClick={go}>
+              <button type="button" className={styles.removeAll} disabled={remaining === 0} onClick={go}>
                 Remove {remaining}
+              </button>
+              <button type="button" className={styles.notNow} onClick={closeReview}>
+                Not now
               </button>
             </div>
           </>
@@ -368,25 +520,26 @@ export function CleanupCard({ items, run }: {
                 style={{ width: `${progress.total ? Math.round((progress.done / progress.total) * 100) : 0}%` }}
               />
             </div>
-            <span className={styles.progressText}>Archiving… {progress.done}/{progress.total}</span>
+            <span className={styles.progressText}>Removing… {progress.done}/{progress.total}</span>
           </div>
         )}
 
         {phase === 'done' && result && (
           <>
             <p className={styles.sheetSub}>
-              Moved {result.archived} stor{result.archived === 1 ? 'y' : 'ies'} to the Library.
+              Removed {result.archived} stor{result.archived === 1 ? 'y' : 'ies'} from the list. They are on your Library’s Archived shelf if you want any back.
               {result.failed > 0 && ` ${result.failed} could not be moved just now.`}
-              {kept.size > 0 && ` Kept ${kept.size} that you asked for.`}
+              {kept.size > 0 && ` Kept ${kept.size}.`}
             </p>
             <div className={styles.sheetFoot}>
-              <button type="button" className={styles.cleanupBtn} onClick={closeReview}>
+              <button type="button" className={styles.removeAll} onClick={closeReview}>
                 Done
               </button>
             </div>
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
