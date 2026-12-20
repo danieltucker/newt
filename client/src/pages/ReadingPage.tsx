@@ -3,7 +3,7 @@ import { CleanupCard, QueueLine, TriageChips, UpNextCard, type CleanupRunResult 
 import { QUEUE_CAPACITIES, buildQueue, staleCandidates } from '../utils/readingQueue';
 import { totalMinutes } from '../utils/readingTime';
 import type { ReadingListBinding } from '../hooks/useReadingList';
-import type { ReadingListItem } from '../types';
+import type { ReadingListItem, ReadingFolder } from '../types';
 import { relTime } from '../utils/notifications';
 import styles from './ReadingPage.module.css';
 
@@ -25,6 +25,10 @@ import styles from './ReadingPage.module.css';
 interface Props {
   binding: ReadingListBinding;
   onOpenArticle: (url: string) => void;
+  /** The reader's shelves. They live beside the pile rather than over it: the
+      board's page is about what to read next, and a shelf is where things go
+      once read, so the two get one quiet control between them. */
+  folders: ReadingFolder[];
 }
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -59,13 +63,41 @@ function relSaved(iso: string): string {
   return relTime(iso);
 }
 
-export default function ReadingPage({ binding, onOpenArticle }: Props) {
+export default function ReadingPage({ binding, onOpenArticle, folders }: Props) {
   const { items, archiveItem, setInLibrary, reloadReadingList } = binding;
   // The board opens on the fifteen-minute window; the reader widens or narrows
   // it with the chips, and All is the whole pile.
   const [capacity, setCapacity] = useState('15');
+  // Which shelf the page is showing: the pile and its triage by default, or one
+  // named shelf once filed. And whether the add-a-URL field is open.
+  const [shelf, setShelf] = useState<string>('pile');
+  const [shelfMenu, setShelfMenu] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [addUrl, setAddUrl] = useState('');
+  const [addTitle, setAddTitle] = useState('');
+  const [addBusy, setAddBusy] = useState(false);
 
   const pile = useMemo(() => items.filter(i => !i.inLibrary), [items]);
+  const shelfItems = shelf === 'pile' ? null : items.filter(i => i.folderId === shelf);
+  const shelfName = folders.find(f => f.id === shelf)?.name ?? 'Shelf';
+
+  const submitAdd = useCallback(async () => {
+    const url = addUrl.trim();
+    if (!url || addBusy) return;
+    setAddBusy(true);
+    try {
+      await binding.saveItem({
+        url,
+        title: addTitle.trim() || url,
+        source: '',
+        readTime: '1 min',
+        tag: '',
+        imageUrl: '',
+        snippet: '',
+      });
+      setAddUrl(''); setAddTitle(''); setAdding(false);
+    } finally { setAddBusy(false); }
+  }, [addUrl, addTitle, addBusy, binding]);
   const done = items.length - pile.length;
   const queue = capacity !== 'all' ? buildQueue(pile, capacity) : null;
   const upNext = queue ? queue.items[0] ?? null : pile[0] ?? null;
@@ -97,6 +129,36 @@ export default function ReadingPage({ binding, onOpenArticle }: Props) {
     <div className={styles.page}>
       <div className={styles.main}>
         <div className={styles.tally}>
+          <div className={styles.shelfWrap}>
+            <button
+              type="button"
+              className={styles.shelfChip}
+              onClick={() => setShelfMenu(o => !o)}
+              aria-haspopup="menu"
+              aria-expanded={shelfMenu}
+            >
+              {shelf === 'pile' ? 'The pile' : shelfName}
+            </button>
+            {shelfMenu && (
+              <div className={styles.shelfMenu} role="menu">
+                <button type="button" role="menuitemradio" aria-checked={shelf === 'pile'}
+                  className={shelf === 'pile' ? styles.shelfOn : ''}
+                  onClick={() => { setShelf('pile'); setShelfMenu(false); }}>
+                  The pile
+                </button>
+                {folders.map(f => (
+                  <button key={f.id} type="button" role="menuitemradio" aria-checked={shelf === f.id}
+                    className={shelf === f.id ? styles.shelfOn : ''}
+                    onClick={() => { setShelf(f.id); setShelfMenu(false); }}>
+                    {f.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <button type="button" className={styles.addToggle} onClick={() => setAdding(o => !o)} title="Add an article by URL">
+            + Add
+          </button>
           <span className={styles.tallyChip}>To read {pile.length}</span>
           <span className={styles.tallyChip}>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -107,11 +169,57 @@ export default function ReadingPage({ binding, onOpenArticle }: Props) {
           </span>
         </div>
 
-        <h1 className={styles.heading}>How long have you got?</h1>
+        {adding && (
+          <form
+            className={styles.addForm}
+            onSubmit={e => { e.preventDefault(); void submitAdd(); }}
+          >
+            <input
+              className={styles.addInput}
+              value={addUrl}
+              onChange={e => setAddUrl(e.target.value)}
+              placeholder="https://…"
+              aria-label="Article URL"
+            />
+            <input
+              className={styles.addInput}
+              value={addTitle}
+              onChange={e => setAddTitle(e.target.value)}
+              placeholder="Title (optional)"
+              aria-label="Title"
+            />
+            <button type="submit" className={styles.addSave} disabled={addBusy || !addUrl.trim()}>
+              Save
+            </button>
+          </form>
+        )}
 
-        <TriageChips value={capacity} onChange={setCapacity} />
+        <h1 className={styles.heading}>{shelf === 'pile' ? 'How long have you got?' : shelfName}</h1>
 
-        {upNext ? (
+        {shelf === 'pile' && <TriageChips value={capacity} onChange={setCapacity} />}
+
+        {shelf !== 'pile' ? (
+          <ol className={styles.queue}>
+            {(shelfItems ?? []).map((item, i) => (
+              <li key={item.id} className={styles.queueRow}>
+                <span className={styles.queueNum} aria-hidden>{i + 1}</span>
+                <button type="button" className={styles.queueMain} onClick={() => onOpenArticle(item.url)}>
+                  <span className={styles.queueTitle}>{item.title}</span>
+                  <span className={styles.queueMeta}>
+                    {item.source || 'Saved article'} · {relSaved(item.savedAt)}
+                  </span>
+                </button>
+                <span className={styles.queueMin}>{item.readTime}</span>
+                <span className={styles.queueCheck} aria-hidden>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M20 6L9 17l-5-5" />
+                  </svg>
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : upNext ? (
           <>
             <QueueLine capacityLabel={capacityLabel} count={queue ? queue.items.length : pile.length} minutes={minutes} />
             <UpNextCard

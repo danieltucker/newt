@@ -186,3 +186,83 @@
 .weekDay { font-size: 10px; color: var(--muted); }
 
 .cardNote { margin: 10px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+/* ── The quiet control cluster: which shelf, and add-by-URL ──
+   Beside the tallies rather than over the question; same chip family so they
+   read as part of the page's controls, not a toolbar bolted on. */
+.tally { position: relative; }
+
+.shelfWrap { position: relative; }
+
+.shelfChip, .addToggle {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.shelfChip:hover, .addToggle:hover { border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
+
+.shelfMenu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  min-width: 160px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.shelfMenu button {
+  border: none;
+  border-radius: 7px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 9px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.shelfMenu button:hover { background: color-mix(in oklab, var(--accent) 8%, transparent); }
+
+.shelfMenu .shelfOn { color: var(--accent); background: color-mix(in oklab, var(--accent) 12%, transparent); }
+
+.addForm { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+
+.addInput {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.addSave {
+  padding: 8px 14px;
+  border: none;
+  border-radius: 9px;
+  background: var(--ember);
+  color: var(--ember-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.addSave:disabled { opacity: 0.5; cursor: default; }
