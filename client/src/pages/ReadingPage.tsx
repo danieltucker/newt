@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CleanupCard, QueueLine, TriageChips, UpNextCard, type CleanupRunResult } from '../components/ReadingTriage';
 import { QUEUE_CAPACITIES, buildQueue, staleCandidates } from '../utils/readingQueue';
 import { totalMinutes } from '../utils/readingTime';
@@ -126,6 +126,24 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
   const minutes = queue ? queue.totalMinutes : totalMinutes(pile);
   const capacityLabel = QUEUE_CAPACITIES.find(c => c.key === capacity)?.label ?? capacity;
 
+  // Marking something done says so once, briefly, with the way back: the board's
+  // post-done toast. Any newer press replaces it; five seconds is enough to read
+  // the title and decide.
+  const toastTimer = useRef<number | null>(null);
+  const [toast, setToast] = useState<{ id: string; title: string } | null>(null);
+  const showToast = useCallback((item: ReadingListItem) => {
+    setToast({ id: item.id, title: item.title });
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 5000);
+  }, []);
+  useEffect(() => () => {
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+  }, []);
+  const markDone = useCallback((item: ReadingListItem) => {
+    void setInLibrary(item.id, true);
+    showToast(item);
+  }, [setInLibrary, showToast]);
+
   // The board's keys, wired to the card in front of the reader: J steps to the
   // next article, E marks this one done, X removes it without reading, S keeps
   // it for later by sending it to the back of the pile, Enter opens it. A key
@@ -148,7 +166,7 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
       if (!upNextKeyed) return;
       const k = e.key.toLowerCase();
       if (k === 'j') { setPointer(p => Math.min(p + 1, Math.max(0, ordered.length - 1))); }
-      else if (k === 'e') { void setInLibrary(upNextKeyed.id, true); }
+      else if (k === 'e') { markDone(upNextKeyed); }
       else if (k === 'x') { void archiveItem(upNextKeyed.id); }
       else if (k === 's') { setDeferred(d => (d.includes(upNextKeyed.id) ? d : [...d, upNextKeyed.id])); }
       else if (k === 'enter') { onOpenArticle(upNextKeyed.url); }
@@ -157,7 +175,7 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [upNextKeyed, ordered.length, setInLibrary, archiveItem, onOpenArticle]);
+  }, [upNextKeyed, ordered.length, markDone, archiveItem, onOpenArticle]);
 
   const upNext = upNextKeyed;
 
@@ -378,7 +396,7 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
               item={upNext}
               onArchive={() => { void archiveItem(upNext.id); }}
               onOpen={() => onOpenArticle(upNext.url)}
-              onDone={() => { void setInLibrary(upNext.id, true); }}
+              onDone={() => markDone(upNext)}
             />
             <ol className={styles.queue}>
               {restRows.map((item, i) => (
@@ -403,6 +421,23 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
           </>
         ) : (
           <p className={styles.empty}>Nothing in the pile. Save something from your feeds and it lands here.</p>
+        )}
+        {toast && (
+          <div className={styles.toast} role="status">
+            <span className={styles.toastText}>
+              Marked done<span className={styles.toastTitle}> · {toast.title}</span>
+            </span>
+            <button
+              type="button"
+              className={styles.toastUndo}
+              onClick={() => {
+                void setInLibrary(toast.id, false);
+                setToast(null);
+              }}
+            >
+              Undo
+            </button>
+          </div>
         )}
       </div>
 
