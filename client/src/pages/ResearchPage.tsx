@@ -1633,7 +1633,14 @@ export default function ResearchPage({
   // heading that did nothing when clicked was the app declining to do the one
   // obvious thing with it. Falls back to a plain link out where there is no
   // reader to open, and to plain text on a thread that started from a question.
-  const headingText = active ? active.title : 'Something new';
+  // The board's phone home is its own clean page: "Ask" and the suggestions,
+  // not the chat header. Everything else keeps the thread's title.
+  const mobileHome = !wide && !active && messages.length === 0 && !streaming;
+  // The board's desktop new chat opens straight into its hero: no header bar
+  // above it. A phone keeps its clean "Ask" header; an open thread keeps the
+  // thread's title.
+  const desktopNew = !mobileHome && !active && messages.length === 0 && !streaming;
+  const headingText = mobileHome ? 'Ask' : active ? active.title : 'Something new';
   const headingHref = active?.sourceUrl || '';
   const openSource = headingHref && onOpenArticle ? () => onOpenArticle(headingHref) : null;
 
@@ -1761,350 +1768,8 @@ export default function ResearchPage({
     </div>
   );
 
-  return (
-    <div className={styles.wrap}>
-      {/* ── Previous asks, beside the chat ──
-          The bookmarks rail's own width and glass, because it is the same
-          kind of thing: a list of places, standing beside the page, that
-          stays put wherever the reading goes. Above the breakpoint it stands;
-          below it, the chat header's button raises the same list over the
-          conversation instead. */}
-      {wide && (
-        <aside className={styles.sidebar} aria-label="Previous asks">
-          <header className={styles.sidebarHead}>
-            <h2 className={styles.sidebarTitle}>Previous asks</h2>
-            <button className={styles.primaryBtn} onClick={newThread}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-                <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-              New ask
-            </button>
-          </header>
-          {threadList}
-        </aside>
-      )}
-
-      {/* ── The chat window ──
-          The page itself: header, transcript, composer, filling the room
-          under the shell bar. The transcript is the only part that scrolls —
-          a conversation is read top to bottom and typed into at the foot,
-          and neither end of it should be able to leave the window. */}
-      <section
-        className={styles.chat}
-        aria-label={active ? active.title : 'New ask'}
-      >
-        <header className={styles.head}>
-          {/* The list's way in below the breakpoint, where the sidebar has no
-              column to stand in. Above it this button does not exist — the
-              list is already beside the chat, and a button that opens what is
-              already on screen is a button nobody presses twice. */}
-          {!wide && (
-            <button
-              type="button"
-              className={styles.listBtn}
-              onClick={raiseList}
-              aria-haspopup="dialog"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                strokeWidth="2" strokeLinecap="round" aria-hidden>
-                <line x1="4" y1="6" x2="20" y2="6" />
-                <line x1="4" y1="12" x2="20" y2="12" />
-                <line x1="4" y1="18" x2="14" y2="18" />
-              </svg>
-              Previous asks
-            </button>
-          )}
-          <div className={styles.headText}>
-            {/* The heading is the article, where there is one. */}
-            <h1 className={styles.heading}>
-              {openSource ? (
-                <button className={styles.headingLink} onClick={openSource} title={`Read ${headingText}`}>
-                  {headingText}
-                </button>
-              ) : headingHref ? (
-                <a
-                  className={styles.headingLink}
-                  href={headingHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={`Read ${headingText}`}
-                >
-                  {headingText}
-                </a>
-              ) : headingText}
-            </h1>
-            {/* Publisher only — the article's own name is the thread title
-                above, and the card below is where the rest of it is. */}
-            {headingHref && (
-              <a className={styles.sourceLink} href={headingHref} target="_blank" rel="noopener noreferrer">
-                <img
-                  className={styles.sourceLinkIcon}
-                  src={faviconUrl(domainOf(headingHref))}
-                  alt=""
-                  onError={hideBroken}
-                />
-                {domainOf(headingHref) || active?.sourceTitle}
-              </a>
-            )}
-          </div>
-
-          {/* Only once there is an answer to share. An empty thread has
-              nothing in it, and the server refuses to widen one anyway. */}
-          {active && canShare && (
-            <button
-              className={active.visibility === 'private' ? styles.shareBtn : styles.sharedBtn}
-              onClick={() => setSharing(true)}
-              title={active.visibility === 'private'
-                ? 'Choose who can see this conversation'
-                : 'Shared — change who can see it, or copy the link'}
-            >
-              {active.visibility === 'private'
-                ? <ShareIcon />
-                : VIS_META[active.visibility].icon}
-              {active.visibility === 'private'
-                ? 'Share'
-                : active.visibility === 'public' ? 'Public' : 'Friends'}
-            </button>
-          )}
-          {canCondense && (
-            <button className={styles.primaryBtn} onClick={handleCondense} disabled={condensing}>
-              {condensing ? 'Condensing…' : 'Make a post'}
-            </button>
-          )}
-          {/* A new conversation, from inside one. The stack this replaced had
-              a close button here, because putting the card down was the only
-              way back to the index; the way back now is this — the chat
-              empties, and the thread it leaves stays in the list. */}
-          <button
-            type="button"
-            className={styles.headNewBtn}
-            onClick={newThread}
-            title="New ask"
-            aria-label="New ask"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-              <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-          </button>
-        </header>
-
-        {error && <div className={styles.error}>{error}</div>}
-
-        <div className={styles.transcript} ref={scrollRef}>
-          <div className={styles.transcriptInner} ref={scrollInnerRef}>
-            {/* Pinned above the first question: what the conversation is about,
-                with a way back into it. */}
-            {active?.sourceUrl && (
-              <SourceCard
-                key={active.sourceUrl}
-                url={active.sourceUrl}
-                title={active.sourceTitle}
-                onOpen={onOpenArticle}
-              />
-            )}
-
-            {messages.length === 0 && !streaming && (
-              <div className={styles.blank}>
-                <NewtMark className={styles.blankMark} />
-                <p className={styles.blankLead}>What are you looking into?</p>
-                <p className={styles.blankSub}>
-                  Newt answers from your feeds and reading list, and shows what it read.
-                </p>
-                <div className={styles.suggestCards}>
-                  <button className={styles.suggestCard} onClick={() => ask('What happened across my feeds today?', { refs })}>
-                    <span className={styles.suggestKicker}>Catch up</span>
-                    <span className={styles.suggestText}>What happened across my feeds today?</span>
-                  </button>
-                  <button className={styles.suggestCard} onClick={() => ask('What is worth my next 15 minutes?', { refs })}>
-                    <span className={styles.suggestKicker}>Reading list</span>
-                    <span className={styles.suggestText}>What is worth my next 15 minutes?</span>
-                  </button>
-                </div>
-                {briefReady && (
-                  <button className={styles.briefCard} onClick={() => openThread(briefReady.lastThreadId!)}>
-                    <span className={styles.briefIcon} aria-hidden><ClockGlyph /></span>
-                    <span className={styles.briefText}>
-                      <span className={styles.briefTitle}>Morning brief is ready</span>
-                      <span className={styles.briefMeta}>Today at {briefReady.timeUtc}</span>
-                    </span>
-                    <span className={styles.briefArrow} aria-hidden>→</span>
-                  </button>
-                )}
-                <p className={styles.blankTip}>
-                  Type <code>/</code> for commands — <code>/reference</code> puts one of your
-                  own articles in front of it, <code>/saved</code> asks across your reading list.
-                </p>
-                {/* The board's phone home lists recent chats beneath the
-                    suggestions; here the sidebar has no column, and a drawer
-                    one tap deep is too deep for the thing people return to. */}
-                {!wide && threads.length > 0 && (
-                  <div className={styles.recentWrap}>
-                    <div className={styles.recentLabel}>Recent chats</div>
-                    {threadList}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {messages.map(m => (
-              <article key={m.id} className={m.role === 'user' ? styles.turnUser : styles.turnAssistant}>
-                <div className={styles.turnRole}>
-                  <span className={styles.roleMark} aria-hidden />
-                  {m.role === 'user' ? 'You' : 'Newt'}
-                </div>
-                {/* Above the answer, in the same place they appeared while it
-                    was streaming — so the layout does not shuffle the moment
-                    the turn is saved. */}
-                {m.role === 'assistant' && m.sources.length > 0 && (
-                  <SourcesChip
-                    sources={m.sources}
-                    open={sourcesOpen}
-                    onToggle={() => setSourcesOpen(o => !o)}
-                    onOpen={onOpenArticle}
-                    onSave={onSaveSource ? saveCitedSource : undefined}
-                    savedUrls={savedSources}
-                    onAskAbout={askAboutSource}
-                  />
-                )}
-                <div className={styles.turnBody}>
-                  {m.role === 'user'
-                    ? <p className={styles.userText}>{m.body}</p>
-                    : renderAnswer(m.body, m.sources)}
-                </div>
-                {/* What you do with an answer once you have it: take the words,
-                    or turn the conversation into a post. Save-as-note rides the
-                    notes console's own pipeline and lands in a later piece. */}
-                {m.role === 'assistant' && (
-                  <div className={styles.answerActions}>
-                    <button
-                      type="button"
-                      className={styles.answerAction}
-                      onClick={() => {
-                        void navigator.clipboard.writeText(m.body);
-                        setCopiedId(m.id);
-                        window.setTimeout(() => setCopiedId(c => (c === m.id ? null : c)), 1600);
-                      }}
-                      title="Copy the answer"
-                    >
-                      <CopyGlyph />
-                      <span className={styles.actionLabel}>{copiedId === m.id ? 'Copied' : 'Copy'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.answerAction}
-                      onClick={handleCondense}
-                      disabled={condensing}
-                      title="Make a post from this conversation"
-                    >
-                      <PostGlyph />
-                      <span className={styles.actionLabel}>Make a post</span>
-                    </button>
-                    {onSaveNote && (
-                      <button
-                        type="button"
-                        className={styles.answerAction}
-                        onClick={() => {
-                          onSaveNote(m.body, active?.title ?? 'Ask answer');
-                          setNoteSavedId(m.id);
-                          window.setTimeout(() => setNoteSavedId(c => (c === m.id ? null : c)), 1600);
-                        }}
-                        title="Save the answer as a note"
-                      >
-                        <NoteGlyph />
-                        <span className={styles.actionLabel}>{noteSavedId === m.id ? 'Saved' : 'Save as note'}</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-                {/* On a question, `sources` is what /reference attached — what
-                    the reader put in front of the model rather than what it
-                    went and found. Under the question, since that is where it
-                    was said. */}
-                {m.role === 'user' && (
-                  <AttachedRefs refs={m.sources} onOpen={onOpenArticle} />
-                )}
-              </article>
-            ))}
-
-            {streaming && (
-              <article className={styles.turnAssistant}>
-                <div className={styles.turnRole}>
-                  <span className={styles.roleMark} aria-hidden />
-                  Newt
-                </div>
-                {/* Shown as soon as the feed search comes back, before the
-                    answer starts. It explains the pause, and it is the part
-                    that makes a claim about last week checkable. */}
-                {streaming.sources.length > 0 && (
-                  <SourcesChip
-                    sources={streaming.sources}
-                    open={sourcesOpen}
-                    onToggle={() => setSourcesOpen(o => !o)}
-                    onOpen={onOpenArticle}
-                    onSave={onSaveSource ? saveCitedSource : undefined}
-                    savedUrls={savedSources}
-                    onAskAbout={askAboutSource}
-                  />
-                )}
-                <div className={styles.turnBody}>
-                  {streaming.text
-                    ? renderAnswer(streaming.text, streaming.sources)
-                    : (
-                      <p className={styles.thinking}>
-                        <span className={styles.dots} aria-hidden>
-                          <span className={styles.dot} />
-                          <span className={styles.dot} />
-                          <span className={styles.dot} />
-                        </span>
-                        Thinking…
-                      </p>
-                    )}
-                  {streaming.error && <div className={styles.error}>{streaming.error}</div>}
-                </div>
-              </article>
-            )}
-
-            {/* Under the finished answer rather than beside the composer: it is
-                a fact about the turn that just happened, and it disappears the
-                moment the next one starts. */}
-            {!streaming && lastCost !== null && (
-              <p className={styles.cost}>
-                That answer cost about {lastCost < 0.01 ? 'less than $0.01' : `$${lastCost.toFixed(2)}`}
-              </p>
-            )}
-
-          </div>
-        </div>
-
-        {/* Follow-ups and the composer travel together, along the foot of the
-            window. Apart, the chips sat in flow beneath a sticky composer —
-            which put them off the bottom of the page until you scrolled all
-            the way down, and half-covered on the way there. */}
-        <div className={styles.dock}>
-          {/* The follow-up directions from the last answer: the model's own
-              suggestions for where to take it next. They send on click rather
-              than filling the composer — they are already whole questions, and
-              a chip you have to click and then confirm is two clicks for the
-              thing the page is for. What is in the composer is left alone, so
-              a half-typed question of your own survives the detour. */}
-          {latestSuggestions.length > 0 && refTerm === null && (
-            <div className={styles.suggestions}>
-              <span className={styles.suggestionsLabel}>Next</span>
-              {latestSuggestions.map((s, i) => (
-                <button key={i} className={styles.suggestion} onClick={() => ask(s, { refs })}>
-                  {s}
-                  <svg className={styles.suggestionArrow} width="11" height="11" viewBox="0 0 24 24"
-                    fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"
-                    strokeLinejoin="round" aria-hidden>
-                    <line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" />
-                  </svg>
-                </button>
-              ))}
-            </div>
-          )}
-
+  const composerArea = (
+    <>
           {/* The /reference picker, over the composer that is driving it.
               Typing the command is the only way in — the button beside the
               input types it for you rather than opening a second kind of
@@ -2297,6 +1962,339 @@ export default function ResearchPage({
               )}
             </div>
           )}
+    </>
+  );
+
+  return (
+    <div className={styles.wrap}>
+      {/* ── Previous asks, beside the chat ──
+          The bookmarks rail's own width and glass, because it is the same
+          kind of thing: a list of places, standing beside the page, that
+          stays put wherever the reading goes. Above the breakpoint it stands;
+          below it, the chat header's button raises the same list over the
+          conversation instead. */}
+      {wide && (
+        <aside className={styles.sidebar} aria-label="Previous asks">
+          <header className={styles.sidebarHead}>
+            <h2 className={styles.sidebarTitle}>Chats</h2>
+            <button className={styles.chatNewBtn} onClick={newThread} aria-label="New ask" title="New ask">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+                <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </button>
+          </header>
+          {threadList}
+        </aside>
+      )}
+
+      {/* ── The chat window ──
+          The page itself: header, transcript, composer, filling the room
+          under the shell bar. The transcript is the only part that scrolls —
+          a conversation is read top to bottom and typed into at the foot,
+          and neither end of it should be able to leave the window. */}
+      <section
+        className={styles.chat}
+        aria-label={active ? active.title : 'New ask'}
+      >
+        {!desktopNew && (
+      <header className={styles.head}>
+          {/* The list's way in below the breakpoint, where the sidebar has no
+              column to stand in. Above it this button does not exist — the
+              list is already beside the chat, and a button that opens what is
+              already on screen is a button nobody presses twice. */}
+          {!wide && !mobileHome && (
+            <button
+              type="button"
+              className={styles.listBtn}
+              onClick={raiseList}
+              aria-haspopup="dialog"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2" strokeLinecap="round" aria-hidden>
+                <line x1="4" y1="6" x2="20" y2="6" />
+                <line x1="4" y1="12" x2="20" y2="12" />
+                <line x1="4" y1="18" x2="14" y2="18" />
+              </svg>
+              Previous asks
+            </button>
+          )}
+          <div className={styles.headText}>
+            {/* The heading is the article, where there is one. */}
+            <h1 className={styles.heading}>
+              {openSource ? (
+                <button className={styles.headingLink} onClick={openSource} title={`Read ${headingText}`}>
+                  {headingText}
+                </button>
+              ) : headingHref ? (
+                <a
+                  className={styles.headingLink}
+                  href={headingHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`Read ${headingText}`}
+                >
+                  {headingText}
+                </a>
+              ) : headingText}
+            </h1>
+            {/* Publisher only — the article's own name is the thread title
+                above, and the card below is where the rest of it is. */}
+            {headingHref && (
+              <a className={styles.sourceLink} href={headingHref} target="_blank" rel="noopener noreferrer">
+                <img
+                  className={styles.sourceLinkIcon}
+                  src={faviconUrl(domainOf(headingHref))}
+                  alt=""
+                  onError={hideBroken}
+                />
+                {domainOf(headingHref) || active?.sourceTitle}
+              </a>
+            )}
+          </div>
+
+          {/* Only once there is an answer to share. An empty thread has
+              nothing in it, and the server refuses to widen one anyway. */}
+          {active && canShare && (
+            <button
+              className={active.visibility === 'private' ? styles.shareBtn : styles.sharedBtn}
+              onClick={() => setSharing(true)}
+              title={active.visibility === 'private'
+                ? 'Choose who can see this conversation'
+                : 'Shared — change who can see it, or copy the link'}
+            >
+              {active.visibility === 'private'
+                ? <ShareIcon />
+                : VIS_META[active.visibility].icon}
+            </button>
+          )}
+          {canCondense && (
+            <button className={styles.primaryBtn} onClick={handleCondense} disabled={condensing}>
+              {condensing ? 'Condensing…' : 'Make a post'}
+            </button>
+          )}
+          {/* A new conversation, from inside one. The stack this replaced had
+              a close button here, because putting the card down was the only
+              way back to the index; the way back now is this — the chat
+              empties, and the thread it leaves stays in the list. */}
+
+        </header>
+      )}
+
+        {error && <div className={styles.error}>{error}</div>}
+
+        <div className={styles.transcript} ref={scrollRef}>
+          <div className={styles.transcriptInner} ref={scrollInnerRef}>
+            {/* Pinned above the first question: what the conversation is about,
+                with a way back into it. */}
+            {active?.sourceUrl && (
+              <SourceCard
+                key={active.sourceUrl}
+                url={active.sourceUrl}
+                title={active.sourceTitle}
+                onOpen={onOpenArticle}
+              />
+            )}
+
+            {messages.length === 0 && !streaming && (
+              <div className={styles.blank}>
+                <NewtMark className={styles.blankMark} />
+                <p className={styles.blankLead}>What are you looking into?</p>
+                <p className={styles.blankSub}>
+                  Newt answers from your feeds and reading list, and shows what it read.
+                </p>
+                {composerArea}
+                <div className={styles.suggestCards}>
+                  <button className={styles.suggestCard} onClick={() => ask('What happened across my feeds today?', { refs })}>
+                    <span className={styles.suggestKicker}>Catch up</span>
+                    <span className={styles.suggestText}>What happened across my feeds today?</span>
+                  </button>
+                  <button className={styles.suggestCard} onClick={() => ask('What is worth my next 15 minutes?', { refs })}>
+                    <span className={styles.suggestKicker}>Reading list</span>
+                    <span className={styles.suggestText}>What is worth my next 15 minutes?</span>
+                  </button>
+                </div>
+                {briefReady && (
+                  <button className={styles.briefCard} onClick={() => openThread(briefReady.lastThreadId!)}>
+                    <span className={styles.briefIcon} aria-hidden><ClockGlyph /></span>
+                    <span className={styles.briefText}>
+                      <span className={styles.briefTitle}>Morning brief is ready</span>
+                      <span className={styles.briefMeta}>Today at {briefReady.timeUtc}</span>
+                    </span>
+                    <span className={styles.briefArrow} aria-hidden>→</span>
+                  </button>
+                )}
+
+                {/* The board's phone home lists recent chats beneath the
+                    suggestions; here the sidebar has no column, and a drawer
+                    one tap deep is too deep for the thing people return to. */}
+                {!wide && threads.length > 0 && (
+                  <div className={styles.recentWrap}>
+                    <div className={styles.recentLabel}>Recent chats</div>
+                    {threadList}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {messages.map(m => (
+              <article key={m.id} className={m.role === 'user' ? styles.turnUser : styles.turnAssistant}>
+                <div className={styles.turnRole}>
+                  <NewtMark className={styles.roleMarkIcon} />
+                  Newt
+                </div>
+                {/* Above the answer, in the same place they appeared while it
+                    was streaming — so the layout does not shuffle the moment
+                    the turn is saved. */}
+                {m.role === 'assistant' && m.sources.length > 0 && (
+                  <SourcesChip
+                    sources={m.sources}
+                    open={sourcesOpen}
+                    onToggle={() => setSourcesOpen(o => !o)}
+                    onOpen={onOpenArticle}
+                    onSave={onSaveSource ? saveCitedSource : undefined}
+                    savedUrls={savedSources}
+                    onAskAbout={askAboutSource}
+                  />
+                )}
+                <div className={styles.turnBody}>
+                  {m.role === 'user'
+                    ? <p className={styles.userText}>{m.body}</p>
+                    : renderAnswer(m.body, m.sources)}
+                </div>
+                {/* What you do with an answer once you have it: take the words,
+                    or turn the conversation into a post. Save-as-note rides the
+                    notes console's own pipeline and lands in a later piece. */}
+                {m.role === 'assistant' && (
+                  <div className={styles.answerActions}>
+                    <button
+                      type="button"
+                      className={`${styles.answerAction} ${styles.answerActionIcon}`}
+                      onClick={() => {
+                        void navigator.clipboard.writeText(m.body);
+                        setCopiedId(m.id);
+                        window.setTimeout(() => setCopiedId(c => (c === m.id ? null : c)), 1600);
+                      }}
+                      title="Copy the answer"
+                    >
+                      <CopyGlyph />
+                      <span className={styles.actionLabel}>{copiedId === m.id ? 'Copied' : 'Copy'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.answerAction}
+                      onClick={handleCondense}
+                      disabled={condensing}
+                      title="Make a post from this conversation"
+                    >
+                      <PostGlyph />
+                      <span className={styles.actionLabel}>Make a post</span>
+                    </button>
+                    {onSaveNote && (
+                      <button
+                        type="button"
+                        className={styles.answerAction}
+                        onClick={() => {
+                          onSaveNote(m.body, active?.title ?? 'Ask answer');
+                          setNoteSavedId(m.id);
+                          window.setTimeout(() => setNoteSavedId(c => (c === m.id ? null : c)), 1600);
+                        }}
+                        title="Save the answer as a note"
+                      >
+                        <NoteGlyph />
+                        <span className={styles.actionLabel}>{noteSavedId === m.id ? 'Saved' : 'Save as note'}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+                {/* On a question, `sources` is what /reference attached — what
+                    the reader put in front of the model rather than what it
+                    went and found. Under the question, since that is where it
+                    was said. */}
+                {m.role === 'user' && (
+                  <AttachedRefs refs={m.sources} onOpen={onOpenArticle} />
+                )}
+              </article>
+            ))}
+
+            {streaming && (
+              <article className={styles.turnAssistant}>
+                <div className={styles.turnRole}>
+                  <NewtMark className={styles.roleMarkIcon} />
+                  Newt
+                </div>
+                {/* Shown as soon as the feed search comes back, before the
+                    answer starts. It explains the pause, and it is the part
+                    that makes a claim about last week checkable. */}
+                {streaming.sources.length > 0 && (
+                  <SourcesChip
+                    sources={streaming.sources}
+                    open={sourcesOpen}
+                    onToggle={() => setSourcesOpen(o => !o)}
+                    onOpen={onOpenArticle}
+                    onSave={onSaveSource ? saveCitedSource : undefined}
+                    savedUrls={savedSources}
+                    onAskAbout={askAboutSource}
+                  />
+                )}
+                <div className={styles.turnBody}>
+                  {streaming.text
+                    ? renderAnswer(streaming.text, streaming.sources)
+                    : (
+                      <p className={styles.thinking}>
+                        <span className={styles.dots} aria-hidden>
+                          <span className={styles.dot} />
+                          <span className={styles.dot} />
+                          <span className={styles.dot} />
+                        </span>
+                        Thinking…
+                      </p>
+                    )}
+                  {streaming.error && <div className={styles.error}>{streaming.error}</div>}
+                </div>
+              </article>
+            )}
+
+            {/* Under the finished answer rather than beside the composer: it is
+                a fact about the turn that just happened, and it disappears the
+                moment the next one starts. */}
+            {!streaming && lastCost !== null && (
+              <p className={styles.cost}>
+                That answer cost about {lastCost < 0.01 ? 'less than $0.01' : `$${lastCost.toFixed(2)}`}
+              </p>
+            )}
+
+          </div>
+        </div>
+
+        {/* Follow-ups and the composer travel together, along the foot of the
+            window. Apart, the chips sat in flow beneath a sticky composer —
+            which put them off the bottom of the page until you scrolled all
+            the way down, and half-covered on the way there. */}
+        <div className={styles.dock}>
+          {/* The follow-up directions from the last answer: the model's own
+              suggestions for where to take it next. They send on click rather
+              than filling the composer — they are already whole questions, and
+              a chip you have to click and then confirm is two clicks for the
+              thing the page is for. What is in the composer is left alone, so
+              a half-typed question of your own survives the detour. */}
+          {latestSuggestions.length > 0 && refTerm === null && (
+            <div className={styles.suggestions}>
+
+              {latestSuggestions.map((s, i) => (
+                <button key={i} className={styles.suggestion} onClick={() => ask(s, { refs })}>
+                  {s}
+                  <svg className={styles.suggestionArrow} width="11" height="11" viewBox="0 0 24 24"
+                    fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"
+                    strokeLinejoin="round" aria-hidden>
+                    <line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" />
+                  </svg>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {(active || messages.length > 0 || streaming) && composerArea}
         </div>
       </section>
 

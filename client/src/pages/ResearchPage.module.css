@@ -2353,3 +2353,48 @@ button.refChipTitle:hover { color: var(--accent); }
   margin: 4px 6px;
   background: var(--border);
 }
+
+/* ── The user's turn, as the board draws it ──
+   A right-aligned bubble rather than a full-width block with a rule beside it:
+   the question is the reader's own voice, set to the side the conversation
+   flows from, and the label steps aside because the bubble's position already
+   says whose it is. */
+.turnUser { align-items: flex-end; }
+.turnUser .turnRole { display: none; }
+.turnUser .turnBody { max-width: 80%; }
+.turnUser .userText {
+  border-left: none;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--accent) 9%, var(--surface2));
+}
+
+/* The board's action row: the copy glyph carries no words, the two
+   keeping-words doors do. */
+.answerActionIcon .actionLabel { display: none; }
+
+/* ── The board's Ask chrome ──
+   The chats column's round orange plus, the assistant's mark, and the
+   sentence-case turn label. */
+.chatNewBtn {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 12px;
+  background: var(--ember);
+  color: var(--ember-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.chatNewBtn:hover { filter: brightness(1.06); }
+
+.roleMarkIcon { width: 16px; height: 16px; flex: none; }
+
+.turnRole {
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 12px;
+}

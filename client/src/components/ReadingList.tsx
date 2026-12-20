@@ -20,7 +20,6 @@ import LayoutSwitch, { ListIcon, CardsIcon, MagazineIcon } from './LayoutSwitch'
 import FeedFilterBar, { FilterOption } from './FeedFilterBar';
 import SaveButton, { SaveDestination } from './SaveButton';
 import CloseButton from './CloseButton';
-import ReadingListLauncher from './ReadingListLauncher';
 import { totalMinutes, formatDuration } from '../utils/readingTime';
 import { loadVisited, markVisited } from '../utils/visitedArticles';
 import { hideWithoutMovingThePage } from '../utils/scrollAnchor';
@@ -1267,21 +1266,6 @@ function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, 
 
   return (
     <>
-      <ReadingListLauncher
-        count={pile.length}
-        minutes={pileMinutes}
-        filedCount={filedCount}
-        preview={pilePreview}
-        onOpen={() => {
-          setOpen(true);
-          // Placeholders describe a list that is about to be replaced, and a
-          // "Saved to Work" card sitting over an article that has since been
-          // moved somewhere else is a lie the refresh would otherwise leave up.
-          setGhosts(new Map());
-          onRefresh?.();
-        }}
-      />
-
       {!open ? null : (
       /* mousedown, not click: a drag that starts on a card and ends on the
          backdrop is not a request to close. */
