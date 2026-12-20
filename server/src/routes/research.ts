@@ -15,6 +15,18 @@ import { articleContextFor, renderContext } from '../lib/llm/articleContext';
 import { renderFeedContext, renderReadingListContext } from '../lib/llm/feedContext';
 import { aiPrefs, gatherFeedContext } from '../lib/llm/feedPlanner';
 import { researchDepth, condenseDepth, isDepth } from '../lib/llm/depth';
+
+/** Whether a stamp falls on today's UTC date - the "only what arrived today"
+    scope's whole meaning. A stamp that won't parse is not today. */
+function isTodayIso(iso: string | null): boolean {
+  if (!iso) return false;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return false;
+  const now = new Date();
+  return d.getUTCFullYear() === now.getUTCFullYear()
+    && d.getUTCMonth() === now.getUTCMonth()
+    && d.getUTCDate() === now.getUTCDate();
+}
 import { estimateCost } from '../lib/llm/cost';
 import { markdownToHtml } from '../lib/llm/markdown';
 import {
@@ -456,7 +468,7 @@ router.post('/threads/:id/messages', researchLimiter, async (req: AuthRequest, r
   const thread = await ownThread(req.userId!, req.params.id);
   if (!thread) { res.status(404).json({ error: 'Not found' }); return; }
 
-  const { question, credentialId, refs, depth: depthParam } = req.body as Record<string, unknown>;
+  const { question, credentialId, refs, depth: depthParam, scope: scopeParam } = req.body as Record<string, unknown>;
   if (question !== undefined && question !== null) {
     if (typeof question !== 'string' || !question.trim()) {
       res.status(400).json({ error: 'Type a question first' });
@@ -534,17 +546,25 @@ router.post('/threads/:id/messages', researchLimiter, async (req: AuthRequest, r
   // or the opening question when the thread has only just been created.
   const asked = typeof question === 'string' ? question : turns[turns.length - 1].content;
 
-  const { feedHits, savedHits } = await gatherFeedContext(req.userId!, cred, asked, prefs, addUsage);
+  const gathered = await gatherFeedContext(req.userId!, cred, asked, prefs, addUsage);
+  // The scope the composer's chip carries. All feeds leans on the feed search;
+  // Reading list on the saved slate alone - where the saved articles ARE the
+  // material, so they become the sources the answer stands on; Today narrows
+  // the feed search to what arrived today. Absent or unknown is All feeds.
+  const scope = scopeParam === 'saved' || scopeParam === 'today' ? scopeParam : 'feeds';
+  const feedHits = scope === 'saved'
+    ? []
+    : scope === 'today' ? gathered.feedHits.filter(h => isTodayIso(h.pubDate)) : gathered.feedHits;
+  const savedHits = gathered.savedHits;
   // Saved with the answer further down, so the citations are still there on a
   // thread opened weeks later. The search cannot be re-run to rebuild them: it
   // ranks a river that has moved on, and some of what was read has aged out of
-  // the feed since. Only the feed hits are sources; the reading-list slate is
-  // suggestions, and suggestions are not claims an answer stands on.
-  const sources: SourceJson[] = feedHits.map(h => ({
+  // the feed since.
+  const sources: SourceJson[] = (scope === 'saved' ? savedHits : feedHits).map(h => ({
     title: h.title, url: h.url, source: h.source, pubDate: h.pubDate, snippet: h.snippet,
   }));
-  if (feedHits.length > 0 || savedHits.length > 0) {
-    if (feedHits.length > 0) {
+  if (sources.length > 0 || savedHits.length > 0) {
+    if (sources.length > 0) {
       // Told to the client as it happens: a pause before the answer starts is
       // otherwise unexplained, and knowing which of your own articles were
       // consulted is most of what makes this trustworthy.

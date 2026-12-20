@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, Fragment } from 'react';
 import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -515,6 +515,33 @@ function AttachedRefs({ refs, onOpen, onRemove }: {
  * filled themselves, because suggesting from saved articles now travels with
  * every grounded answer.
  */
+/** The board's recency buckets for the chats column. */
+function threadBucket(iso: string): 'today' | 'week' | 'earlier' {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return 'earlier';
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (d >= startToday) return 'today';
+  const weekStart = new Date(startToday);
+  weekStart.setDate(weekStart.getDate() - 6);
+  if (d >= weekStart) return 'week';
+  return 'earlier';
+}
+
+const BUCKET_LABEL = { today: 'Today', week: 'This week', earlier: 'Earlier' } as const;
+
+/** The composer's slash commands, as the board lists them. The two that the
+    server has no meaning for yet are shown and disabled with their reason,
+    rather than quietly absent - a command you can see but not yet use is a
+    promise, and a command that isn't there is a surprise. */
+const SLASH_COMMANDS = [
+  { cmd: '/reference', desc: 'Put one of your articles in front of it', disabled: false, title: '' },
+  { cmd: '/saved', desc: 'Ask across your reading list', disabled: false, title: '' },
+  { cmd: '/folder', desc: 'Limit to one folder', disabled: true, title: 'Folders in Ask arrive with the folder scope' },
+  { cmd: '/today', desc: 'Only what arrived today', disabled: false, title: '' },
+  { cmd: '/schedule', desc: 'Run this ask every morning', disabled: true, title: 'Scheduled asks arrive with the scheduler' },
+] as const;
+
 const STARTERS = [
   'What happened across my feeds today?',
   'Explain how large language models actually work',
@@ -605,6 +632,81 @@ function BookmarkGlyph({ filled }: { filled?: boolean }) {
   );
 }
 
+/** The composer's scope: one chip that says where the answer looks and opens
+    the three it can look at. The board draws it beside the send rather than in
+    a settings page, because it is a property of the question being asked. */
+function ScopeChip({ scope, onScope }: {
+  scope: 'feeds' | 'saved' | 'today';
+  onScope: (s: 'feeds' | 'saved' | 'today') => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function onDown(e: MouseEvent) {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    }
+    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') setOpen(false); }
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  const label = scope === 'saved' ? 'Reading list' : scope === 'today' ? 'Today' : 'All feeds';
+  return (
+    <div className={styles.scopeChipWrap} ref={wrapRef}>
+      <button
+        type="button"
+        className={styles.scopeChip}
+        onClick={() => setOpen(o => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Where the answer looks"
+      >
+        <FeedsGlyph />
+        {label}
+        <ChevronGlyph />
+      </button>
+      {open && (
+        <div className={styles.scopePop} role="menu" aria-label="Where the answer looks">
+          {(['feeds', 'saved', 'today'] as const).map(v => (
+            <button
+              key={v}
+              type="button"
+              role="menuitemradio"
+              aria-checked={scope === v}
+              className={scope === v ? styles.scopeOn : styles.scopeOff}
+              onClick={() => { onScope(v); setOpen(false); }}
+            >
+              {v === 'feeds' ? 'All feeds' : v === 'saved' ? 'Reading list' : 'Today'}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FeedsGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 3c4 3 6 7 6 11a6 6 0 0 1-12 0c0-4 2-8 6-11z" /><path d="M12 8v9" />
+    </svg>
+  );
+}
+
+function ChevronGlyph() {
+  return (
+    <svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M2.5 4.5L6 8l3.5-3.5" />
+    </svg>
+  );
+}
+
 export default function ResearchPage({
   navigate, threadId, seed, seedRefs, references = [], hasModel, onOpenSettings, onOpenArticle,
   onSaveSource,
@@ -613,6 +715,10 @@ export default function ResearchPage({
   // The per-conversation answer depth the composer's Quick/Deep toggle sets:
   // the two ends of the server's depth dial, as the board draws them.
   const [depth, setDepth] = useState<'brief' | 'thorough'>('brief');
+  // Where the answer looks: the whole feed, the reading list alone, or only
+  // what arrived today. The chip in the composer says which; the slash commands
+  // /saved and /today set it.
+  const [scope, setScope] = useState<'feeds' | 'saved' | 'today'>('feeds');
   // The inline "Read N articles" chip, open or collapsed.
   const [sourcesOpen, setSourcesOpen] = useState(false);
   // Which answer's Copy has just been pressed, so it can say so.
@@ -796,6 +902,11 @@ export default function ResearchPage({
    */
   const refCmd = referenceCommandAt(draft);
   const refTerm = refCmd?.query ?? null;
+  // A bare slash command being typed - no space yet, and not the reference
+  // command itself, which opens its own picker - raises the command popover.
+  const slashCmd = draft.startsWith('/') && !draft.includes(' ')
+    && draft.length <= 12 && !draft.slice(1).startsWith('reference')
+    ? draft.slice(1) : null;
   const refRest = refCmd?.rest ?? '';
   const refHits = useFeedSearch(refTerm ?? '');
 
@@ -937,7 +1048,7 @@ export default function ResearchPage({
   /** Stream the next assistant turn into `streaming`, then fold it into the list. */
   const runReply = useCallback((id: string, question?: string, refUrls: string[] = []) => {
     setStreaming({ text: '', error: null, sources: [] });
-    cancelRef.current = streamResearchReply(id, question, refUrls, depth, {
+    cancelRef.current = streamResearchReply(id, question, refUrls, depth, scope, {
       onDelta: (text) => setStreaming(prev => (
         prev ? { ...prev, text: prev.text + text } : { text, error: null, sources: [] }
       )),
@@ -1424,12 +1535,17 @@ export default function ResearchPage({
     </div>
   ) : (
     <div className={styles.threadList}>
-      {threads.map(t => {
+      {threads.map((t, i) => {
         const domain = domainOf(t.sourceUrl);
         const shared = t.visibility !== 'private';
+        // The board buckets the list by recency; a header appears wherever the
+        // bucket changes, so the column reads grouped rather than as one stack.
+        const bucket = threadBucket(t.updatedAt);
+        const showHeader = i === 0 || bucket !== threadBucket(threads[i - 1].updatedAt);
         return (
+          <Fragment key={t.id}>
+          {showHeader && <div className={styles.groupLabel}>{BUCKET_LABEL[bucket]}</div>}
           <div
-            key={t.id}
             className={`${styles.convCard} ${t.id === activeId ? styles.convActive : ''}`}
           >
             {renaming === t.id ? (
@@ -1501,6 +1617,7 @@ export default function ResearchPage({
               )}
             </div>
           </div>
+          </Fragment>
         );
       })}
     </div>
@@ -1655,18 +1772,21 @@ export default function ResearchPage({
                 <NewtMark className={styles.blankMark} />
                 <p className={styles.blankLead}>What are you looking into?</p>
                 <p className={styles.blankSub}>
-                  Ask a question and Newt will keep the whole conversation. When you have
-                  what you need, condense it into a post.
+                  Newt answers from your feeds and reading list, and shows what it read.
                 </p>
-                <div className={styles.starters}>
-                  {STARTERS.map(s => (
-                    <button key={s} className={styles.starter} onClick={() => ask(s, { refs })}>
-                      {s}
-                    </button>
-                  ))}
+                <div className={styles.suggestCards}>
+                  <button className={styles.suggestCard} onClick={() => ask('What happened across my feeds today?', { refs })}>
+                    <span className={styles.suggestKicker}>Catch up</span>
+                    <span className={styles.suggestText}>What happened across my feeds today?</span>
+                  </button>
+                  <button className={styles.suggestCard} onClick={() => ask('What is worth my next 15 minutes?', { refs })}>
+                    <span className={styles.suggestKicker}>Reading list</span>
+                    <span className={styles.suggestText}>What is worth my next 15 minutes?</span>
+                  </button>
                 </div>
                 <p className={styles.blankTip}>
-                  Type <code>/reference</code> to put one of your own articles in front of it.
+                  Type <code>/</code> for commands — <code>/reference</code> puts one of your
+                  own articles in front of it, <code>/saved</code> asks across your reading list.
                 </p>
               </div>
             )}
@@ -1847,6 +1967,33 @@ export default function ResearchPage({
             </div>
           )}
 
+          {/* The slash-command popover, while a bare command is being typed.
+              It lists what the composer understands and sets the scope or the
+              reference command on a press; the two the server has no meaning
+              for yet are shown disabled with their reason. */}
+          {slashCmd !== null && (
+            <div className={styles.slashPop} role="menu" aria-label="Slash commands">
+              {SLASH_COMMANDS.map(c => (
+                <button
+                  key={c.cmd}
+                  type="button"
+                  role="menuitem"
+                  className={styles.slashRow}
+                  disabled={c.disabled}
+                  title={c.title || undefined}
+                  onClick={() => {
+                    if (c.cmd === '/reference') { setDraft('/reference '); inputRef.current?.focus(); }
+                    else if (c.cmd === '/saved') { setScope('saved'); setDraft(''); }
+                    else if (c.cmd === '/today') { setScope('today'); setDraft(''); }
+                  }}
+                >
+                  <code className={styles.slashCmd}>{c.cmd}</code>
+                  <span className={styles.slashDesc}>{c.desc}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           <AttachedRefs refs={refs} onRemove={detachRef} />
 
           <form className={styles.composer} onSubmit={handleSubmit}>
@@ -1888,6 +2035,18 @@ export default function ResearchPage({
               </button>
             </div>
             <div className={styles.composerFoot}>
+              <div className={styles.footLeft}>
+                <ScopeChip scope={scope} onScope={setScope} />
+                <button
+                  type="button"
+                  className={styles.addArticle}
+                  onClick={() => { setDraft(prev => (prev.trim() ? `${prev.trimEnd()} /reference ` : '/reference ')); inputRef.current?.focus(); }}
+                  disabled={busy || refs.length >= MAX_REFS}
+                  title="Attach a saved article (/reference)"
+                >
+                  Add article
+                </button>
+              </div>
               {/* Quick / Deep: the two ends of the server's depth dial, beside
                   the send rather than in a settings page. */}
               <div className={styles.depthToggle} role="group" aria-label="Answer depth">

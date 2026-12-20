@@ -391,7 +391,8 @@ export const streamResearchReply = (
   question: string | undefined,
   refs: string[],
   depth: 'brief' | 'balanced' | 'thorough' | undefined,
+  scope: 'feeds' | 'saved' | 'today' | undefined,
   handlers: StreamHandlers,
-) => streamPost(`/api/v1/research/threads/${threadId}/messages`, { question, refs, depth }, handlers);
+) => streamPost(`/api/v1/research/threads/${threadId}/messages`, { question, refs, depth, scope }, handlers);
 
 export { apiErrorText };
