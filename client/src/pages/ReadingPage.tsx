@@ -63,6 +63,25 @@ function relSaved(iso: string): string {
   return relTime(iso);
 }
 
+
+/** Finished articles grouped by when they landed: today, yesterday, earlier. */
+function groupDone(items: ReadingListItem[]): [string, ReadingListItem[]][] {
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startYesterday = new Date(startToday);
+  startYesterday.setDate(startYesterday.getDate() - 1);
+  const buckets: [string, ReadingListItem[]][] = [['Today', []], ['Yesterday', []], ['Earlier', []]];
+  for (const i of [...items].sort((a, b) =>
+    new Date(b.openedAt ?? b.savedAt).getTime() - new Date(a.openedAt ?? a.savedAt).getTime())) {
+    const d = new Date(i.openedAt ?? i.savedAt);
+    if (isNaN(d.getTime())) { buckets[2][1].push(i); continue; }
+    if (d >= startToday) buckets[0][1].push(i);
+    else if (d >= startYesterday) buckets[1][1].push(i);
+    else buckets[2][1].push(i);
+  }
+  return buckets.filter(([, list]) => list.length > 0);
+}
+
 export default function ReadingPage({ binding, onOpenArticle, folders }: Props) {
   const { items, archiveItem, setInLibrary, reloadReadingList } = binding;
   // The board opens on the fifteen-minute window; the reader widens or narrows
@@ -70,6 +89,9 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
   const [capacity, setCapacity] = useState('15');
   // Which shelf the page is showing: the pile and its triage by default, or one
   // named shelf once filed. And whether the add-a-URL field is open.
+  // The two tallies are a switch, not just counts: the board's phone home moves
+  // between what is waiting and what is finished on those same two chips.
+  const [mode, setMode] = useState<'read' | 'done'>('read');
   const [shelf, setShelf] = useState<string>('pile');
   const [shelfMenu, setShelfMenu] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -159,6 +181,97 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
     return { archived, failed: stale.length - archived };
   }, [stale, archiveItem, reloadReadingList]);
 
+  // The finished side of the two tallies: what is done, grouped by when it
+  // landed, each one undoable. It shares the page's shell so the phone home can
+  // move between waiting and finished on the same two chips.
+  if (mode === 'done') {
+    const finished = items.filter(i => i.inLibrary);
+    const since = new Date(Math.min(...finished.map(i => new Date(i.savedAt).getTime()), Date.now()));
+    const sinceLabel = isNaN(since.getTime()) ? '' :
+      since.toLocaleDateString('en-US', { month: 'long' }) + (since.getFullYear() !== new Date().getFullYear() ? ` ${since.getFullYear()}` : '');
+    const tally = (
+      <div className={styles.tally}>
+        <button type="button" className={styles.tallyChip}
+          onClick={() => setMode('read')} aria-pressed={false}>
+          To read {pile.length}
+        </button>
+        <button type="button" className={styles.tallyOn}
+          onClick={() => setMode('done')} aria-pressed={true}>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M20 6L9 17l-5-5" />
+          </svg>
+          Done {done}
+        </button>
+      </div>
+    );
+    return (
+      <div className={styles.page}>
+        <div className={styles.main}>
+          {tally}
+          <h1 className={styles.heading}>Done</h1>
+          <p className={styles.doneSub}>
+            {finished.length} article{finished.length === 1 ? '' : 's'} finished
+            {sinceLabel ? ` since ${sinceLabel}` : ''}
+          </p>
+          <section className={styles.card}>
+            <div className={styles.cardHeadRow}>
+              <h2 className={styles.cardTitle}>Done this week</h2>
+              <span className={styles.weekTotal}>{week.total}</span>
+            </div>
+            <div className={styles.week}>
+              {week.counts.map((c, i) => (
+                <span key={i} className={styles.weekCol}>
+                  <span className={styles.weekCell} data-count={c > 0 ? String(Math.min(c, 3)) : '0'} aria-hidden />
+                  <span className={styles.weekDay}>{WEEKDAYS[i]}</span>
+                </span>
+              ))}
+            </div>
+          </section>
+          {groupDone(finished).map(([label, list]) => (
+            <div key={label} className={styles.doneGroup}>
+              <div className={styles.doneGroupLabel}>{label}</div>
+              <ul className={styles.doneList}>
+                {list.map(i => (
+                  <li key={i.id} className={styles.doneRow}>
+                    <span className={styles.doneCheck} aria-hidden>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M20 6L9 17l-5-5" />
+                      </svg>
+                    </span>
+                    <button type="button" className={styles.doneMain} onClick={() => onOpenArticle(i.url)}>
+                      <span className={styles.queueTitle}>{i.title}</span>
+                      <span className={styles.queueMeta}>
+                        {[i.source || 'Saved article', i.readTime,
+                          relSaved(i.openedAt ?? i.savedAt)].filter(Boolean).join(' · ')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.doneUndo}
+                      onClick={() => { void setInLibrary(i.id, false); }}
+                      aria-label={`Undo done: ${i.title}`}
+                      title="Move back to the pile"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        <path d="M9 14L4 9l5-5" /><path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+                      </svg>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <aside className={styles.rail}>
+          <CleanupCard count={stale.length} run={bulkArchive} />
+        </aside>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.page}>
       <div className={styles.main}>
@@ -193,14 +306,18 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
           <button type="button" className={styles.addToggle} onClick={() => setAdding(o => !o)} title="Add an article by URL">
             + Add
           </button>
-          <span className={styles.tallyChip}>To read {pile.length}</span>
-          <span className={styles.tallyChip}>
+          <button type="button" className={styles.tallyOn}
+            onClick={() => setMode('read')} aria-pressed={true}>
+            To read {pile.length}
+          </button>
+          <button type="button" className={styles.tallyChip}
+            onClick={() => setMode('done')} aria-pressed={false}>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d="M20 6L9 17l-5-5" />
             </svg>
             Done {done}
-          </span>
+          </button>
         </div>
 
         {adding && (
