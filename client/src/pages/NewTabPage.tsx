@@ -99,6 +99,7 @@ import { useReadingList } from '../hooks/useReadingList';
 import { useMyPosts } from '../hooks/useBlog';
 import { useReadingFolders, nextShelfColor } from '../hooks/useReadingFolders';
 import { useSettings, NoteDoc, NoteFolder } from '../hooks/useSettings';
+import { markdownToHtml } from '../utils/markdown';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useLlm } from '../hooks/useLlm';
 import { apiGet } from '../services/api';
@@ -748,6 +749,26 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     };
   }, [updateSetting]);
 
+  // An Ask answer, kept as a note: the shell's notes pipeline is the one place
+  // notes are written, so Ask hands the answer here rather than growing a
+  // second writer. Markdown becomes the HTML the notes editor stores, and the
+  // note lands on top the way every new note does.
+  const handleSaveNote = useCallback(async (markdown: string, title: string) => {
+    const id = crypto.randomUUID?.() ?? `n_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const doc: NoteDoc = {
+      id,
+      title: title.trim() || 'Ask answer',
+      body: markdownToHtml(markdown),
+      updatedAt: Date.now(),
+    };
+    await saveNotes(
+      [doc, ...(settings.noteDocs ?? [])],
+      settings.noteFolders ?? [],
+      [id, ...(settings.noteTreeOrder ?? [])],
+      settings.notesRev ?? 0,
+    );
+  }, [settings, saveNotes]);
+
   // Stable identity: the search bar memoises its suggestions on this
   const openNoteFromSearch = useCallback((id: string, query: string) => {
     setNotesTarget({ id, query });
@@ -1365,6 +1386,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                   // shell, so a cited article lands in the reading list exactly
                   // the way every other Save button here lands one.
                   onSaveSource={handleSaveArticle}
+                  onSaveNote={handleSaveNote}
                 />
               </Suspense>
             )}

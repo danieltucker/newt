@@ -98,6 +98,9 @@ interface Props {
    * hides the affordance rather than offering a button that goes nowhere.
    */
   onSaveSource?: (a: SaveFields, card: { markSaved: () => void; restore: () => void }) => void;
+  /** Hands an answer to the shell's notes pipeline as a new note. Absent where
+      notes aren't mounted, and the door simply isn't drawn. */
+  onSaveNote?: (markdown: string, title: string) => void;
 }
 
 /**
@@ -709,6 +712,16 @@ function ScopeChip({ scope, onScope }: {
   );
 }
 
+function NoteGlyph() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+      <path d="M14 3v6h6" /><path d="M9 13h6" /><path d="M9 17h4" />
+    </svg>
+  );
+}
+
 function ClockGlyph() {
   return (
     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -738,7 +751,7 @@ function ChevronGlyph() {
 
 export default function ResearchPage({
   navigate, threadId, seed, seedRefs, references = [], hasModel, onOpenSettings, onOpenArticle,
-  onSaveSource,
+  onSaveSource, onSaveNote,
 }: Props) {
   const [threads, setThreads] = useState<ResearchThread[]>([]);
   // The per-conversation answer depth the composer's Quick/Deep toggle sets:
@@ -752,6 +765,8 @@ export default function ResearchPage({
   const [sourcesOpen, setSourcesOpen] = useState(false);
   // Which answer's Copy has just been pressed, so it can say so.
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  // Which answer's Save-as-note has just been pressed, so it can say so.
+  const [noteSavedId, setNoteSavedId] = useState<string | null>(null);
   /**
    * Null on mount even when the URL names a thread, and that is the fix rather
    * than the oversight.
@@ -1964,6 +1979,21 @@ export default function ResearchPage({
                       <PostGlyph />
                       <span className={styles.actionLabel}>Make a post</span>
                     </button>
+                    {onSaveNote && (
+                      <button
+                        type="button"
+                        className={styles.answerAction}
+                        onClick={() => {
+                          onSaveNote(m.body, active?.title ?? 'Ask answer');
+                          setNoteSavedId(m.id);
+                          window.setTimeout(() => setNoteSavedId(c => (c === m.id ? null : c)), 1600);
+                        }}
+                        title="Save the answer as a note"
+                      >
+                        <NoteGlyph />
+                        <span className={styles.actionLabel}>{noteSavedId === m.id ? 'Saved' : 'Save as note'}</span>
+                      </button>
+                    )}
                   </div>
                 )}
                 {/* On a question, `sources` is what /reference attached — what
