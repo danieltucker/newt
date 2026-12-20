@@ -20,6 +20,7 @@ import ArticleModal from '../components/ArticleModal';
 import Console from '../components/Console';
 import FeedPanel, { type FeedAppearance } from '../components/FeedPanel';
 import { resolveFeedStyle } from '../utils/feedStyle';
+import { SOURCES_PATH } from '../utils/sourcePath';
 import { isTypingTarget } from '../utils/isTypingTarget';
 import FavoritesBand from '../components/FavoritesBand';
 import FeedManagerModal from '../components/FeedManagerModal';
@@ -33,6 +34,7 @@ import FeedMasthead from '../components/FeedMasthead';
 import ProfilePage from './ProfilePage';
 import BlogPostPage from './BlogPostPage';
 import MyBlogPage from './MyBlogPage';
+import SourcesPage from './SourcesPage';
 import SitePage from './SitePage';
 // Eager, unlike the lazy four below. This is where a plain query in the search
 // box now lands, which makes it one of the most-reached pages in the shell -
@@ -130,6 +132,9 @@ export type ShellView =
   // something rather than somewhere you go.
   | { kind: 'search'; query: string; filter: SearchFilter }
   | { kind: 'myblog' }
+  // Sources (§4.5): the follow list at its own address - where the phone tab
+  // bar's second door lands, and a place worth an URL rather than a dialog.
+  | { kind: 'sources' }
   | { kind: 'editor'; postId: string | null }
   // Settings, which used to be a modal over whatever you were reading. As a
   // page every section is an address, so Back walks them, a link to one lands
@@ -674,6 +679,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     if (rlRoomOpen) return 'reading';
     if (view == null) return 'today';
     if (view.kind === 'myblog' || view.kind === 'editor') return 'posts';
+    if (view.kind === 'sources') return 'sources';
     return null;
   }, [rlRoomOpen, view]);
   // Today while the room is up closes the room rather than navigating: the
@@ -1225,6 +1231,18 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 navigate={navigate}
               />
             )}
+            {view.kind === 'sources' && (
+              <SourcesPage
+                subscriptions={subscriptions}
+                folders={feedFolders}
+                loaded={feedsLoaded}
+                failed={feedsFailed}
+                onRetryFeeds={reloadFeeds}
+                onOpenSite={goSite}
+                onToggleFavorite={setFavorite}
+                onAddSource={handleManageFeeds}
+              />
+            )}
             {view.kind === 'settings' && (
               <Suspense fallback={FEATURE_FALLBACK}>
                 <SettingsPage
@@ -1442,7 +1460,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           <PondTabBar
             active={pondActive}
             onToday={pondToday}
-            onSources={handleManageFeeds}
+            onSources={() => navigate(SOURCES_PATH)}
             onReading={pondReading}
             onPosts={pondPosts}
             onAsk={llm.hasModel ? goAskPage : undefined}

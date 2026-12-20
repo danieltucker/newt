@@ -43,6 +43,7 @@ import { isAskPath, parseAskPath, legacyAskPath, parseAskRefs } from './utils/as
 import { isExplorePath, parseExploreQuery, parseExploreCategory } from './utils/exploreUrl';
 import { parseSharedExplorePath } from './utils/exploreShareUrl';
 import { isSettingsPath, parseSettingsSection } from './utils/settingsUrl';
+import { isSourcePath } from './utils/sourcePath';
 import { isSearchPath, parseSearchQuery, parseSearchFilter } from './utils/searchUrl';
 import { isAdminPath, parseAdminTab, parseAdminReportId } from './utils/adminUrl';
 import { track } from './utils/analytics';
@@ -422,6 +423,11 @@ export default function App() {
         query: parseSearchQuery(search),
         filter: parseSearchFilter(search),
       }
+    // Sources (§4.5): the reader's own follow list at an address of its own -
+    // signed-in only like /s/ above it, since everything on it (what you
+    // follow, what is unread there) is one account's own record. A signed-out
+    // visitor falls through to the front page, as everywhere else here does.
+    : isSourcePath(path) ? { kind: 'sources' }
     : isSettingsPath(path) ? {
         kind: 'settings',
         section: parseSettingsSection(path),
