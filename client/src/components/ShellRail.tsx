@@ -134,11 +134,13 @@ export default function ShellRail({
 
   return (
     <nav className={styles.rail} aria-label="Navigation">
-      {/* ── The face ── */}
-      <div className={styles.brand}>
+      {/* ── The face ──
+          A button now: the shell bar's wordmark steps aside at desktop widths
+          (the rail owns it there), so this is the way home the bar used to be. */}
+      <button type="button" className={styles.brand} onClick={() => navigate('/')} title="Newt - home">
         <NewtMark className={styles.brandMark} />
         <span className={styles.brandName}>newt</span>
-      </div>
+      </button>
 
       {/* ── Places ── */}
       <div className={styles.places} ref={placesRef}>

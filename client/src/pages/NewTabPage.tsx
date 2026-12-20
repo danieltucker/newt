@@ -1135,6 +1135,20 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
         </div>
       )}
     <div className={styles.page}>
+      {/* The rail is the page's left column at desktop widths: flush to the
+          viewport's edge, the full height of it, the page's own gradient
+          showing through it - not a card floating in the content. Below
+          RAIL_NARROW it isn't here at all; the shell bar's menu has it. */}
+      {!railNarrow && (
+        <div className={styles.leftCol}>
+          {renderRail(() => {})}
+        </div>
+      )}
+
+      {/* Everything to the right of the rail: the bar, then the body. One
+          column so the bar spans the content's width and no wider - the
+          board's top bar begins where the sidebar ends. */}
+      <div className={styles.mainCol}>
       {/* One chrome for every page the shell hosts - the new tab, a profile, a
           post, the blog manager. The bar carries the only search box in the
           app, so it is never conditional. */}
@@ -1159,15 +1173,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
             worth reaching from a profile or a post as from the feed. Only the
             right-hand column changes. */}
         <div className={styles.bodyGrid}>
-          {/* The rail pins itself beside the body so it stays reachable however
-              far the page scrolls. Below RAIL_NARROW it isn't here at all - the
-              shell bar's menu has it. */}
-          {!railNarrow && (
-            <div className={styles.leftCol}>
-              {renderRail(() => {})}
-            </div>
-          )}
-
         {view ? (
           <div className={styles.viewBody}>
             {view.kind === 'profile' && (
@@ -1475,6 +1480,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
 
       </div>
 
+      </div>
       </div>
 
       {/* Fixed to the viewport, so it belongs outside .page's flow. Stacks above

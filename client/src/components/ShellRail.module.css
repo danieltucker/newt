@@ -30,6 +30,14 @@
   align-items: center;
   gap: 10px;
   padding: 0 12px 6px;
+  /* The wordmark doubles as the way home now that the bar's copy has stepped
+     aside at these widths - it has to read and press like one. */
+  width: 100%;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .brandMark {
