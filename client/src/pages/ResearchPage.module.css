@@ -2222,3 +2222,42 @@ button.refChipTitle:hover { color: var(--accent); }
 }
 
 .slashDesc { font-size: 12px; color: var(--muted); }
+
+/* ── The phone home's recent chats, beneath the suggestions ── */
+.recentWrap {
+  margin-top: 22px;
+  width: 100%;
+  max-width: 420px;
+  text-align: left;
+}
+
+.recentLabel {
+  margin: 0 4px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ── The phone pass ──
+   The board's phone screens are narrower statements of the same pieces:
+   two suggestions side by side, icon-only actions, and a composer that is
+   just the field and the send — the scope and depth dials step aside where
+   there is no room for them. */
+@media (max-width: 640px) {
+  .suggestCard { flex: 1 1 45%; max-width: none; }
+
+  .answerAction .actionLabel { display: none; }
+
+  .composerFoot .depthToggle,
+  .composerFoot .scopeChipWrap,
+  .composerFoot .addArticle { display: none; }
+
+  /* The header keeps its way in and its way out; the share and the post
+     door step aside on a phone, where the answer's own action row carries
+     make-a-post and the list carries the rest. */
+  .head .shareBtn,
+  .head .sharedBtn,
+  .head .primaryBtn { display: none; }
+}

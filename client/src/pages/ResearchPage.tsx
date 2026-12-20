@@ -1788,6 +1788,15 @@ export default function ResearchPage({
                   Type <code>/</code> for commands — <code>/reference</code> puts one of your
                   own articles in front of it, <code>/saved</code> asks across your reading list.
                 </p>
+                {/* The board's phone home lists recent chats beneath the
+                    suggestions; here the sidebar has no column, and a drawer
+                    one tap deep is too deep for the thing people return to. */}
+                {!wide && threads.length > 0 && (
+                  <div className={styles.recentWrap}>
+                    <div className={styles.recentLabel}>Recent chats</div>
+                    {threadList}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1832,7 +1841,7 @@ export default function ResearchPage({
                       title="Copy the answer"
                     >
                       <CopyGlyph />
-                      {copiedId === m.id ? 'Copied' : 'Copy'}
+                      <span className={styles.actionLabel}>{copiedId === m.id ? 'Copied' : 'Copy'}</span>
                     </button>
                     <button
                       type="button"
@@ -1842,7 +1851,7 @@ export default function ResearchPage({
                       title="Make a post from this conversation"
                     >
                       <PostGlyph />
-                      Make a post
+                      <span className={styles.actionLabel}>Make a post</span>
                     </button>
                   </div>
                 )}
@@ -2010,7 +2019,7 @@ export default function ResearchPage({
                   onChange={e => setDraft(e.target.value)}
                   onKeyDown={handleKeyDown}
                   rows={1}
-                  placeholder={active ? 'Ask a follow-up…' : 'How is AI changing health care?'}
+                  placeholder={active ? 'Ask a follow-up…' : 'Ask anything about your feeds'}
                   disabled={busy}
                 />
               </div>
