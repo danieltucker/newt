@@ -13,7 +13,7 @@ README is for running your own instance.
 
 ![Newt signed in: favorite sites as tiles with unread counts and folders in the sidebar, the reading list banner, "New from your favorites", and the feed as cards below its filter bar](client/public/shots/hero.png)
 
-Current release: **v2.3.1**. [CHANGELOG.md](CHANGELOG.md) has the release notes,
+Current release: **v2.4.0**. [CHANGELOG.md](CHANGELOG.md) has the release notes,
 newest first, and is where the reasoning behind each change lives.
 
 ## Features
@@ -125,11 +125,16 @@ visitor tried to follow on the front page is already ticked.
 
 ### Reading list and Library
 
-Save articles with tags, notes and an estimated read time. Finished pieces go to
-the Library, which is organized with shelves of your own. Folders contain, tags
-describe, and the two are deliberately separate systems. Shelves are a group in
-the same filter bar the feed uses, so picking one swaps the pile rather than
-narrowing it.
+Save articles with tags, notes and an estimated read time. The reading list is
+a page of its own (`/reading`) that asks **how long you have**: pick 5, 15 or
+30 minutes and it packs a queue to fit, then holds that queue still while you
+work through it - "1 of 4 done", a card for the one in front of you (tap to
+read, swipe right for done, left to remove, or press E / X / C / S / Enter on a
+keyboard) and a finish line when the last one lands. Articles open in Newt's
+own reader with the conversation underneath and a Done press at the foot; "Keep
+reading" is a plain link to the publisher, since most sites refuse to be framed.
+Finished pieces go to the Library, which is organized with shelves of your own.
+Folders contain, tags describe, and the two are deliberately separate systems.
 
 Clearing an article off the reading list **archives** it onto a shelf called
 Archived rather than deleting it: an ordinary shelf in every respect except that

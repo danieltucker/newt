@@ -12,6 +12,7 @@ import ExploredPaths from './ExploredPaths';
 import RelatedCoverage from './RelatedCoverage';
 import CloseButton from './CloseButton';
 import { saveCountLabel } from '../utils/saveCount';
+import { savedAgo } from '../utils/savedAgo';
 import styles from './ArticleDetailModal.module.css';
 
 // The article reader. Opened from a card's comment strip, it shows the full
@@ -36,6 +37,30 @@ interface DetailArticle {
   categories: string[];
 }
 
+/**
+ * The reading list's reader. The same reader, opened from the pile, wears the
+ * board's chrome for it: "← Reading list · 1 of 4" where the source and Open
+ * original were, the source and age over the title instead of under it, Keep
+ * reading as the one way out to the publisher, and a dock at the foot - Add a
+ * comment, Write a post, Done - because what you do with an article you are
+ * triaging is decide about it, and the decision should not be a scroll away.
+ */
+export interface ReaderContext {
+  /** Where the reader was opened from, for the way back: "Reading list". */
+  label: string;
+  /** Where the article stands in the sitting - "1 of 4" - or null outside one. */
+  position?: string | null;
+  savedAt?: string | null;
+  /** Already marked read. The Done press shows its done face and does nothing. */
+  done: boolean;
+  /**
+   * Mark it read. The dock's Done press follows this with onClose - you are
+   * triaging, and the next card is behind this one - while a comment sent
+   * with "mark as done" on calls it alone and leaves you with the thread.
+   */
+  onDone: () => void;
+}
+
 interface Props {
   url: string;
   title: string;
@@ -44,6 +69,13 @@ interface Props {
   categories?: string[];
   readTime?: string | null;
   pubDate?: string | null;
+  /**
+   * The lead the opener already had - a reading-list row keeps the one it was
+   * saved with. Shown when the archive has neither full text nor a lead of its
+   * own, so the pile's reader opens on the words the card showed rather than
+   * on a headline over a button.
+   */
+  snippet?: string | null;
   /**
    * How many people have saved this article. Reported in the meta line rather
    * than on the Save button, which is about what *you* do with the article -
@@ -73,6 +105,13 @@ interface Props {
   // Opened from one particular comment (a card on a profile): the thread scrolls
   // to it and flashes it rather than leaving the reader at the top of the page.
   focusCommentId?: string | null;
+  /** See ReaderContext. Absent everywhere but the reading page. */
+  context?: ReaderContext;
+  /**
+   * Opens the comment composer when it changes - the reading page's Comment
+   * press wants the reader *and* the caret in one go. Zero means "not asked".
+   */
+  composeTick?: number;
 }
 
 // History bookkeeping for the reader's own URL. Module-level (only one reader
@@ -95,12 +134,19 @@ function longDate(iso: string | null | undefined): string {
 }
 
 export default function ArticleDetailModal({
-  url, title, source, imageUrl, categories, readTime, pubDate, saveCount,
+  url, title, source, imageUrl, categories, readTime, pubDate, snippet, saveCount,
   prefs, onCountChange, legacyNote, onLegacyNoteMigrated, actions, onAsk, onClose, onViewProfile, readOnly,
-  focusCommentId,
+  focusCommentId, context, composeTick,
 }: Props) {
   const [article, setArticle] = useState<DetailArticle | null>(null);
   const [loading, setLoading] = useState(true);
+  // The dock's own presses on the composer, added to whatever the opener asked
+  // for: either changing opens it, and a second press after a close reopens.
+  const [dockTick, setDockTick] = useState(0);
+  // "Mark as done when I send" - on by default, the way the board draws it: a
+  // comment is the usual last thing one does with an article, and the switch is
+  // there for the time it is not.
+  const [doneOnSend, setDoneOnSend] = useState(true);
   // Bumped to remount the comment thread after a moderation action from the
   // admin row. See the `key` on CommentsPanel below.
   const [threadKey, setThreadKey] = useState(0);
@@ -204,42 +250,69 @@ export default function ArticleDetailModal({
     ? `${article.readTime} min read`
     : (readTime || '');
   const savesText = saveCountLabel(saveCount);
+  const savedText = context?.savedAt ? savedAgo(context.savedAt) : '';
 
   // The stored article can arrive with a different image than the card opened
   // with, and the new one deserves its own chance to load.
   useEffect(() => { setHeroFailed(false); }, [heroImage]);
+
+  const shareIcon = (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 3v12" /><path d="M8 7l4-4 4 4" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+    </svg>
+  );
 
   return (
     <div
       className={styles.backdrop}
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className={styles.modal} role="dialog" aria-modal="true" aria-label={displayTitle}>
-        <header className={styles.toolbar}>
-          <div className={styles.toolbarLeft}>
-            {favicon && (
-              <img className={styles.toolbarFavicon} src={favicon} alt=""
-                onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
-            )}
-            <span className={styles.toolbarSource}>{displaySource || domain}</span>
-          </div>
-          <div className={styles.toolbarRight}>
-            <a
-              className={styles.openBtn}
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Open original
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                <polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" />
+      <div className={`${styles.modal} ${context ? styles.ctx : ''}`} role="dialog" aria-modal="true" aria-label={displayTitle}>
+        {context ? (
+          <header className={styles.toolbar}>
+            <button type="button" className={styles.backBtn} onClick={onClose} aria-label={`Back to ${context.label}`}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M19 12H5" /><path d="M12 19l-7-7 7-7" />
               </svg>
-            </a>
-            <CloseButton onClick={onClose} />
-          </div>
-        </header>
+            </button>
+            <span className={styles.ctxCrumb}>
+              {context.label}
+              {context.position && <span className={styles.ctxPos}> · {context.position}</span>}
+            </span>
+            <button type="button" className={styles.iconBtn} onClick={share}
+              aria-label="Copy a link to this page" title={shareMsg || 'Share'}>
+              {shareMsg ? <span className={styles.shareMsg}>{shareMsg}</span> : shareIcon}
+            </button>
+          </header>
+        ) : (
+          <header className={styles.toolbar}>
+            <div className={styles.toolbarLeft}>
+              {favicon && (
+                <img className={styles.toolbarFavicon} src={favicon} alt=""
+                  onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+              )}
+              <span className={styles.toolbarSource}>{displaySource || domain}</span>
+            </div>
+            <div className={styles.toolbarRight}>
+              <a
+                className={styles.openBtn}
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Open original
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                  <polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" />
+                </svg>
+              </a>
+              <CloseButton onClick={onClose} />
+            </div>
+          </header>
+        )}
 
         <div className={styles.scroll}>
           <article className={styles.article}>
@@ -287,12 +360,27 @@ export default function ArticleDetailModal({
               )}
             </h1>
 
-            <div className={styles.meta}>
-              {displaySource && <span>{displaySource}</span>}
-              {dateText && <><span className={styles.metaDot}>·</span><span>{dateText}</span></>}
-              {readText && <><span className={styles.metaDot}>·</span><span>{readText}</span></>}
-              {savesText && <><span className={styles.metaDot}>·</span><span>{savesText}</span></>}
-            </div>
+            {context ? (
+              /* The board's byline for the pile: the source's initial as a
+                 chip, then source, length and age - what the up-next card said,
+                 so the reader opens on the line you just read. Ordered above
+                 the title by CSS (see .ctx .article). */
+              <div className={styles.ctxMeta}>
+                <span className={styles.srcAvatar} aria-hidden>
+                  {(displaySource || domain || '?').trim()[0]?.toUpperCase()}
+                </span>
+                <span className={styles.ctxMetaText}>
+                  {[displaySource || domain, readText.replace(' read', ''), savedText].filter(Boolean).join(' · ')}
+                </span>
+              </div>
+            ) : (
+              <div className={styles.meta}>
+                {displaySource && <span>{displaySource}</span>}
+                {dateText && <><span className={styles.metaDot}>·</span><span>{dateText}</span></>}
+                {readText && <><span className={styles.metaDot}>·</span><span>{readText}</span></>}
+                {savesText && <><span className={styles.metaDot}>·</span><span>{savesText}</span></>}
+              </div>
+            )}
 
             {loading ? (
               <div className={styles.skeleton}>
@@ -303,6 +391,17 @@ export default function ArticleDetailModal({
             ) : article?.content ? (
               /* Sanitized server-side on ingest - see sanitizeFeedHtml */
               <div className={styles.prose} dangerouslySetInnerHTML={{ __html: article.content }} />
+            ) : context ? (
+              /* The pile's version of "no full text": the lead, then one wide
+                 Keep reading. A plain link to a new tab - most publishers refuse
+                 to be framed, and a reader that tries anyway ends in a popup
+                 the browser may well block. */
+              <div className={styles.noContent}>
+                {(article?.snippet || snippet) && <p className={styles.snippet}>{article?.snippet || snippet}</p>}
+                <a className={styles.keepReading} href={url} target="_blank" rel="noopener noreferrer">
+                  Keep reading
+                </a>
+              </div>
             ) : (
               <div className={styles.noContent}>
                 {(article?.snippet || '') && <p className={styles.snippet}>{article?.snippet}</p>}
@@ -323,7 +422,10 @@ export default function ArticleDetailModal({
               the one neighbour a save should never have. Down here they share a
               row with the conversation, which is the other thing you do when
               you've finished reading. */}
-          <div className={styles.actionBar}>
+          {/* In the pile's reader these three live in the dock at the foot
+              instead - Share up in the bar, Repost as the pencil, Ask beside
+              it - so the row is not drawn twice. */}
+          {!context && <div className={styles.actionBar}>
             {actions}
             {/* Reposting writes a post as this reader, so it needs an account -
                 the same reason the comment composer is read-only signed out.
@@ -392,7 +494,7 @@ export default function ArticleDetailModal({
               </svg>
               {shareMsg || 'Share'}
             </button>
-          </div>
+          </div>}
 
           {/* Admin only, and self-hiding: it draws nothing unless the viewer
               has explore tasks configured. Its own row under the action bar
@@ -433,9 +535,88 @@ export default function ArticleDetailModal({
               onViewProfile={onViewProfile}
               readOnly={readOnly}
               focusCommentId={focusCommentId}
+              composeTick={context ? (composeTick ?? 0) + dockTick : undefined}
+              hidePrompt={!!context}
+              composerExtra={context && !context.done ? (
+                <label className={styles.doneOnSend}>
+                  <span>Mark as done when I send</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className={styles.switchInput}
+                    checked={doneOnSend}
+                    onChange={e => setDoneOnSend(e.target.checked)}
+                  />
+                  <span className={styles.switchTrack} aria-hidden><span className={styles.switchKnob} /></span>
+                </label>
+              ) : undefined}
+              onPosted={context && doneOnSend && !context.done ? context.onDone : undefined}
             />
           </div>
         </div>
+
+        {context && (
+          <div className={styles.dock}>
+            {!readOnly && (
+              <button type="button" className={styles.dockComment} onClick={() => setDockTick(t => t + 1)}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.2-4.2A8 8 0 1 1 21 12z" />
+                </svg>
+                Add a comment
+              </button>
+            )}
+            {!readOnly && (
+              <button
+                type="button"
+                className={styles.dockIcon}
+                title="Write a post quoting this article"
+                aria-label="Write a post quoting this article"
+                onClick={() => startRepost({
+                  title: displayTitle,
+                  embed: articleEmbed({
+                    url,
+                    title: displayTitle,
+                    source: displaySource || domain,
+                    imageUrl: heroImage,
+                    readTime: readText,
+                  }),
+                })}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M4 20l4-1 11-11-3-3L5 16z" />
+                </svg>
+              </button>
+            )}
+            {!readOnly && onAsk && (
+              <button
+                type="button"
+                className={styles.dockIcon}
+                title="Go deeper on this article with your model"
+                aria-label="Ask about this article"
+                onClick={() => onAsk(url, displayTitle)}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M12 5l1.9 5.1 5.1 1.9-5.1 1.9L12 19l-1.9-5.1L5 12l5.1-1.9z" />
+                </svg>
+              </button>
+            )}
+            <button
+              type="button"
+              className={`${styles.dockDone} ${context.done ? styles.dockDoneOn : ''}`}
+              onClick={context.done ? undefined : () => { context.onDone(); onClose(); }}
+              aria-pressed={context.done}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M20 6L9 17l-5-5" />
+              </svg>
+              Done
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

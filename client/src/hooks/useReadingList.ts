@@ -64,6 +64,21 @@ export function useReadingList(accessToken: string | null) {
     }
   }, [load]);
 
+  // "I have read this." The reading page's Done, as distinct from setInLibrary
+  // above: the server also stamps the row opened and marks the feed's copies
+  // read, which is what the profile's activity counts - see the endpoint. The
+  // row moves out of the pile here first, so the card can slide away before
+  // the request lands; undo is setInLibrary(id, false), the same as ever.
+  const markDone = useCallback(async (id: string) => {
+    setItems(prev => prev.map(i => i.id === id ? { ...i, inLibrary: true } : i));
+    try {
+      const updated = await apiPost<ReadingListItem>(`/api/v1/reading-list/${id}/done`, {});
+      setItems(prev => prev.map(i => i.id === id ? updated : i));
+    } catch {
+      load();
+    }
+  }, [load]);
+
   // Filing onto a shelf implies the article is in the Library, so this is also
   // how an article gets there from the reading list in one action.
   const moveToFolder = useCallback(async (id: string, folderId: string | null) => {
@@ -164,7 +179,7 @@ export function useReadingList(accessToken: string | null) {
   // and archives from a phone, a second window, or the Library tab on its own
   // profile. Exposed so a surface that is about to show the list can ask for
   // the current one first - see onRefresh in ReadingList.
-  return { items, saveItem, updateItem, setInLibrary, markOpened, moveToFolder, clearFolder, archiveItem, removeItem, restoreItem, reloadReadingList: load };
+  return { items, saveItem, updateItem, setInLibrary, markOpened, markDone, moveToFolder, clearFolder, archiveItem, removeItem, restoreItem, reloadReadingList: load };
 }
 
 /**

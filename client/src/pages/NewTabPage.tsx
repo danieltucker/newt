@@ -1295,7 +1295,15 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
             )}
             {view.kind === 'reading' && (
               <Suspense fallback={FEATURE_FALLBACK}>
-                <ReadingPage binding={readingListBinding} onOpenArticle={setArticleUrl} folders={readingFolders} />
+                <ReadingPage
+                  binding={readingListBinding}
+                  folders={readingFolders}
+                  onArchive={handleArchiveReadingItem}
+                  prefs={commentPrefs}
+                  onViewProfile={onViewProfile}
+                  onAsk={openAsk}
+                  onBackToToday={goFeed}
+                />
               </Suspense>
             )}
             {view.kind === 'settings' && (

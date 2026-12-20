@@ -482,3 +482,245 @@
   .title { font-size: 24px; }
   .prose { font-size: 15.5px; }
 }
+
+/* ── The pile's reader (.ctx) ─────────────────────────────────────────────
+   The same reader with the board's chrome for the reading list: a crumb back
+   to the pile where the source was, the byline above the title, Keep reading
+   as the one way out, and the dock at the foot. Narrower than the feed's
+   reader - this is one article at a time, read, not a page browsed. */
+
+.ctx { width: min(720px, 100%); }
+
+.ctx .toolbar {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.backBtn,
+.iconBtn {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.backBtn:hover,
+.iconBtn:hover { background: color-mix(in oklab, var(--text) 8%, transparent); }
+
+.iconBtn { margin-left: auto; }
+
+.shareMsg { font-size: 11.5px; font-weight: 650; color: var(--accent); white-space: nowrap; }
+
+.ctxCrumb {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ctxPos { color: var(--muted); font-weight: 500; }
+
+/* The byline goes above the title here, the way the card had it. Flex so the
+   order can be said without moving markup the other reader depends on. */
+.ctx .article { display: flex; flex-direction: column; padding-top: 20px; }
+.ctx .heroLink { order: -3; }
+.ctx .cats { order: -1; }
+.ctx .ctxMeta { order: -2; }
+
+.ctxMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.srcAvatar {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: var(--chip-bg);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ctxMetaText {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ctx .title { font-size: 26px; margin-bottom: 14px; }
+
+/* The lead reads as body text in this reader - it is the article, for as
+   long as the feed gave no more of it. */
+.ctx .noContent { padding-top: 0; gap: 18px; }
+.ctx .snippet { font-size: 16px; line-height: 1.65; }
+
+.keepReading {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.15s ease;
+}
+
+.keepReading:hover { border-color: color-mix(in oklab, var(--text) 35%, transparent); }
+
+.ctx .commentsWrap { padding-top: 22px; padding-bottom: 28px; }
+
+/* The dock. Three things to do with an article you are triaging, pinned to
+   the foot of the reader so no decision is a scroll away: the wide comment
+   field, the pencil, and Done in ember - the one action on this screen. */
+.dock {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+  background: var(--float-surface);
+}
+
+.dockComment {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dockComment:hover { border-color: color-mix(in oklab, var(--text) 35%, transparent); }
+
+.dockIcon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.dockIcon:hover { border-color: color-mix(in oklab, var(--text) 35%, transparent); }
+
+.dockDone {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 12px;
+  border: none;
+  background: var(--ember);
+  color: var(--ember-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dockDone:hover { filter: brightness(1.05); }
+
+/* Already done: the press turns to the fern wash and rests. */
+.dockDoneOn {
+  background: color-mix(in oklab, var(--fern-fill) 28%, var(--surface));
+  color: var(--accent);
+  cursor: default;
+}
+
+.dockDoneOn:hover { filter: none; }
+
+/* "Mark as done when I send", inside the composer. A native checkbox wearing
+   a switch - the board draws a toggle, and a checkbox is the honest control
+   under one. */
+.doneOnSend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.switchInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.switchTrack {
+  flex: none;
+  position: relative;
+  width: 40px;
+  height: 24px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--text) 18%, var(--surface));
+  transition: background 0.15s ease;
+}
+
+.switchKnob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  transition: transform 0.15s var(--ease-settle);
+}
+
+.switchInput:checked + .switchTrack { background: var(--text); }
+.switchInput:checked + .switchTrack .switchKnob { transform: translateX(16px); }
+.switchInput:focus-visible + .switchTrack { outline: 2px solid var(--accent); outline-offset: 2px; }

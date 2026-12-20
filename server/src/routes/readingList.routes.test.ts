@@ -373,3 +373,53 @@ describe('POST /:id/opened', () => {
     expect(prismaMock.readingListItem.update).not.toHaveBeenCalled();
   });
 });
+
+// The reading page's Done press. One request has to make three facts true -
+// the row leaves the pile, it counts as opened, and the profile's reading
+// activity learns about it - because a client that could only flip inLibrary
+// would leave the page's "counts toward your reading activity" line a hope.
+describe('marking done', () => {
+  it('moves the row to the Library, stamps it opened, and marks the feed copies read', async () => {
+    prismaMock.readingListItem.findFirst.mockResolvedValue(saved({ openedAt: null }));
+    prismaMock.readingListItem.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => saved({ ...data }));
+    prismaMock.feedItem.findMany.mockResolvedValue([{ id: 'fi-1' }, { id: 'fi-2' }]);
+    prismaMock.readFeedItem.createMany.mockResolvedValue({ count: 2 });
+
+    const res = await request(app).post('/api/v1/reading-list/existing/done').set(auth);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: 'existing', inLibrary: true });
+    const data = prismaMock.readingListItem.update.mock.calls[0][0].data;
+    expect(data.inLibrary).toBe(true);
+    expect(data.openedAt).toBeInstanceOf(Date);
+    // Looked up by the canonical key, so a tracking-tagged save still finds
+    // the feed's copy.
+    expect(prismaMock.feedItem.findMany.mock.calls[0][0].where.OR)
+      .toEqual(expect.arrayContaining([{ linkKey: canonicalArticleKey(URL_A) }]));
+    expect(prismaMock.readFeedItem.createMany.mock.calls[0][0]).toMatchObject({
+      data: [{ userId: ME, itemId: 'fi-1' }, { userId: ME, itemId: 'fi-2' }],
+      skipDuplicates: true,
+    });
+  });
+
+  it('keeps the first opened stamp and copes with an article no feed holds', async () => {
+    const opened = new Date('2026-02-02');
+    prismaMock.readingListItem.findFirst.mockResolvedValue(saved({ openedAt: opened }));
+    prismaMock.readingListItem.update.mockResolvedValue(saved({ inLibrary: true, openedAt: opened }));
+    prismaMock.feedItem.findMany.mockResolvedValue([]);
+
+    const res = await request(app).post('/api/v1/reading-list/existing/done').set(auth);
+
+    expect(res.status).toBe(200);
+    expect(prismaMock.readingListItem.update.mock.calls[0][0].data).not.toHaveProperty('openedAt');
+    expect(prismaMock.readFeedItem.createMany).not.toHaveBeenCalled();
+  });
+
+  it('is scoped to the caller', async () => {
+    prismaMock.readingListItem.findFirst.mockResolvedValue(null);
+    const res = await request(app).post('/api/v1/reading-list/not-mine/done').set(auth);
+    expect(res.status).toBe(404);
+    expect(prismaMock.readingListItem.findFirst.mock.calls[0][0].where).toMatchObject({ userId: ME });
+    expect(prismaMock.readingListItem.update).not.toHaveBeenCalled();
+  });
+});
