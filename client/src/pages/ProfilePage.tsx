@@ -199,6 +199,39 @@ export default function ProfilePage({ username, accessToken, currentUsername, na
     [navigate, username],
   );
 
+  // ── Hooks that must live above every early return below ──
+  // The component renders through loading, notfound and error states before it
+  // renders a profile, and a hook under one of those returns is a hook the next
+  // render does not have - React caught exactly that during the screenshot run
+  // ("rendered more hooks than during the previous render"), when a profile
+  // arrived and the render gained the ones that used to sit below the line.
+  // They stay here, above the returns, with the profile reference guarded
+  // instead of the hook itself made conditional.
+
+  // Reading activity (§4.7): self profiles only - the endpoint sits behind
+  // requireAuth for exactly that reason. Fetched once here because it is drawn
+  // in two places on wide screens' worth of data: the slot under the header
+  // and the rail card beside the Posts tab.
+  const activity = useReadingActivity(!!profile && profile.isSelf && !!accessToken);
+
+  // ── Sticky mini-header (§4.8) ──
+  // Once the cover-and-name block has scrolled out of sight, a slim bar takes
+  // its place under the shell bar: the face, the name, and the very same tabs.
+  // Sentinel-driven rather than scroll-math - an observer on a marker strip
+  // placed where the header ends knows exactly when the header is gone, in
+  // whichever direction the reader moves it.
+  const [headerGone, setHeaderGone] = useState(false);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(entries => {
+      setHeaderGone(!entries[0].isIntersecting);
+    }, { rootMargin: '-1px 0px 0px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
   if (state === 'loading') {
     return <Shell embedded={embedded}><div className={styles.centered}>Loading…</div></Shell>;
   }
@@ -238,30 +271,6 @@ export default function ProfilePage({ username, accessToken, currentUsername, na
       { id: 'library' as Tab, label: 'Saved articles' },
     ] : []),
   ];
-
-  // Reading activity (§4.7): self profiles only - the endpoint sits behind
-  // requireAuth for exactly that reason. Fetched once here because it is drawn
-  // in two places on wide screens' worth of data: the slot under the header
-  // and the rail card beside the Posts tab.
-  const activity = useReadingActivity(profile.isSelf && !!accessToken);
-
-  // ── Sticky mini-header (§4.8) ──
-  // Once the cover-and-name block has scrolled out of sight, a slim bar takes
-  // its place under the shell bar: the face, the name, and the very same tabs.
-  // Sentinel-driven rather than scroll-math - an observer on a marker strip
-  // placed where the header ends knows exactly when the header is gone, in
-  // whichever direction the reader moves it.
-  const [headerGone, setHeaderGone] = useState(false);
-  const sentinelRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = sentinelRef.current;
-    if (!el) return;
-    const io = new IntersectionObserver(entries => {
-      setHeaderGone(!entries[0].isIntersecting);
-    }, { rootMargin: '-1px 0px 0px 0px' });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
 
   return (
     <Shell embedded={embedded}>

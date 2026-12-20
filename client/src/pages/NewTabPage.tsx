@@ -21,6 +21,9 @@ import Console from '../components/Console';
 import FeedPanel, { type FeedAppearance } from '../components/FeedPanel';
 import { resolveFeedStyle } from '../utils/feedStyle';
 import { SOURCES_PATH } from '../utils/sourcePath';
+import { totalMinutes, formatDuration } from '../utils/readingTime';
+import { buildQueue, parseMinutes, staleCandidates } from '../utils/readingQueue';
+import TodayPileRail from '../components/TodayPileRail';
 import { isTypingTarget } from '../utils/isTypingTarget';
 import FavoritesBand from '../components/FavoritesBand';
 import FeedManagerModal from '../components/FeedManagerModal';
@@ -314,8 +317,29 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // the mirror of openRequest.
   const [rlCloseRequest, setRlCloseRequest] = useState(0);
 
-  // The bar's badge: the same pile the launcher in the page counts.
-  const pileCount = useMemo(() => readingList.filter(i => !i.inLibrary).length, [readingList]);
+  // The bar's badge and the right rail's numbers: one pile, counted once. The
+  // rail (§4.1) reads it the way the triage room does - total time, the short
+  // ones, the head of a 15-minute window, what cleanup would name - all through
+  // the same pure utils, so neither surface can quote a different list.
+  const pileItems = useMemo(() => readingList.filter(i => !i.inLibrary), [readingList]);
+  const pileCount = pileItems.length;
+  const pileRail = useMemo(() => {
+    const q = buildQueue(pileItems, '15');
+    const head = q.items[0] ?? null;
+    const headMins = head ? parseMinutes(head.readTime) : null;
+    return {
+      minutesLabel: formatDuration(totalMinutes(pileItems)),
+      underFive: pileItems.filter(i => (parseMinutes(i.readTime) ?? Number.POSITIVE_INFINITY) <= 5).length,
+      upNext: head ? {
+        title: head.title,
+        meta: [
+          headMins != null ? `${headMins} min` : null,
+          q.items.length > 1 ? `plus ${q.items.length - 1} more` : null,
+        ].filter(Boolean).join(' · '),
+      } : null,
+      cleanupCount: staleCandidates(pileItems).length,
+    };
+  }, [pileItems]);
   // Shelves, so an article filed from the reading list can be dropped straight
   // onto one without a detour through the Library.
   const { folders: readingFolders, createFolder: createReadingFolder, upsertFolder: upsertReadingFolder, reloadFolders } = useReadingFolders(accessToken);
@@ -1397,7 +1421,8 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 the whole account's, and the panel handles its own empty state
                 (which is the one that offers to fix it). */}
             {rssOn && (
-              <>
+              <div className={styles.feedWithRail}>
+              <div className={styles.feedCol}>
                 {/* The feed's face: date, greeting, and the progress rule that
                     stays pinned under the shell bar while the river scrolls. */}
                 <FeedMasthead name={profile?.firstName ?? null} />
@@ -1428,7 +1453,19 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                   onOpenReadingList={() => setRlOpenRequest(n => n + 1)}
                   readingCount={pileCount}
               />
-              </>
+              </div>
+
+              {/* §4.1's right rail: the pile at a glance beside the river.
+                  Hidden by the grid below 1000px; every press opens the room. */}
+              <TodayPileRail
+                count={pileCount}
+                minutesLabel={pileRail.minutesLabel}
+                underFive={pileRail.underFive}
+                upNext={pileRail.upNext}
+                cleanupCount={pileRail.cleanupCount}
+                onOpenRoom={() => setRlOpenRequest(n => n + 1)}
+              />
+              </div>
             )}
           </div>
         )}
