@@ -14,9 +14,12 @@
      33px next to their 32 - and on a phone, where the iOS focus-zoom rule
      forces the input to 16px, at 36 next to their 40. */
   min-height: var(--ctl-h);
-  background: color-mix(in oklab, var(--surface2) 85%, transparent);
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  /* The board's field is a tinted recess, not a bordered pill: the chip tint
+     reads as "pressed into the bar" where a border reads as a card floating
+     in it, and the corners are the app's rectangular radius, not a stadium. */
+  background: var(--chip-bg);
+  border: none;
+  border-radius: 12px;
   padding: 0 14px;
   transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
 }
@@ -158,53 +161,35 @@
   position: relative;
   flex: 1;
   min-width: 0;
+  /* A row, so the "/" key cap sits at the field's right edge instead of
+     wrapping under the input the way a block flow put it. */
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .inputWrap .input {
   width: 100%;
 }
 
-.hint {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  pointer-events: none;
+/* The "/" key cap at the field's right edge: a small bordered square with the
+   key's name in it, the way every keyboard-shortcut drawing shows one. It is
+   decoration - the press itself is wired in the component. */
+.slashKey {
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in oklab, var(--text) 18%, transparent);
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--surface) 60%, transparent);
   color: var(--muted);
   font-family: 'Inter', sans-serif;
-  font-size: 16px;
-  white-space: nowrap;
-  overflow: hidden;
-  perspective: 500px;
-}
-
-.charIn,
-.charOut {
-  display: inline-block;
-  backface-visibility: hidden;
-  will-change: transform, opacity;
-}
-
-.charIn {
-  animation: hintFlipIn 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.charOut {
-  animation: hintFlipOut 0.3s cubic-bezier(0.5, 0, 0.8, 0.4) both;
-}
-
-@keyframes hintFlipIn {
-  from { opacity: 0; transform: rotateX(-90deg) translateY(4px); }
-  to   { opacity: 1; transform: none; }
-}
-
-@keyframes hintFlipOut {
-  from { opacity: 1; transform: none; }
-  to   { opacity: 0; transform: rotateX(90deg) translateY(-4px); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .charIn, .charOut { animation-duration: 0.01s; }
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
 }
 
 .tagHit {

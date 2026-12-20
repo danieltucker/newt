@@ -92,9 +92,12 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 16px 12px 12px;
+  /* Hugged to the top edge the way the board draws it, and a whisper of the
+     surface over the gradient: a different material from the post cards, at
+     the same level as everything else - a zone, not an elevation. */
+  padding: 10px 12px 12px;
   border-right: 1px solid var(--border);
-  background: transparent;
+  background: color-mix(in oklab, var(--surface) 34%, transparent);
 }
 
 /* Separates the reading list from the bookmarks panel above it - when there is

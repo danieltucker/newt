@@ -1018,6 +1018,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
         readingCount={pileCount}
         me={meForRail}
         onOpenProfile={() => onViewProfile?.(username)}
+        onOpenSettings={() => navigate(SETTINGS_PATH)}
         onOpenAdmin={() => navigate(ADMIN_PATH)}
         onNavigated={close}
         treeLabel="Favorites"

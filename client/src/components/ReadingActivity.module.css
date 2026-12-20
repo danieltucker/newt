@@ -1,19 +1,26 @@
-/* The month strip and its walk-back modal. Cell size is a custom property so
-   the same component serves the header slot and the narrow rail card; the card
-   background belongs to whoever places it (the profile wraps both in its rail
-   card), so nothing here paints a surface of its own. */
+/* The contribution strip and its year modal. Cell size is a custom property:
+   the card runs small cells, the modal runs big ones, and nothing else about
+   the two drawings differs. The card carries no surface of its own - whoever
+   places it (the profile's rail card) owns the background. */
 
 .root {
-  --ra-cell: 28px;
+  --ra-cell: 12px;
 }
 
 .compact {
-  --ra-cell: 24px;
+  /* The board's rail cells are small squares, not buttons: eight pixels is
+     the size that lets half a year live inside a 295px card. */
+  --ra-cell: 8px;
+}
+
+.compact .monthRow,
+.compact .rows {
+  gap: 2px;
 }
 
 .head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
 }
@@ -26,89 +33,90 @@
   color: var(--text);
 }
 
-.legend {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.rangeLabel {
   font-size: 11px;
   color: var(--muted);
 }
 
-.legendCell {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-}
-
-/* The month, as the door to the modal: a quiet button wearing the month's
-   name, because "click the grid" is a gesture nobody knows to try. */
-.monthButton {
-  margin-top: 8px;
+/* The grid, as one press: the card's whole question is "what did I read",
+   and the answer to "which months" lives one press deeper. */
+.gridButton {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 0;
   border: none;
   background: none;
-  padding: 2px 0;
-  font-family: 'Inter', sans-serif;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--accent);
   cursor: pointer;
+  text-align: left;
 }
 
-.monthButton:hover { text-decoration: underline; }
+.gridButton:hover .cell:not(.cellOutside) {
+  outline: 1px solid color-mix(in oklab, var(--accent) 45%, transparent);
+}
 
-.weekHeads {
+/* Half a year of week columns is wider than a narrow card: the wrapper takes
+   the scroll so the grid never spills across the card's edge, and the
+   scrollbar stays out of sight until a thumb asks for it. */
+.gridScroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.gridScroll::-webkit-scrollbar { display: none; }
+
+.monthRow {
   display: grid;
-  grid-template-columns: repeat(7, var(--ra-cell));
   gap: 3px;
-  margin-top: 10px;
+  margin-bottom: 4px;
 }
 
-.weekHeads span {
-  font-size: 9px;
+.monthLabel {
+  font-size: 9.5px;
   font-weight: 500;
   color: var(--muted);
-  text-align: center;
+  white-space: nowrap;
+  overflow: visible;
 }
 
-.grid {
+.rows {
   display: grid;
   gap: 3px;
-  margin-top: 3px;
 }
 
 .cell {
   width: var(--ra-cell);
   height: var(--ra-cell);
-  border-radius: 6px;
-  border: none;
-  padding: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
+  border-radius: 3px;
   background: var(--activity-0);
-  cursor: pointer;
 }
 
-button.cell:hover {
-  outline: 2px solid color-mix(in oklab, var(--accent) 60%, transparent);
-  outline-offset: 0;
+.cellOutside {
+  background: transparent;
 }
 
-.cellBlank { cursor: default; background: transparent; }
-.cellFuture { cursor: default; background: var(--activity-0); opacity: 0.45; }
-
-/* The day number rides the cell's bottom-right corner, small and half-toned -
-   it has to survive all five ramp steps in both themes, so it takes the text
-   colour at a distance rather than a fixed ink. */
-.dayNum {
-  font-size: 9px;
-  font-weight: 600;
-  line-height: 1;
-  padding: 0 3px 2px 0;
-  color: color-mix(in oklab, var(--text) 62%, transparent);
+.legendRow {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
 }
 
-/* The honest sentence, screen-reader and tooltip territory. */
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.legendCell {
+  width: 9px;
+  height: 9px;
+  border-radius: 2.5px;
+}
+
+/* The honest sentence: screen-reader and tooltip territory. */
 .summary {
   position: absolute;
   width: 1px;
@@ -124,10 +132,9 @@ button.cell:hover {
   color: var(--muted);
 }
 
-/* ── The modal ──
-   Same cells, roomier, with the month's name and the walk controls above.
-   Backwards has no end; forwards stops at the present, because there is no
-   data past it to show. */
+/* ── The year modal ──
+   Same drawing, roomier cells, and the arrows the "larger periods" ask is
+   made of. Left/right keys walk the years too, once focus is in the dialog. */
 .backdrop {
   position: fixed;
   inset: 0;
@@ -140,10 +147,12 @@ button.cell:hover {
 }
 
 .modal {
-  --ra-cell: 34px;
-  width: min(420px, 100%);
-  max-height: min(86vh, 640px);
-  overflow-y: auto;
+  /* 14px with a 2px gutter is the most a year of week columns can take
+     inside the dialog without a hidden scroll hiding the interesting end. */
+  --ra-cell: 14px;
+  width: min(940px, 100%);
+  max-height: min(88vh, 760px);
+  overflow: auto;
   border-radius: 20px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -155,7 +164,7 @@ button.cell:hover {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .modalTitle {
@@ -166,10 +175,13 @@ button.cell:hover {
   color: var(--text);
 }
 
-.modalMonth {
+.modalYear {
   margin-top: 2px;
-  font-size: 13px;
-  color: var(--muted);
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 26px;
+  font-weight: 500;
+  color: var(--accent);
+  line-height: 1;
 }
 
 .modalNav {
@@ -206,10 +218,13 @@ button.cell:hover {
 
 .navClose:hover { color: var(--text); }
 
-.gridModal { margin-top: 6px; }
+.modalGrid { overflow-x: auto; padding-bottom: 4px; }
+
+.modalGrid .monthRow,
+.modalGrid .rows { gap: 2px; }
 
 .modalTotal {
-  margin: 14px 0 0;
+  margin: 16px 0 0;
   font-size: 13px;
   color: var(--muted);
 }

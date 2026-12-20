@@ -63,7 +63,9 @@
   /* The background - gradient, or an uploaded image over it - is inline, since
      it is per-profile. Everything about how tall it is lives here. */
   position: relative;
-  min-height: 196px;
+  /* The board's band is about 165px at this width; 196 pushed the name, the
+     chips and the tabs a hand's-width lower than the drawing has them. */
+  min-height: 168px;
   display: flex;
   align-items: flex-end;
   padding: 0 22px 16px;
@@ -92,7 +94,7 @@
 .headerBody {
   /* Small, because the cover's own padding already sets the avatar off the
      name. The gap here is what separates the banner from the text under it. */
-  padding: 14px 22px 20px;
+  padding: 12px 20px 16px;
 }
 
 /* Stacks above .coverScrim, which is a positioned sibling and would otherwise
@@ -773,7 +775,9 @@
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--accent);
+  /* The board sets the post label in ember - the one warm thing on a card of
+     cool type. Fern here read as metadata; ember reads as the label. */
+  color: var(--ember-text);
 }
 
 .postTitle {
