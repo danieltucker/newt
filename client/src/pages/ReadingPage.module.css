@@ -334,3 +334,62 @@
 }
 
 .doneUndo:hover { color: var(--text); background: color-mix(in oklab, var(--text) 8%, transparent); }
+
+/* ── The post-done toast ──
+   Sits at the foot of the column while it lives, clearing the phone tab bar on
+   small screens; one press away from being undone. */
+.toast {
+  position: sticky;
+  bottom: 20px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+}
+
+@media (max-width: 700px) {
+  .toast { bottom: 84px; }
+}
+
+.toastText {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.toastTitle {
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 320px;
+}
+
+.toastUndo {
+  flex: none;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+
+.toastUndo:hover { text-decoration: underline; }
+
+/* The key legend is for a keyboard. On a phone there is none to press: the
+   card's own footnote already says the flick does the same work. */
+@media (max-width: 700px) {
+  .keysCard { display: none; }
+}

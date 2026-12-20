@@ -42,6 +42,13 @@ export function useReadingList(accessToken: string | null) {
     setItems(prev => prev.map(i => i.id === id ? updated : i));
   }, []);
 
+  // "I opened this one." The server keeps only the first stamp and refuses to
+  // move it back, so a late or repeated call changes nothing - which makes this
+  // safe to fire from anywhere an article opens without tracking what came of it.
+  const markOpened = useCallback(async (id: string) => {
+    try { await apiPost(`/api/v1/reading-list/${id}/opened`, {}); } catch { /* a lost stamp costs a streak square, not data */ }
+  }, []);
+
   // Library moves/removes update state first (so the UI can animate the change
   // synchronously) and reconcile with the server behind the scenes
   const setInLibrary = useCallback(async (id: string, inLibrary: boolean) => {
@@ -157,7 +164,7 @@ export function useReadingList(accessToken: string | null) {
   // and archives from a phone, a second window, or the Library tab on its own
   // profile. Exposed so a surface that is about to show the list can ask for
   // the current one first - see onRefresh in ReadingList.
-  return { items, saveItem, updateItem, setInLibrary, moveToFolder, clearFolder, archiveItem, removeItem, restoreItem, reloadReadingList: load };
+  return { items, saveItem, updateItem, setInLibrary, markOpened, moveToFolder, clearFolder, archiveItem, removeItem, restoreItem, reloadReadingList: load };
 }
 
 /**

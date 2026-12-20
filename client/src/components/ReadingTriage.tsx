@@ -92,7 +92,6 @@ export function UpNextCard({ item, onArchive, onOpen, onDone }: {
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    try { (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId); } catch { /* older engines */ }
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: 'none' };
     moved.current = false;
   };
@@ -102,7 +101,15 @@ export function UpNextCard({ item, onArchive, onOpen, onDone }: {
     const mx = e.clientX - d.x;
     const my = e.clientY - d.y;
     if (d.axis === 'none') {
-      if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my)) { d.axis = 'x'; setDragging(true); }
+      if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my)) {
+        d.axis = 'x';
+        setDragging(true);
+        // Capture only once the gesture has committed sideways. Capturing on
+        // pointerdown instead retargets every later event - up and the click it
+        // implies - to this container, which silently swallows presses meant
+        // for the buttons underneath: Done and Remove stopped firing outright.
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* older engines */ }
+      }
       else if (Math.abs(my) > 10) { drag.current = null; return; }
     }
     if (d.axis === 'x') {
@@ -238,14 +245,20 @@ export function CleanupCard({ items, run }: {
   const count = items.length;
 
   // Escape closes the sheet while it is being read; once a run is underway the
-  // sheet stays until it finishes.
+  // sheet stays until it finishes. The page behind holds still too, the same as
+  // under the article reader - a scrolled-under list makes the Keeps hard to aim.
   useEffect(() => {
     if (phase !== 'reviewing') return;
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') { e.stopPropagation(); setPhase('idle'); setKept(new Set()); setExpanded(false); }
     }
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+    };
   }, [phase]);
 
   if (count <= 0) return null;
