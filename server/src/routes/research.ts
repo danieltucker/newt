@@ -575,6 +575,19 @@ router.post('/threads/:id/messages', researchLimiter, async (req: AuthRequest, r
   // thread opened weeks later. The search cannot be re-run to rebuild them: it
   // ranks a river that has moved on, and some of what was read has aged out of
   // the feed since.
+  // What the turn did, said as it happens: the board shows the retrieval as
+  // checkmarked notes while Newt writes, and the counts are the real ones.
+  if (feedHits.length > 0) {
+    sse.send('progress', {
+      text: `Looked through ${feedHits.length} article${feedHits.length === 1 ? '' : 's'} from your feeds`,
+    });
+  }
+  if (savedHits.length > 0) {
+    sse.send('progress', {
+      text: `Read ${savedHits.length} more from your reading list`,
+    });
+  }
+
   const sources: SourceJson[] = (savedAsSources ? savedHits : feedHits).map(h => ({
     title: h.title, url: h.url, source: h.source,
     pubDate: 'pubDate' in h ? h.pubDate : h.savedAt,

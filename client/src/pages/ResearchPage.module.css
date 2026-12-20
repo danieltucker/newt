@@ -2333,19 +2333,26 @@ button.refChipTitle:hover { color: var(--accent); }
    The number is the door: pressing it opens the source the rail lists under
    that number, so a claim in the answer is one press from its evidence. */
 .citeSup button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
   border: none;
-  background: none;
-  padding: 0 1px;
-  cursor: pointer;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
   color: var(--accent);
   font: inherit;
-  font-size: 0.72em;
+  font-size: 0.68em;
   font-weight: 700;
   line-height: 1;
-  vertical-align: super;
+  cursor: pointer;
+  vertical-align: 0.15em;
+  margin: 0 1px;
 }
 
-.citeSup button:hover { text-decoration: underline; }
+.citeSup button:hover { background: color-mix(in oklab, var(--accent) 24%, transparent); }
 
 /* The hairline between the standing scopes and the reader's folders. */
 .scopeSep {
@@ -2398,3 +2405,32 @@ button.refChipTitle:hover { color: var(--accent); }
   letter-spacing: normal;
   font-size: 12px;
 }
+
+/* ── The retrieval notes, as the board shows them ──
+   Checkmarked lines above the words while Newt writes: what it looked through
+   and read, in the real counts, so the pause is explained. */
+.writingTag {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.progressList {
+  list-style: none;
+  margin: 2px 0 6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.progressRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.progressRow svg { color: var(--accent); flex: none; }
