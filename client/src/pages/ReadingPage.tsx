@@ -163,6 +163,11 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      // The keys triage the pile. While a shelf is lit or the done side of the
+      // tallies is showing, there is no card in front of the reader to act on -
+      // an E pressed over a shelf list would quietly mark some invisible pile
+      // item instead, which is worse than nothing answering.
+      if (shelf !== 'pile' || mode !== 'read') return;
       if (!upNextKeyed) return;
       const k = e.key.toLowerCase();
       if (k === 'j') { setPointer(p => Math.min(p + 1, Math.max(0, ordered.length - 1))); }
@@ -175,7 +180,7 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [upNextKeyed, ordered.length, markDone, markOpened, archiveItem, onOpenArticle]);
+  }, [upNextKeyed, ordered.length, markDone, markOpened, archiveItem, onOpenArticle, shelf, mode]);
 
   const upNext = upNextKeyed;
 
