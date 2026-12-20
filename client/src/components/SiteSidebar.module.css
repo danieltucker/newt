@@ -19,143 +19,14 @@
   margin-bottom: 6px;
 }
 
-.pinGrid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-
-
-.pinTileWrap {
-  position: relative;
-}
-
-/* Anchor the ··· menu to the tile's own top-right corner (not the normal flow
-   after it, which lands on the content below and is impossible to hit). */
-.pinTileWrap .menuWrap {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  z-index: 3;
-}
-
-.pinTileWrap:hover .menuWrap {
-  opacity: 1;
-}
-
 /* The bookmark's own colour washes the whole tile, not just the plate behind
    its icon. A tinted square inside a grey box made every pin read as the same
    grey card with a different sticker on it; tinting the card is what turns a
    row of pins into a row of *these particular* sites. Same button vocabulary as
    everything else - matched border, lift, depth - with --tile-tint as the
    parameter, set from the bookmark in PinnedTile. */
-.pinTile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 6px 8px;
-  border-radius: 12px;
-  border: 1px solid color-mix(in oklab, var(--tile-tint, var(--accent)) 24%, var(--border));
-  background: linear-gradient(
-    165deg,
-    color-mix(in oklab, var(--tile-tint, var(--accent)) 14%, var(--surface2)),
-    color-mix(in oklab, var(--tile-tint, var(--accent)) 7%, var(--surface2))
-  );
-  cursor: pointer;
-  text-decoration: none;
-  transition:
-    background 0.18s ease,
-    border-color 0.16s ease,
-    transform 0.22s var(--ease-settle),
-    box-shadow 0.22s ease;
-}
-
-/* Lifts toward the pointer, the tint deepening and the border coming up to meet
-   it - so a tile reads as something sitting on the rail rather than printed
-   into it. */
-.pinTile:hover {
-  border-color: color-mix(in oklab, var(--tile-tint, var(--accent)) 55%, transparent);
-  background: linear-gradient(
-    165deg,
-    color-mix(in oklab, var(--tile-tint, var(--accent)) 22%, var(--surface2)),
-    color-mix(in oklab, var(--tile-tint, var(--accent)) 12%, var(--surface2))
-  );
-  transform: translateY(-2px);
-  box-shadow:
-    var(--lift-shadow),
-    0 2px 12px color-mix(in oklab, var(--tile-tint, var(--accent)) 22%, transparent);
-}
-
-.pinTile:active {
-  transform: translateY(0) scale(0.97);
-  box-shadow: none;
-}
 
 @media (prefers-reduced-motion: reduce) {
-  .pinTile:hover { transform: none; }
-}
-
-/* No background of its own any more - the tile carries the tint now. */
-.pinFaviconWrap {
-  position: relative;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-
-.pinFavicon {
-  width: 20px;
-  height: 20px;
-  object-fit: contain;
-  position: absolute;
-  inset: 0;
-  margin: auto;
-}
-
-.pinMonogram {
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.pinName {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--muted);
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: center;
-}
-
-/* The ··· that overlays a pin tile's corner. --ctl-h-sm, the same tier as the
-   folder rows' trigger below - the two are the same control in two places and
-   were 20px and 24px, then 28 and 32 on touch. */
-.pinMenuTrigger {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--ctl-h-sm);
-  height: var(--ctl-h-sm);
-  border-radius: 7px;
-  border: none;
-  background: color-mix(in oklab, var(--surface) 78%, transparent);
-  color: var(--text);
-  font-size: 12px;
-  letter-spacing: 1px;
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s;
-}
-
-.pinMenuTrigger:hover {
-  background: var(--border);
-  color: var(--text);
 }
 
 .pinDragOverlay {
@@ -416,7 +287,6 @@
 
 .folderItem.active .folderName { color: var(--accent); }
 
-
 /* The row left behind while the DragOverlay copy rides the cursor. Belt and
    braces on the transition: dnd-kit hands the *active* item no inline
    transition, so anything the stylesheet has to say about one would apply to
@@ -503,13 +373,6 @@
   background: color-mix(in oklab, var(--danger) 8%, var(--surface2));
 }
 
-.sidebarFooter {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 8px;
-}
-
 .newFolder {
   display: flex;
   align-items: center;
@@ -576,25 +439,6 @@
   transition: opacity 0.12s;
 }
 
-.pinTile {
-  position: relative;
-}
-
-.tileCount {
-  position: absolute;
-  top: 5px;
-  left: 6px;
-  min-width: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
-  font-size: 10.5px;
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  color: var(--text);
-  background: color-mix(in oklab, var(--tile-tint, var(--accent)) 30%, var(--surface));
-}
-
 .favoritesHint {
   margin: 0 0 8px;
   padding: 10px 11px;
@@ -631,23 +475,6 @@
   color: var(--muted);
 }
 
-.footerLink {
-  align-self: flex-start;
-  padding: 2px 4px;
-  border: none;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 12px;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
-.footerLink:hover {
-  color: var(--accent);
-}
-
 /* ── Responsive ──
    At this width the rail has moved into the shell bar's hamburger (RAIL_NARROW
    in ShellBar.tsx), which is a vertical dropdown - so the list keeps exactly
@@ -660,10 +487,6 @@
     opacity: 1;
   }
 
-  /* The pin grid gets a little tighter inside the dropdown's narrower column. */
-  .pinGrid {
-    gap: 5px;
-  }
 }
 
 /* ── Touch ──
@@ -672,19 +495,11 @@
    11-13px labels on 20px favicons, with a ··· trigger at 20px square.
 
    Last in the file so it outranks the width block above, which touches
-   .menuWrap and .pinGrid too. */
+   .menuWrap too. */
 @media (hover: none) {
-  .pinTile { padding: 12px 6px 10px; }
-  .pinFaviconWrap { width: 38px; height: 38px; }
-  .pinFavicon { width: 24px; height: 24px; }
-  .pinMonogram { font-size: 16px; }
-  .pinName { font-size: 12.5px; }
-
-  /* Both ··· triggers measure --ctl-h-sm and have already grown; only the glyph
+  /* The ··· trigger measures --ctl-h-sm and has already grown; only the glyph
      inside needs scaling with them. */
-  .pinMenuTrigger,
   .menuTrigger { font-size: 16px; }
-
 
   .inlineFaviconWrap { width: 24px; height: 24px; }
   .inlineMonogram { font-size: 12px; }

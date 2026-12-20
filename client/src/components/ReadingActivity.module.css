@@ -1,16 +1,14 @@
-/* The activity grid's furniture. Cell size is a custom property so the same
-   component serves the wide header slot and the narrow rail card by swapping
-   one number; everything else - five ramp steps, a quiet head, tooltips left
-   to the browser - stays identical between the two. */
+/* The month strip and its walk-back modal. Cell size is a custom property so
+   the same component serves the header slot and the narrow rail card; the card
+   background belongs to whoever places it (the profile wraps both in its rail
+   card), so nothing here paints a surface of its own. */
 
 .root {
-  --ra-cell: 11px;
-  margin-top: 18px;
+  --ra-cell: 28px;
 }
 
 .compact {
-  --ra-cell: 9px;
-  margin-top: 0;
+  --ra-cell: 24px;
 }
 
 .head {
@@ -18,7 +16,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 8px;
 }
 
 .title {
@@ -43,8 +40,75 @@
   border-radius: 3px;
 }
 
-/* The honest sentence (§4.7): totals and range, visible to anyone who needs
-   them said, and hidden from the visual layout entirely. */
+/* The month, as the door to the modal: a quiet button wearing the month's
+   name, because "click the grid" is a gesture nobody knows to try. */
+.monthButton {
+  margin-top: 8px;
+  border: none;
+  background: none;
+  padding: 2px 0;
+  font-family: 'Inter', sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.monthButton:hover { text-decoration: underline; }
+
+.weekHeads {
+  display: grid;
+  grid-template-columns: repeat(7, var(--ra-cell));
+  gap: 3px;
+  margin-top: 10px;
+}
+
+.weekHeads span {
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: center;
+}
+
+.grid {
+  display: grid;
+  gap: 3px;
+  margin-top: 3px;
+}
+
+.cell {
+  width: var(--ra-cell);
+  height: var(--ra-cell);
+  border-radius: 6px;
+  border: none;
+  padding: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  background: var(--activity-0);
+  cursor: pointer;
+}
+
+button.cell:hover {
+  outline: 2px solid color-mix(in oklab, var(--accent) 60%, transparent);
+  outline-offset: 0;
+}
+
+.cellBlank { cursor: default; background: transparent; }
+.cellFuture { cursor: default; background: var(--activity-0); opacity: 0.45; }
+
+/* The day number rides the cell's bottom-right corner, small and half-toned -
+   it has to survive all five ramp steps in both themes, so it takes the text
+   colour at a distance rather than a fixed ink. */
+.dayNum {
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 0 3px 2px 0;
+  color: color-mix(in oklab, var(--text) 62%, transparent);
+}
+
+/* The honest sentence, screen-reader and tooltip territory. */
 .summary {
   position: absolute;
   width: 1px;
@@ -54,23 +118,104 @@
   white-space: nowrap;
 }
 
-.grid {
-  display: grid;
-  grid-template-rows: repeat(7, var(--ra-cell));
-  grid-auto-flow: column;
-  gap: 3px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: thin;
+.failed {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--muted);
 }
 
-.cell {
-  width: var(--ra-cell);
-  height: var(--ra-cell);
-  border-radius: 3px;
+/* ── The modal ──
+   Same cells, roomier, with the month's name and the walk controls above.
+   Backwards has no end; forwards stops at the present, because there is no
+   data past it to show. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
 }
 
-.cell:hover {
-  outline: 1.5px solid color-mix(in oklab, var(--accent) 60%, transparent);
-  outline-offset: 0;
+.modal {
+  --ra-cell: 34px;
+  width: min(420px, 100%);
+  max-height: min(86vh, 640px);
+  overflow-y: auto;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 22px;
+}
+
+.modalHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.modalTitle {
+  margin: 0;
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 600;
+  font-size: 18px;
+  color: var(--text);
+}
+
+.modalMonth {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.modalNav {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.navBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.navBtn:hover:not(:disabled) { border-color: color-mix(in oklab, var(--text) 35%, transparent); }
+.navBtn:disabled { opacity: 0.4; cursor: default; }
+
+.navClose {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.navClose:hover { color: var(--text); }
+
+.gridModal { margin-top: 6px; }
+
+.modalTotal {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.modalLoading, .modalError {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--muted);
 }

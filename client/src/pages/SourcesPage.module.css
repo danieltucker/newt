@@ -209,3 +209,28 @@
 @media (prefers-reduced-motion: reduce) {
   .caret { transition: none; }
 }
+/* The two doors side by side: adding is the press, importing is the quiet
+   one beside it - the pair the sidebar's foot used to carry. */
+.actionsRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 28px;
+  flex-wrap: wrap;
+}
+
+.importBtn {
+  min-height: 44px;
+  padding: 0 14px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-family: 'Inter', sans-serif;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.importBtn:hover { color: var(--text); }
+
+.actionsRow .addBtn { margin-top: 0; }

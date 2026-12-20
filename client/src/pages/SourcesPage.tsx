@@ -32,6 +32,8 @@ interface Props {
   onToggleFavorite: (subscriptionId: string, favorite: boolean) => Promise<void> | void;
   /** Opens the manager behind "+ Add a source". */
   onAddSource: () => void;
+  /** Opens the OPML importer - the door the sidebar's foot used to carry. */
+  onImportOpml: () => void;
 }
 
 /** 100 becomes 99+, like every other counter in the app. */
@@ -87,7 +89,7 @@ function SiteRow({ s, onOpen, onToggleFavorite }: {
 }
 
 export default function SourcesPage({
-  subscriptions, folders, loaded, failed, onRetryFeeds, onOpenSite, onToggleFavorite, onAddSource,
+  subscriptions, folders, loaded, failed, onRetryFeeds, onOpenSite, onToggleFavorite, onAddSource, onImportOpml,
 }: Props) {
   const [query, setQuery] = useState('');
   // Which folder groups are open. Collapsed by default - the board shows the
@@ -218,9 +220,14 @@ export default function SourcesPage({
         </>
       )}
 
-      <button type="button" className={styles.addBtn} onClick={onAddSource}>
-        + Add a source
-      </button>
+      <div className={styles.actionsRow}>
+        <button type="button" className={styles.addBtn} onClick={onAddSource}>
+          + Add a source
+        </button>
+        <button type="button" className={styles.importBtn} onClick={onImportOpml}>
+          Import OPML
+        </button>
+      </div>
     </div>
   );
 }

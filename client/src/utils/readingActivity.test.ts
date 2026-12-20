@@ -1,93 +1,103 @@
 import { describe, it, expect } from 'vitest';
-import { buildActivityWeeks, activitySummaryText, type ActivityDay } from './readingActivity';
+import {
+  buildMonthGrid, monthRange, monthKeyOf, monthLabel, shiftMonth,
+  activitySummaryText, type ActivityDay,
+} from './readingActivity';
 
-// A fixed "now": Wednesday 23 December 2026. Week math is anchored to this so
-// the tests assert calendar facts, not run-day accidents.
-const NOW = new Date(2026, 11, 23, 14, 0);
+// A fixed "today": 15 December 2026. Month math is anchored to this so the
+// tests assert calendar facts, not run-day accidents.
+const TODAY = '2026-12-15';
 
-describe('buildActivityWeeks', () => {
-  it('ends with the week holding today, Sundays first, square cells', () => {
-    const grid = buildActivityWeeks([], NOW, 4);
-    expect(grid.weeks).toHaveLength(4);
-    for (const week of grid.weeks) expect(week).toHaveLength(7);
-    // Today is Wednesday: row 3 sits in the final column.
-    const lastCol = grid.weeks[grid.weeks.length - 1];
-    const todayCell = lastCol.find(c => c.date === '2026-12-23');
-    expect(todayCell?.row).toBe(3);
-    expect(todayCell?.count).toBe(0);
+describe('monthRange / monthKeyOf / shiftMonth', () => {
+  it('bounds a month inclusively, leap February included', () => {
+    expect(monthRange(2026, 11)).toEqual({ from: '2026-12-01', to: '2026-12-31' });
+    expect(monthRange(2024, 1).to).toBe('2024-02-29'); // 2024 is a leap year
+    expect(monthRange(2026, 1).to).toBe('2026-02-28');
   });
 
-  it('pads the current week with null future cells and counts nothing on them', () => {
-    const grid = buildActivityWeeks([{ date: '2026-12-23', count: 2 }], NOW, 3);
-    const lastCol = grid.weeks[grid.weeks.length - 1];
-    const afterToday = lastCol.filter(c => c.row > 3);
-    expect(afterToday.every(c => c.date === null && c.count === 0 && c.level === 0)).toBe(true);
-    expect(grid.total).toBe(2);
+  it('steps months across year boundaries in both directions', () => {
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12');
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01');
+    expect(monthKeyOf(2026, 11)).toBe('2026-12');
+    expect(monthLabel(2026, 11)).toBe('December 2026');
+  });
+});
+
+describe('buildMonthGrid', () => {
+  it('lays December 2026 out Tuesday-first with blanks, 31 days', () => {
+    // 1 Dec 2026 was a Tuesday: two leading blanks, then the month. The tail
+    // days are past the fixed "today", so they arrive as future blanks.
+    const grid = buildMonthGrid([], '2026-12', TODAY);
+    expect(grid.leadBlanks).toBe(2);
+    expect(grid.cells).toHaveLength(2 + 31);
+    expect(grid.cells[2]).toMatchObject({ date: '2026-12-01', day: 1, level: 0 });
+    expect(grid.cells[grid.cells.length - 1]).toMatchObject({ day: 31, date: null, future: true });
+  });
+
+  it('marks days after today as future blanks, never data', () => {
+    const grid = buildMonthGrid([{ date: '2026-12-20', count: 5 }], '2026-12', TODAY);
+    const twentieth = grid.cells.find(c => c.day === 20);
+    expect(twentieth).toMatchObject({ date: null, count: 0, level: 0, future: true });
+    expect(grid.total).toBe(0);
+    expect(grid.activeDays).toBe(0);
+  });
+
+  it('counts only days inside the viewed month', () => {
+    const grid = buildMonthGrid([
+      { date: '2026-11-30', count: 9 }, // last month: not this grid's business
+      { date: '2026-12-10', count: 3 },
+    ], '2026-12', TODAY);
+    expect(grid.total).toBe(3);
     expect(grid.activeDays).toBe(1);
-    expect(grid.peak).toBe(2);
+    expect(grid.peak).toBe(3);
   });
 
-  it('maps day keys onto their weekday rows across a month boundary', () => {
-    // 2026-11-29 was a Sunday; 2026-12-01 a Tuesday.
-    const grid = buildActivityWeeks([
-      { date: '2026-11-29', count: 1 },
-      { date: '2026-12-01', count: 3 },
-    ], NOW, 6);
-    const all = grid.weeks.flat();
-    expect(all.find(c => c.date === '2026-11-29')?.row).toBe(0);
-    expect(all.find(c => c.date === '2026-12-01')?.row).toBe(2);
-  });
-
-  it('ignores malformed and non-positive rows without throwing', () => {
-    const grid = buildActivityWeeks([
-      { date: 'not-a-date', count: 5 },
-      { date: '2026-12-20', count: 0 },
-      { date: '2026-12-20', count: -3 },
-      { date: '2026-12-21', count: 2 },
-    ], NOW, 3);
-    expect(grid.total).toBe(2);
-    expect(grid.activeDays).toBe(1);
-  });
-
-  it('ramps relative to the reader peak, keeping tiny maxima distinguishable', () => {
+  it('ramps relative to the month peak, keeping tiny maxima distinguishable', () => {
     const days: ActivityDay[] = [
-      { date: '2026-12-20', count: 1 },   // one read that whole window
-      { date: '2026-12-21', count: 1 },
-      { date: '2026-12-22', count: 8 },   // the peak day
+      { date: '2026-12-05', count: 1 },
+      { date: '2026-12-06', count: 8 },
     ];
-    const levels = (d: string) =>
-      buildActivityWeeks(days, NOW, 3).weeks.flat().find(c => c.date === d)?.level;
-    // peak 8 -> cuts at 2/4/6: a lone read is step 1, half-peak step 3, peak step 4.
-    expect(levels('2026-12-20')).toBe(1);
-    expect(levels('2026-12-21')).toBe(1);
-    expect(levels('2026-12-22')).toBe(4);
+    const grid = buildMonthGrid(days, '2026-12', TODAY);
+    const levelOf = (day: number) => grid.cells.find(c => c.day === day)?.level;
+    // peak 8 -> cuts at 2/4/6: the lone read is step 1, the peak step 4.
+    expect(levelOf(5)).toBe(1);
+    expect(levelOf(6)).toBe(4);
   });
 
   it('never lets two steps collide when the peak is small', () => {
-    // Peak 2 -> naive quarters would be 1/1/2; the enforced minimum keeps
-    // 1 < 2 < ... distinct instead of painting the same shade twice.
-    const grid = buildActivityWeeks([
-      { date: '2026-12-20', count: 1 },
-      { date: '2026-12-21', count: 2 },
-    ], NOW, 3);
-    const byDate = Object.fromEntries(grid.weeks.flat().map(c => [c.date, c.level]));
-    expect(byDate['2026-12-20']).toBeLessThan(byDate['2026-12-21'] as number);
+    const grid = buildMonthGrid([
+      { date: '2026-12-05', count: 1 },
+      { date: '2026-12-06', count: 2 },
+    ], '2026-12', TODAY);
+    const levelOf = (day: number) => grid.cells.find(c => c.day === day)?.level as number;
+    expect(levelOf(5)).toBeLessThan(levelOf(6));
+  });
+
+  it('ignores malformed rows without throwing', () => {
+    const grid = buildMonthGrid([
+      { date: 'not-a-date', count: 5 },
+      { date: '2026-12-10', count: 0 },
+      { date: '2026-12-10', count: -3 },
+      { date: '2026-12-11', count: 2 },
+    ], '2026-12', TODAY);
+    expect(grid.total).toBe(2);
+    expect(grid.activeDays).toBe(1);
   });
 });
 
 describe('activitySummaryText', () => {
-  it('counts an empty history in its own words', () => {
-    const empty = buildActivityWeeks([], NOW, 22);
-    expect(activitySummaryText(empty, '22 weeks')).toMatch(/No articles opened/);
+  it('counts an empty month in its own words', () => {
+    const empty = buildMonthGrid([], '2026-12', TODAY);
+    expect(activitySummaryText(empty, 'December 2026')).toMatch(/Nothing read in December 2026/);
   });
 
-  it('names totals, days and the busiest day - the honest range (§4.7)', () => {
-    const grid = buildActivityWeeks([
-      { date: '2026-12-20', count: 4 },
-      { date: '2026-12-21', count: 2 },
-      { date: '2026-12-22', count: 1 },
-    ], NOW, 22);
-    const text = activitySummaryText(grid, '22 weeks');
+  it('names totals, days and the busiest day - the honest range', () => {
+    const grid = buildMonthGrid([
+      { date: '2026-12-10', count: 4 },
+      { date: '2026-12-11', count: 2 },
+      { date: '2026-12-12', count: 1 },
+    ], '2026-12', TODAY);
+    const text = activitySummaryText(grid, 'December 2026');
     expect(text).toContain('7 articles');
     expect(text).toContain('across 3 days');
     expect(text).toContain('Busiest day: 4');

@@ -992,7 +992,9 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // the profile is filled in - because that is what every other surface
   // settles on when /account answers without one.
   const meForRail = profile ? {
-    name: [profile.firstName, profile.lastName].filter(Boolean).join(' ') || profile.username,
+    // First name only, the way the board's sidebar foot draws it - the handle
+    // and the rest of the name are one press away on the profile itself.
+    name: profile.firstName || profile.username,
     avatarUrl: profile.avatar,
     isAdmin,
   } : null;
@@ -1018,7 +1020,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
         onOpenProfile={() => onViewProfile?.(username)}
         onOpenAdmin={() => navigate(ADMIN_PATH)}
         onNavigated={close}
-        treeLabel="Sites"
+        treeLabel="Favorites"
         pinned={<FavoritesGrid sites={subscriptions} actions={actions} />}
         tree={(
           <SiteSidebar
@@ -1027,7 +1029,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
             username={username}
             reveal={revealFolder}
             {...actions}
-            onNewFolder={() => { close(); setShowNewFolder(true); }}
             onAddSite={() => { close(); openAddSite(); }}
             onImportOpml={() => { close(); setShowImportOpml(true); }}
             onEditFolder={f => { close(); setEditingFolder(f); }}
@@ -1265,6 +1266,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onOpenSite={goSite}
                 onToggleFavorite={setFavorite}
                 onAddSource={handleManageFeeds}
+                onImportOpml={() => setShowImportOpml(true)}
               />
             )}
             {view.kind === 'settings' && (
