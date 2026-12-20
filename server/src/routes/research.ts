@@ -14,7 +14,7 @@ import {
 import { articleContextFor, renderContext } from '../lib/llm/articleContext';
 import { renderFeedContext, renderReadingListContext } from '../lib/llm/feedContext';
 import { aiPrefs, gatherFeedContext } from '../lib/llm/feedPlanner';
-import { researchDepth, condenseDepth } from '../lib/llm/depth';
+import { researchDepth, condenseDepth, isDepth } from '../lib/llm/depth';
 import { estimateCost } from '../lib/llm/cost';
 import { markdownToHtml } from '../lib/llm/markdown';
 import {
@@ -456,7 +456,7 @@ router.post('/threads/:id/messages', researchLimiter, async (req: AuthRequest, r
   const thread = await ownThread(req.userId!, req.params.id);
   if (!thread) { res.status(404).json({ error: 'Not found' }); return; }
 
-  const { question, credentialId, refs } = req.body as Record<string, unknown>;
+  const { question, credentialId, refs, depth: depthParam } = req.body as Record<string, unknown>;
   if (question !== undefined && question !== null) {
     if (typeof question !== 'string' || !question.trim()) {
       res.status(400).json({ error: 'Type a question first' });
@@ -502,7 +502,10 @@ router.post('/threads/:id/messages', researchLimiter, async (req: AuthRequest, r
   }
 
   const prefs = await aiPrefs(req.userId!);
-  const depth = researchDepth(prefs.depth);
+  // A per-conversation Quick/Deep choice overrides the account default for this
+  // answer; absent or invalid, the account default stands.
+  const depthChoice = isDepth(depthParam) ? depthParam : prefs.depth;
+  const depth = researchDepth(depthChoice);
 
   // Past this point the response is a stream, so failures are `error` events.
   const sse = openSse(res);
@@ -510,7 +513,7 @@ router.post('/threads/:id/messages', researchLimiter, async (req: AuthRequest, r
   res.on('close', () => abort.abort());
 
   sse.send('meta', {
-    userMessageId, model: cred.model, provider: cred.provider.id, depth: prefs.depth,
+    userMessageId, model: cred.model, provider: cred.provider.id, depth: depthChoice,
     // What was actually attached, which is not always what was asked for: a URL
     // this account has no record of resolves to nothing and is dropped. The
     // client draws its chips from this rather than from what it sent, so a
