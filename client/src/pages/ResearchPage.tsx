@@ -835,7 +835,6 @@ export default function ResearchPage({
    * The dialog is a preview of the whole conversation, so it cannot open until
    * the messages have loaded — see the effect that hands off between the two.
    */
-  const [shareWanted, setShareWanted] = useState<string | null>(null);
   /** Articles attached to the question being typed. Cleared when it is sent. */
   const [refs, setRefs] = useState<ResearchSource[]>([]);
   /**
@@ -906,12 +905,6 @@ export default function ResearchPage({
   // its transcript fetched first — the dialog exists to show you what you are
   // about to publish, and it has nothing to show until then. Declared after the
   // reset above so that on the commit where both fire, this one wins.
-  useEffect(() => {
-    if (!shareWanted || shareWanted !== activeId || messages.length === 0) return;
-    setShareWanted(null);
-    setSharing(true);
-  }, [shareWanted, activeId, messages]);
-
   // ── Raising and lowering the Previous asks overlay ────────────────────────
 
   /**
