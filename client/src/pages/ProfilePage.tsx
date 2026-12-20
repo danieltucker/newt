@@ -7,9 +7,8 @@ import {
 } from '../types';
 import { linkIcon, linkLabel } from '../utils/profileLinks';
 import { relTime } from '../utils/notifications';
-import { useCommentCounts } from '../hooks/useCommentCounts';
 import { shareOrCopy } from '../utils/share';
-import ReadingActivity, { useReadingActivity } from '../components/ReadingActivity';
+import ReadingActivity from '../components/ReadingActivity';
 import { threadPathFor } from '../utils/articleUrl';
 import { profilePathFor } from '../utils/profileUrl';
 import { blogPathFor } from '../utils/blogUrl';
@@ -113,8 +112,8 @@ function Avatar({ user }: { user: Pick<ProfileUser, 'avatar' | 'displayName'> })
 // Standalone, this page owns the viewport: full-height background and its own
 // padding. Embedded in the app shell, all of that is already on screen, so only
 // the centred column remains.
-function Shell({ embedded, children }: { embedded?: boolean; children: ReactNode }) {
-  const inner = <div className={styles.wrap}>{children}</div>;
+function Shell({ embedded, children, className }: { embedded?: boolean; children: ReactNode; className?: string }) {
+  const inner = <div className={className ? `${styles.wrap} ${className}` : styles.wrap}>{children}</div>;
   return embedded ? inner : <div className={styles.page}>{inner}</div>;
 }
 
@@ -208,12 +207,6 @@ export default function ProfilePage({ username, accessToken, currentUsername, na
   // They stay here, above the returns, with the profile reference guarded
   // instead of the hook itself made conditional.
 
-  // Reading activity (§4.7): self profiles only - the endpoint sits behind
-  // requireAuth for exactly that reason. Fetched once here because it is drawn
-  // in two places on wide screens' worth of data: the slot under the header
-  // and the rail card beside the Posts tab.
-  const activity = useReadingActivity(!!profile && profile.isSelf && !!accessToken);
-
   // ── Sticky mini-header (§4.8) ──
   // Once the cover-and-name block has scrolled out of sight, a slim bar takes
   // its place under the shell bar: the face, the name, and the very same tabs.
@@ -273,7 +266,7 @@ export default function ProfilePage({ username, accessToken, currentUsername, na
   ];
 
   return (
-    <Shell embedded={embedded}>
+    <Shell embedded={embedded} className={tab === 'posts' ? styles.wideWithRail : undefined}>
       {/* The shell has its own way back (the logo, the search bar, the whole
           new tab underneath), so this bar is only for the standalone page. */}
       {!embedded && (
@@ -298,7 +291,9 @@ export default function ProfilePage({ username, accessToken, currentUsername, na
           of the way there - same data, one fetch, never two blocks at once. */}
       {profile.isSelf && (
         <div className={styles.activitySlot}>
-          <ReadingActivity grid={activity.grid} />
+          <div className={styles.railCard}>
+            <ReadingActivity />
+          </div>
         </div>
       )}
 
@@ -375,9 +370,9 @@ export default function ProfilePage({ username, accessToken, currentUsername, na
                 {/* §4.11's pair, in the board's order: what you read, then who
                     you are. The graph rides here compact; the header slot above
                     has already stepped aside at this width. */}
-                {profile.isSelf && activity.grid && (
+                {profile.isSelf && (
                   <div className={styles.railCard}>
-                    <ReadingActivity grid={activity.grid} compact />
+                    <ReadingActivity compact />
                   </div>
                 )}
                 <div className={styles.railCard}>
@@ -654,7 +649,9 @@ function ProfileHeader({ profile, accessToken, navigate, onEditProfile, onRelati
                 <span className={styles.relTag}>{relationTag(profile.relation, accessToken)}</span>
               )}
             </div>
-            <ProfileLinks links={profile.profileLinks} />
+            <div className={styles.identityLinks}>
+              <ProfileLinks links={profile.profileLinks} />
+            </div>
           </div>
 
           {/* One primary action, everything else behind the overflow - the
@@ -925,6 +922,14 @@ function ShareGlyph() {
   );
 }
 
+function CheckGlyph() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4.5 12.5l5 5 10-11" />
+    </svg>
+  );
+}
+
 function ChatGlyph() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -933,13 +938,11 @@ function ChatGlyph() {
   );
 }
 
-function PostArticle({ post, onOpen, tag, onSelectTag, commentCount, shared, onShare }: {
+function PostArticle({ post, onOpen, tag, onSelectTag, shared, onShare }: {
   post: BlogPost;
   onOpen: (slug: string) => void;
   tag: string;
   onSelectTag: (tag: string) => void;
-  /** From the batched counts hook, keyed by the post's canonical URL. */
-  commentCount: number;
   /** This card is the one whose link is on the clipboard right now. */
   shared: boolean;
   onShare: (post: BlogPost) => void;
@@ -973,14 +976,22 @@ function PostArticle({ post, onOpen, tag, onSelectTag, commentCount, shared, onS
 
       <PostBody html={post.body} clamp onExpand={() => onOpen(post.slug)} />
 
+      {/* §4.8's footline in the board's own shape: the thread named plainly at
+          the left, the way-out a lone glyph at the right - no pills, because
+          neither press is the one thing to tap on a card. */}
       <div className={styles.postFoot}>
-        <button type="button" className={styles.footBtn} onClick={() => onOpen(post.slug)} title="Comments">
+        <button type="button" className={styles.footLink} onClick={() => onOpen(post.slug)}>
           <ChatGlyph />
-          {commentCount > 0 ? `${commentCount}` : 'Comments'}
+          Comments
         </button>
-        <button type="button" className={styles.footBtn} onClick={() => onShare(post)} title="Share this post">
-          <ShareGlyph />
-          {shared ? 'Copied' : 'Share'}
+        <button
+          type="button"
+          className={styles.footShare}
+          onClick={() => onShare(post)}
+          title={shared ? 'Copied' : 'Share this post'}
+          aria-label="Share this post"
+        >
+          {shared ? <CheckGlyph /> : <ShareGlyph />}
         </button>
       </div>
     </article>
@@ -1037,12 +1048,10 @@ function PostsTab({ username, authKey, onOpen, tag, onSelectTag }: {
     setLoadingMore(false);
   }
 
-  // Thread counts for every listed post in one batched call (the same hook the
-  // feed runs over its page), and the clipboard receipt for whichever Share
-  // was pressed last. The sheet-vs-clipboard decision itself lives in
-  // utils/share - a cancelled sheet is a "no", and copying behind it would be
-  // an ambush, so the outcome decides whether a receipt shows at all.
-  const { counts: commentCountsByPost } = useCommentCounts(posts.map(p => p.url));
+  // The clipboard receipt for whichever Share was pressed last. The
+  // sheet-vs-clipboard decision itself lives in utils/share - a cancelled
+  // sheet is a "no", and copying behind it would be an ambush, so the outcome
+  // decides whether a receipt shows at all.
   const [sharedSlug, setSharedSlug] = useState<string | null>(null);
   function sharePost(p: BlogPost) {
     void shareOrCopy(p.title, p.url).then(outcome => {
@@ -1084,7 +1093,6 @@ function PostsTab({ username, authKey, onOpen, tag, onSelectTag }: {
           onOpen={onOpen}
           tag={tag}
           onSelectTag={onSelectTag}
-          commentCount={commentCountsByPost[p.url] ?? 0}
           shared={sharedSlug === p.slug}
           onShare={sharePost}
         />

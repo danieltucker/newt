@@ -1,17 +1,22 @@
 /**
- * The contribution grid's arithmetic - weeks, cells, and how dark a cell gets.
+ * The reading-activity arithmetic: months, cells, and how dark a cell gets.
  *
- * A GitHub-style graph is three decisions: where the columns fall (calendar
- * weeks, Sunday-first, ending with the week holding today), what each cell is
- * (that reader-local day's newly-read article count, or nothing at all when
- * the day has not happened yet), and the five-step ramp that turns counts into
- * shades (§2 of the handoff names both themes' ramps; this file only produces
- * the step number, the tokens paint it).
+ * The board shipped a GitHub-style 22-week grid; the reader's ask replaced it
+ * with something more legible - the current month alone, cells big enough to
+ * carry their day number, and a modal that walks back through previous months.
+ * This file is the calendar half of that: which days a month contains, which
+ * row and column each lands on, and the five-step ramp (§2 of the handoff
+ * names both themes' ramps; this file only produces the step number, the
+ * tokens paint it).
  *
- * The ramp is relative to the reader's own peak rather than fixed worldwide:
- * twenty reads on an ordinary week should still show as *something*, or the
+ * The ramp stays relative to the month's own peak rather than fixed worldwide:
+ * twenty reads on an ordinary month should still show as *something*, or the
  * grid punishes light readers for reading. Cuts sit at quarters of the busiest
  * day, each at least one above the last, so tiny maxima stay distinguishable.
+ *
+ * All calendar math here is done on plain year/month/day numbers - never
+ * timezone-bearing instants - because a month is a fact about the reader's
+ * calendar, and the server keys its days the same way (see routes/account).
  */
 
 export interface ActivityDay {
@@ -20,57 +25,89 @@ export interface ActivityDay {
   count: number;
 }
 
-export interface ActivityCell {
-  /** YYYY-MM-DD, or null for days that have not happened yet. */
+export interface MonthCell {
+  /** YYYY-MM-DD, or null for the leading/trailing blanks of the month. */
   date: string | null;
+  /** The day of the month, 1-31, or null on a blank. */
+  day: number | null;
   count: number;
-  /** Weekday-row index 0..6, Sunday first - rows are drawn down a column. */
-  row: number;
+  /** Ramp step 0-4; 0 also covers blanks and days with no reads. */
   level: 0 | 1 | 2 | 3 | 4;
+  /** True for a day after today in the month being viewed - blanks, not data. */
+  future: boolean;
 }
 
-export interface ActivityWeeks {
-  weeks: ActivityCell[][];
+export interface MonthGrid {
+  /** YYYY-MM of the month being drawn. */
+  key: string;
+  /** Sunday-first weekday of the 1st, for the leading blanks. */
+  leadBlanks: number;
+  cells: MonthCell[];
   total: number;
-  /** Days with at least one read inside the window. */
+  /** Days in the month with at least one read. */
   activeDays: number;
-  /** Busiest single day in the window, 0 when nothing was read. */
+  /** Busiest single day in the month, 0 when nothing was read. */
   peak: number;
 }
 
-const DAY_MS = 86_400_000; // kept for callers that reason about spans; the grid walks day-by-day
+export const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+] as const;
+
+/** The month key ('YYYY-MM') and bounds for a (year, month) pair, 0-based month. */
+export function monthKeyOf(year: number, month: number): string {
+  return `${year}-${String(month + 1).padStart(2, '0')}`;
+}
+
+export function monthLabel(year: number, month: number): string {
+  return `${MONTH_NAMES[month]} ${year}`;
+}
+
+/** Inclusive first/last YYYY-MM-DD of a month - the range the server takes. */
+export function monthRange(year: number, month: number): { from: string; to: string } {
+  const last = new Date(year, month + 1, 0).getDate();
+  const mm = String(month + 1).padStart(2, '0');
+  return { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, '0')}` };
+}
+
+/** Step the month key by delta months (negative walks back). */
+export function shiftMonth(key: string, delta: number): string {
+  const [y, m] = key.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return monthKeyOf(d.getFullYear(), d.getMonth());
+}
 
 /**
- * Assemble the grid. `now` defaults to the moment of the call and injectable
- * for tests; `weeks` is the number of columns (the board shows about 22).
- * The last column is always the week containing today, so the right edge of
- * the grid is "now" wherever the reader opens it; leading days before any data
- * exists are real empty cells, and days after today are null - painted as
- * placeholders, never counted.
+ * Lay a month out: every day of it as a cell, with the ramp steps computed
+ * against this month's own peak. `today` is the reader's current local date as
+ * YYYY-MM-DD; days after it are blanks painted as future, never counted.
  */
-export function buildActivityWeeks(
+export function buildMonthGrid(
   days: readonly ActivityDay[],
-  now: Date = new Date(),
-  weeks = 22,
-): ActivityWeeks {
+  key: string,
+  today: string,
+): MonthGrid {
+  const [year, month1] = key.split('-').map(Number);
+  const month = month1 - 1; // the key's month is 1-based; Date wants 0-based
   const counts = new Map<string, number>();
   let total = 0;
   let activeDays = 0;
   let peak = 0;
   for (const d of days) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date) || !(d.count > 0)) continue;
+    if (!d.date.startsWith(`${key}-`) || !(d.count > 0)) continue;
+    // A day after today holds no reads by definition; counting one would put
+    // articles in the month's total that the calendar has not happened to yet.
+    if (d.date > today) continue;
     counts.set(d.date, (counts.get(d.date) ?? 0) + d.count);
     total += d.count;
     activeDays += 1;
     peak = Math.max(peak, d.count);
   }
 
-  // The quarter cuts, each at least a step above the last so small maxima do
-  // not collapse into indistinguishable steps.
   const q1 = Math.max(1, Math.ceil(peak * 0.25));
   const q2 = Math.max(q1 + 1, Math.ceil(peak * 0.5));
   const q3 = Math.max(q2 + 1, Math.ceil(peak * 0.75));
-
   const levelOf = (count: number): 0 | 1 | 2 | 3 | 4 => {
     if (count <= 0) return 0;
     if (count < q1) return 1;
@@ -79,55 +116,30 @@ export function buildActivityWeeks(
     return 4;
   };
 
-  // Sunday of the current week, then walk back whole weeks. Week math counts
-  // steps rather than dividing milliseconds: a DST week is still seven days
-  // long, and only its hours disagree.
-  const todayLocalMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const sundayThisWeek = new Date(todayLocalMidnight);
-  sundayThisWeek.setDate(sundayThisWeek.getDate() - todayLocalMidnight.getDay());
-
-  const colStart = new Date(sundayThisWeek);
-  colStart.setDate(colStart.getDate() - (weeks - 1) * 7);
-
-  const localKey = (d: Date) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-  const out: ActivityWeeks['weeks'] = [];
-  let weekIndex = 0;
-  out.push([]);
-  const cursor = new Date(colStart);
-  // Every day from the first Sunday through today - the grid ends AT now, so
-  // there are no future keys to skip; the current week is padded to a square
-  // afterwards with null cells, which read as "not yet" and never as data.
-  while (cursor.getTime() <= todayLocalMidnight.getTime()) {
-    const row = cursor.getDay();
-    const key = localKey(cursor);
-    const count = counts.get(key) ?? 0;
-    out[weekIndex].push({ date: key, count, row, level: levelOf(count) });
-    cursor.setDate(cursor.getDate() + 1);
-    if (cursor.getDay() === 0) {
-      weekIndex += 1;
-      out.push([]);
-    }
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  const leadBlanks = new Date(year, month, 1).getDay(); // 0 = Sunday
+  const cells: MonthCell[] = [];
+  for (let i = 0; i < leadBlanks; i++) {
+    cells.push({ date: null, day: null, count: 0, level: 0, future: false });
   }
-  // Square the current (partial) week off.
-  while (out[out.length - 1].length < 7) {
-    const row = out[out.length - 1].length;
-    out[out.length - 1].push({ date: null, count: 0, row, level: 0 });
+  for (let day = 1; day <= lastDay; day++) {
+    const date = `${key}-${String(day).padStart(2, '0')}`;
+    const future = date > today;
+    const count = future ? 0 : (counts.get(date) ?? 0);
+    cells.push({ date: future ? null : date, day, count, level: future ? 0 : levelOf(count), future });
   }
-
-  return { weeks: out, total, activeDays, peak };
+  return { key, leadBlanks, cells, total, activeDays, peak };
 }
 
 /**
- * What the summary line says, honestly: totals and range are facts about this
- * reader's loaded window, so they are named as such. An empty history gets its
- * own sentence rather than a zero shouted at twice.
+ * What the summary line says, honestly: totals named as facts about the month
+ * being looked at. An empty month gets its own sentence rather than a zero
+ * shouted at twice.
  */
-export function activitySummaryText(grid: ActivityWeeks, weeksLabel: string): string {
+export function activitySummaryText(grid: MonthGrid, label: string): string {
   if (grid.total === 0) {
-    return `No articles opened in the last ${weeksLabel}. They will show up here as you read.`;
+    return `Nothing read in ${label} yet. Articles show up here as you read them.`;
   }
   const plural = grid.activeDays === 1 ? 'day' : 'days';
-  return `${grid.total} article${grid.total === 1 ? '' : 's'} over the last ${weeksLabel}, across ${grid.activeDays} ${plural}. Busiest day: ${grid.peak}.`;
+  return `${grid.total} article${grid.total === 1 ? '' : 's'} in ${label}, across ${grid.activeDays} ${plural}. Busiest day: ${grid.peak}.`;
 }

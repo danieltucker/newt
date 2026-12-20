@@ -173,12 +173,19 @@ export default function ShellRail({
         })}
       </div>
 
-      {/* ── Sites: the favorite tiles and the folders, as one subject ── */}
+      {/* ── Sites: the favorite tiles and the folders, as one subject ──
+          Two heads, the board's two words: what you star, then where the rest
+          is filed. The folders head only exists when a tree exists to head. */}
       {(pinned || tree) && (
         <div className={styles.sites}>
           <div className={styles.zoneLabel}>{treeLabel}</div>
           {pinned && <div className={styles.pinned}>{pinned}</div>}
-          {tree && <div className={styles.treeBody}>{tree}</div>}
+          {tree && (
+            <>
+              <div className={styles.zoneLabel}>Folders</div>
+              <div className={styles.treeBody}>{tree}</div>
+            </>
+          )}
         </div>
       )}
 

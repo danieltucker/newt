@@ -69,11 +69,43 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
 // claims days, so it had better mean theirs.
 const ACTIVITY_WINDOW_DAYS = 161; // 23 weeks, so the grid always fits 22 whole ones
 
+// An explicit reader-local range (?from=YYYY-MM-DD&to=YYYY-MM-DD, inclusive)
+// instead of the trailing window - what the month view asks for, one month at
+// a time. String comparison is enough: ISO dates order the same way their
+// calendars do. Capped at a year so a stray parameter can't ask for a decade.
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const RANGE_MAX_DAYS = 366;
+
 router.get('/reading-activity', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const offRaw = Number(req.query.tzOff);
     const tzOff = Number.isFinite(offRaw) && Math.abs(offRaw) <= 840 ? offRaw : 0;
-    const since = new Date(Date.now() - ACTIVITY_WINDOW_DAYS * 86_400_000);
+
+    const fromRaw = typeof req.query.from === 'string' ? req.query.from : null;
+    const toRaw = typeof req.query.to === 'string' ? req.query.to : null;
+    const ranged = fromRaw !== null || toRaw !== null;
+    if (ranged && (!DATE_RE.test(fromRaw ?? '') || !DATE_RE.test(toRaw ?? '') || (fromRaw as string) > (toRaw as string))) {
+      res.status(400).json({ error: 'from and to must be YYYY-MM-DD, from no later than to' });
+      return;
+    }
+
+    let since: Date;
+    let fromKey: string | null = null;
+    let untilKey: string | null = null;
+    if (ranged) {
+      since = new Date(`${fromRaw}T00:00:00Z`);
+      fromKey = fromRaw;
+      untilKey = toRaw;
+      const spanDays = Math.round((Date.parse(`${toRaw}T00:00:00Z`) - since.getTime()) / 86_400_000);
+      if (spanDays > RANGE_MAX_DAYS) {
+        res.status(400).json({ error: `range capped at ${RANGE_MAX_DAYS} days` });
+        return;
+      }
+      untilKey = toRaw;
+    } else {
+      since = new Date(Date.now() - ACTIVITY_WINDOW_DAYS * 86_400_000);
+    }
+
     const rows = await prisma.readFeedItem.findMany({
       where: { userId: req.userId!, readAt: { gte: since } },
       select: { readAt: true },
@@ -82,12 +114,21 @@ router.get('/reading-activity', async (req: AuthRequest, res: Response): Promise
     for (const r of rows) {
       const local = new Date(r.readAt.getTime() - tzOff * 60_000);
       const key = local.toISOString().slice(0, 10);
+      // Both bounds are enforced here, not trusted to the query: the reported
+      // set is the contract, and a stamp whose shifted day falls outside the
+      // requested range - early or late - is not this range's business.
+      if (fromKey && key < fromKey) continue;
+      if (untilKey && key > untilKey) continue;
       days.set(key, (days.get(key) ?? 0) + 1);
     }
     const list = [...days.entries()]
       .map(([date, count]) => ({ date, count }))
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-    res.json({ days: list, total: rows.length, windowDays: ACTIVITY_WINDOW_DAYS });
+    // The total is the sum of what is being reported, not of everything the
+    // lower bound caught: in range mode a stamp past the requested month's
+    // last day was skipped above and must not inflate the number either.
+    const total = list.reduce((sum, d) => sum + d.count, 0);
+    res.json({ days: list, total, windowDays: ranged ? undefined : ACTIVITY_WINDOW_DAYS });
   } catch (err) {
     logger.error(err, 'Reading activity error');
     res.status(500).json({ error: 'Server error' });

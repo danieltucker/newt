@@ -12,8 +12,9 @@ import styles from './SiteSidebar.module.css';
 import { FeedFolder, FeedSubscription } from '../types';
 import { useDragSensors } from '../hooks/useDragSensors';
 import {
-  siteColor, siteFavicon, siteHost, siteHref, siteName, favoriteSites, sitesByFolder, reorderedPositions,
+  siteColor, siteFavicon, siteHost, siteAddress, siteName, favoriteSites, sitesByFolder, reorderedPositions,
 } from '../utils/site';
+import { sitePathFor } from '../utils/siteUrl';
 
 // The sites rail: favorites as tiles, then folders of sites.
 //
@@ -46,7 +47,6 @@ interface Props extends SiteActions {
   folders: FeedFolder[];
   sites: FeedSubscription[];
   username: string;
-  onNewFolder: () => void;
   onAddSite: () => void;
   onImportOpml: () => void;
   onEditFolder: (f: FeedFolder) => void;
@@ -159,26 +159,6 @@ function Count({ n, className }: { n?: number; className: string }) {
 
 // ── Favorites ────────────────────────────────────────────────────────────────
 
-function FavoriteTile({ site, actions }: { site: FeedSubscription; actions: SiteActions }) {
-  return (
-    <div className={styles.pinTileWrap}>
-      <a
-        href={siteHref(site)}
-        className={styles.pinTile}
-        // The site's colour for the whole tile; everything it tints reads off this.
-        style={{ '--tile-tint': siteColor(site) } as React.CSSProperties}
-        onClick={() => actions.onOpened?.()}
-        {...linkTarget(actions.openMode)}
-      >
-        <SiteIcon site={site} wrapClass={styles.pinFaviconWrap} iconClass={styles.pinFavicon} monoClass={styles.pinMonogram} />
-        <span className={styles.pinName}>{siteName(site)}</span>
-        <Count n={site.unreadCount} className={styles.tileCount} />
-      </a>
-      <RowMenu label={`${siteName(site)} options`} items={siteMenu(site, actions)} triggerClass={styles.pinMenuTrigger} />
-    </div>
-  );
-}
-
 /**
  * The favorites, as tiles. Exported because the navigation rail renders them
  * itself, at the head of its sites group (see the `pinned` prop on ShellRail).
@@ -202,9 +182,19 @@ export function FavoritesGrid({ sites, actions }: { sites: FeedSubscription[]; a
   }
   return (
     <div className={styles.pinSection}>
-      <div className={styles.pinGrid}>
-        {favorites.map(s => <FavoriteTile key={s.id} site={s} actions={actions} />)}
-      </div>
+      {favorites.map(site => (
+        <a
+          key={site.id}
+          href={sitePathFor(siteAddress(site))}
+          className={styles.inlineLink}
+          onClick={() => actions.onOpened?.()}
+          {...linkTarget(actions.openMode)}
+        >
+          <SiteIcon site={site} wrapClass={styles.inlineFaviconWrap} iconClass={styles.inlineFavicon} monoClass={styles.inlineMonogram} />
+          <span className={styles.inlineName}>{siteName(site)}</span>
+          <Count n={site.unreadCount} className={styles.siteCount} />
+        </a>
+      ))}
     </div>
   );
 }
@@ -220,7 +210,7 @@ function SiteRow({ site, actions }: { site: FeedSubscription; actions: SiteActio
       style={{ transform: CSS.Transform.toString(transform), transition }}
     >
       <a
-        href={siteHref(site)}
+        href={sitePathFor(siteAddress(site))}
         className={styles.inlineLink}
         onClick={() => actions.onOpened?.()}
         {...linkTarget(actions.openMode)}
@@ -334,7 +324,7 @@ const UNFILED = 'none';
 
 export default function SiteSidebar({
   folders, sites, username, reveal,
-  onNewFolder, onAddSite, onImportOpml,
+  onAddSite, onImportOpml,
   onEditFolder, onDeleteFolder, onMarkFolderRead, onReorderFolders, onReorderSites,
   ...actions
 }: Props) {
@@ -470,11 +460,6 @@ export default function SiteSidebar({
         </div>
       )}
 
-      <div className={styles.sidebarFooter}>
-        <button className={styles.newFolder} onClick={onAddSite}>+ Add a site</button>
-        <button className={styles.newFolder} onClick={onNewFolder}>+ New folder</button>
-        <button className={styles.footerLink} onClick={onImportOpml}>Import from another reader (OPML)</button>
-      </div>
     </div>
   );
 }

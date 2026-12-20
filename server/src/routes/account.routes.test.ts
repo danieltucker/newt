@@ -77,3 +77,55 @@ describe('GET /account/reading-activity', () => {
     expect(res.body).toMatchObject({ days: [], total: 0 });
   });
 });
+// ── Range mode: the month view asks for one month at a time ───────────────────
+describe('GET /account/reading-activity?from&to', () => {
+  it('counts only the days inside the requested month', async () => {
+    prismaMock.readFeedItem.findMany.mockResolvedValue([
+      { readAt: new Date('2026-12-03T12:00:00Z') },
+      { readAt: new Date('2026-12-31T23:00:00Z') },
+      { readAt: new Date('2027-01-02T08:00:00Z') }, // next month: not this grid's business
+      { readAt: new Date('2026-11-28T08:00:00Z') }, // before the lower bound: never fetched
+    ]);
+
+    const res = await request(app)
+      .get('/api/v1/account/reading-activity?tzOff=0&from=2026-12-01&to=2026-12-31')
+      .set(auth);
+
+    expect(res.status).toBe(200);
+    expect(res.body.days).toEqual([
+      { date: '2026-12-03', count: 1 },
+      { date: '2026-12-31', count: 1 },
+    ]);
+    // The total is what is being reported, not everything the lower bound caught.
+    expect(res.body.total).toBe(2);
+    expect(res.body.windowDays).toBeUndefined();
+  });
+
+  it('shifts by the reader offset before slicing the day', async () => {
+    // 02:00 UTC on the 1st is the 28th of November in New York - outside the
+    // December range, so it must not appear even though its stamp is after the
+    // lower bound once shifted.
+    prismaMock.readFeedItem.findMany.mockResolvedValue([
+      { readAt: new Date('2026-12-01T02:00:00Z') },
+    ]);
+
+    const res = await request(app)
+      .get('/api/v1/account/reading-activity?tzOff=300&from=2026-12-01&to=2026-12-31')
+      .set(auth);
+
+    expect(res.body.days).toEqual([]);
+    expect(res.body.total).toBe(0);
+  });
+
+  it('refuses malformed or inverted ranges without touching the database', async () => {
+    const bad = await request(app)
+      .get('/api/v1/account/reading-activity?from=12-2026&to=2026-12-31').set(auth);
+    expect(bad.status).toBe(400);
+
+    const inverted = await request(app)
+      .get('/api/v1/account/reading-activity?from=2026-12-31&to=2026-12-01').set(auth);
+    expect(inverted.status).toBe(400);
+
+    expect(prismaMock.readFeedItem.findMany).not.toHaveBeenCalled();
+  });
+});
