@@ -2328,3 +2328,21 @@ button.refChipTitle:hover { color: var(--accent); }
 }
 
 .schedCancel { color: var(--muted); }
+
+/* ── The [n] citations, as superscripts ──
+   The number is the door: pressing it opens the source the rail lists under
+   that number, so a claim in the answer is one press from its evidence. */
+.citeSup button {
+  border: none;
+  background: none;
+  padding: 0 1px;
+  cursor: pointer;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.72em;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: super;
+}
+
+.citeSup button:hover { text-decoration: underline; }

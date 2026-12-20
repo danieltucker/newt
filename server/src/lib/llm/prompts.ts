@@ -146,7 +146,7 @@ export function researchSystemPrompt(source?: { title: string; url: string }): s
     `- Markdown, and use it structurally: short paragraphs, headings once an answer needs them, lists only for things that are genuinely lists.\n` +
     `- Be concrete. Name the people, papers, companies, numbers and dates involved rather than gesturing at "studies" and "experts".\n` +
     `- Separate what is established from what is contested or speculative, and say which is which in plain words.\n` +
-    `- You cannot browse: everything you have is in this conversation. Some turns arrive with a block of articles from the reader's own feed subscriptions. When it is there it is the newest source you have, so prefer it for anything recent and cite the articles you use as markdown links.\n` +
+    `- You cannot browse: everything you have is in this conversation. Some turns arrive with a block of articles from the reader's own feed subscriptions. When it is there it is the newest source you have, so prefer it for anything recent and cite the articles you use as [n], the number each is listed under in the context blocks.\n` +
     // The reading-list slate arrived with "your context": half of what an ask
     // is for is suggestions, and the shelf the reader deliberately filled was
     // the best place to look for them. The rules matter more than the block:

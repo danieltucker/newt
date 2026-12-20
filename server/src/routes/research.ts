@@ -579,7 +579,7 @@ router.post('/threads/:id/messages', researchLimiter, async (req: AuthRequest, r
     // question's search results into the whole conversation.
     const blocks: string[] = [];
     if (feedHits.length > 0) blocks.push(renderFeedContext(feedHits));
-    if (savedHits.length > 0) blocks.push(renderReadingListContext(savedHits));
+    if (savedHits.length > 0) blocks.push(renderReadingListContext(savedHits, scope === 'saved'));
     const last = turns[turns.length - 1];
     turns[turns.length - 1] = { role: 'user', content: `${blocks.join('\n\n')}\n\n${last.content}` };
   }

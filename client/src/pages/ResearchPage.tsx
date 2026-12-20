@@ -531,6 +531,13 @@ function threadBucket(iso: string): 'today' | 'week' | 'earlier' {
 
 const BUCKET_LABEL = { today: 'Today', week: 'This week', earlier: 'Earlier' } as const;
 
+/** The model cites sources as [n], the number each is listed under; the
+    renderer turns those into superscripts that open the numbered source. The
+    lookahead keeps real markdown links whose text happens to be a number. */
+function citeSuperscripts(body: string): string {
+  return body.replace(/\[(\d+)\](?!\()/g, (_m, n: string) => `[${n}](#cite-${n})`);
+}
+
 /** Whether a stamp fell on today's local date - "the brief is ready" means it
     ran today, not merely that a run exists. */
 function ranToday(iso: string | null): boolean {
@@ -949,6 +956,41 @@ export default function ResearchPage({
       .then(() => { refreshScheduled(); setEditOpen(false); })
       .catch(() => {});
   }
+
+  // An answer's markdown, with its [n] citations rendered as superscripts that
+  // open the numbered source in the rail. Shared by the saved turn and the
+  // streaming one so a citation behaves the same the moment it appears.
+  const renderAnswer = (body: string, sources: ResearchSource[]) => (
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      components={{
+        a: (props) => {
+          const href = props.href ?? '';
+          if (!href.startsWith('#cite-')) return <a {...props} />;
+          const n = Number(href.slice('#cite-'.length));
+          const src = sources[n - 1];
+          // The number shown is the rail's, not the turn's: the model cites
+          // within its own context block, but the reader reads one numbered
+          // list for the whole conversation, so a citation has to point at the
+          // number they can see beside it.
+          const global = railSources.findIndex(sv => sv.url === src?.url) + 1;
+          return (
+            <sup className={styles.citeSup}>
+              <button
+                type="button"
+                title={src ? src.title : `Source ${n}`}
+                onClick={() => { if (src) onOpenArticle?.(src.url); }}
+              >
+                {global > 0 ? global : n}
+              </button>
+            </sup>
+          );
+        },
+      }}
+    >
+      {citeSuperscripts(body)}
+    </ReactMarkdown>
+  );
   const refRest = refCmd?.rest ?? '';
   const refHits = useFeedSearch(refTerm ?? '');
 
@@ -1892,7 +1934,7 @@ export default function ResearchPage({
                 <div className={styles.turnBody}>
                   {m.role === 'user'
                     ? <p className={styles.userText}>{m.body}</p>
-                    : <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.body}</ReactMarkdown>}
+                    : renderAnswer(m.body, m.sources)}
                 </div>
                 {/* What you do with an answer once you have it: take the words,
                     or turn the conversation into a post. Save-as-note rides the
@@ -1956,7 +1998,7 @@ export default function ResearchPage({
                 )}
                 <div className={styles.turnBody}>
                   {streaming.text
-                    ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{streaming.text}</ReactMarkdown>
+                    ? renderAnswer(streaming.text, streaming.sources)
                     : (
                       <p className={styles.thinking}>
                         <span className={styles.dots} aria-hidden>

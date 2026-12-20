@@ -77,19 +77,6 @@ export async function runScheduledAsk(row: RunRow): Promise<string | null> {
   const depthChoice = isDepth(row.depth) ? row.depth : prefs.depth;
   const depth = researchDepth(depthChoice);
 
-  const thread = await prisma.researchThread.create({
-    data: {
-      userId: row.userId,
-      origin: 'user',
-      title: row.question.slice(0, 120),
-      // A brief nobody has seen yet is the owner's private morning paper.
-      visibility: 'private',
-    },
-  });
-  await prisma.researchMessage.create({
-    data: { threadId: thread.id, role: 'user', body: row.question },
-  });
-
   // The scope the schedule was made under, applied the way the composer's
   // applies it: Reading list makes the saved slate the material, Today narrows
   // the feed search to what arrived today.
@@ -105,7 +92,7 @@ export async function runScheduledAsk(row: RunRow): Promise<string | null> {
       snippet: h.snippet,
     }));
     if (feedHitsScoped.length > 0) blocks.push(renderFeedContext(feedHitsScoped));
-    if (savedHits.length > 0) blocks.push(renderReadingListContext(savedHits));
+    if (savedHits.length > 0) blocks.push(renderReadingListContext(savedHits, scope === 'saved'));
   } catch {
     // The context is a bonus, not a precondition: an answer without it is still
     // worth having in the morning paper.
@@ -137,6 +124,22 @@ export async function runScheduledAsk(row: RunRow): Promise<string | null> {
 
   const { body, suggestions } = splitSuggestions(full);
   if (!body.trim()) return null;
+
+  // The thread and its question are written only now, once there is an answer
+  // worth keeping: a run that fails mid-flight leaves no orphan behind, which
+  // is what a half-written thread in someone's history would be.
+  const thread = await prisma.researchThread.create({
+    data: {
+      userId: row.userId,
+      origin: 'user',
+      title: row.question.slice(0, 120),
+      // A brief nobody has seen yet is the owner's private morning paper.
+      visibility: 'private',
+    },
+  });
+  await prisma.researchMessage.create({
+    data: { threadId: thread.id, role: 'user', body: row.question },
+  });
 
   await prisma.researchMessage.create({
     data: {
