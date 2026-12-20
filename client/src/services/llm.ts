@@ -298,6 +298,8 @@ export interface StreamHandlers {
   onReferences?: (references: ResearchSource[]) => void;
   /** Articles from the reader's own feed that were pulled in for this answer. */
   onSources?: (sources: ResearchSource[]) => void;
+  /** A note about what the retrieval did, shown as a checkmark while writing. */
+  onProgress?: (text: string) => void;
   /** The stream finished cleanly. `costUsd` is null when the model has no known price. */
   onDone?: (payload: { message?: ResearchMessage; costUsd?: number | null }) => void;
   /** The server reported a problem. The stream is over either way. */
@@ -372,6 +374,7 @@ export function streamPost(path: string, body: unknown, handlers: StreamHandlers
           if (event === 'delta' && typeof payload.text === 'string') handlers.onDelta(payload.text);
           else if (event === 'meta' && Array.isArray(payload.references)) handlers.onReferences?.(payload.references as ResearchSource[]);
           else if (event === 'sources' && Array.isArray(payload.sources)) handlers.onSources?.(payload.sources as ResearchSource[]);
+          else if (event === 'progress' && typeof payload.text === 'string') handlers.onProgress?.(payload.text);
           else if (event === 'error') handlers.onError(typeof payload.error === 'string' ? payload.error : 'Something went wrong.');
           else if (event === 'done') handlers.onDone?.(payload as { message?: ResearchMessage; costUsd?: number | null });
         }

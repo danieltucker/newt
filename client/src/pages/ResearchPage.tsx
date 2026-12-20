@@ -148,6 +148,8 @@ interface Streaming {
   error: string | null;
   /** Articles from the reader's own feed that were pulled in for this answer. */
   sources: ResearchSource[];
+  /** What the retrieval did, as checkmarked notes while Newt writes. */
+  progress: string[];
 }
 
 /** What /api/v1/articles knows about the URL a thread started from. */
@@ -732,6 +734,15 @@ function ScopeChip({ scope, onScope, folders, open, setOpen }: {
   );
 }
 
+function CheckGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M20 6L9 17l-5-5" />
+    </svg>
+  );
+}
+
 function ClockGlyph() {
   return (
     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -1168,13 +1179,16 @@ export default function ResearchPage({
 
   /** Stream the next assistant turn into `streaming`, then fold it into the list. */
   const runReply = useCallback((id: string, question?: string, refUrls: string[] = []) => {
-    setStreaming({ text: '', error: null, sources: [] });
+    setStreaming({ text: '', error: null, sources: [], progress: [] });
     cancelRef.current = streamResearchReply(id, question, refUrls, depth, scope, {
       onDelta: (text) => setStreaming(prev => (
-        prev ? { ...prev, text: prev.text + text } : { text, error: null, sources: [] }
+        prev ? { ...prev, text: prev.text + text } : { text, error: null, sources: [], progress: [] }
       )),
       onSources: (sources) => setStreaming(prev => (
-        prev ? { ...prev, sources } : { text: '', error: null, sources }
+        prev ? { ...prev, sources } : { text: '', error: null, sources, progress: [] }
+      )),
+      onProgress: (text) => setStreaming(prev => (
+        prev ? { ...prev, progress: [...prev.progress, text] } : { text: '', error: null, sources: [], progress: [text] }
       )),
       // What the server made of the attachments, which is not always what was
       // sent: a URL it has no record of resolves to nothing. Written back over
@@ -1187,6 +1201,7 @@ export default function ResearchPage({
       }),
       onError: (message) => setStreaming(prev => ({
         text: prev?.text ?? '', error: message, sources: prev?.sources ?? [],
+        progress: prev?.progress ?? [],
       })),
       onDone: (payload) => {
         cancelRef.current = null;
@@ -2222,7 +2237,21 @@ export default function ResearchPage({
                 <div className={styles.turnRole}>
                   <NewtMark className={styles.roleMarkIcon} />
                   Newt
+                  <span className={styles.writingTag}>Writing</span>
                 </div>
+                {/* What the retrieval did, as the board shows it: checkmarked
+                    notes above the words, the real counts, so a pause is
+                    explained and a claim about what was read is checkable. */}
+                {streaming.progress.length > 0 && (
+                  <ul className={styles.progressList}>
+                    {streaming.progress.map((t, i) => (
+                      <li key={i} className={styles.progressRow}>
+                        <CheckGlyph />
+                        <span>{t}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {/* Shown as soon as the feed search comes back, before the
                     answer starts. It explains the pause, and it is the part
                     that makes a claim about last week checkable. */}
