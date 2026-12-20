@@ -1,0 +1,146 @@
+/* The rail's cards - the board's three shapes at 300px: the ember stat with
+   its full-width press, the queue card in Fraunces, and the cleanup slab. All
+   tokens; the whole column is hidden by the page's grid below 1000px, so
+   nothing here needs a breakpoint of its own. */
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.card {
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 20px;
+}
+
+/* ── The pile, counted ── */
+.statLine {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.statNum {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 44px;
+  font-weight: 600;
+  color: var(--ember);
+  line-height: 1;
+}
+
+.statLabel {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.statSub {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.triageBtn {
+  margin-top: 16px;
+  width: 100%;
+  height: 48px;
+  border-radius: 12px;
+  border: none;
+  background: var(--ember);
+  color: var(--ember-ink);
+  font-family: 'Inter', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.16s ease;
+}
+
+.triageBtn:hover { filter: brightness(1.06); }
+
+/* ── Up next ──
+   A card that behaves like a card: the whole strip is the press, and it goes
+   to the room rather than jumping straight past the queue it is quoting. */
+.queueCard {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  font-family: 'Inter', sans-serif;
+  transition: border-color 0.16s ease;
+}
+
+.queueCard:hover { border-color: color-mix(in oklab, var(--text) 30%, transparent); }
+
+.queueLabel {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.queueTitle {
+  margin-top: 10px;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: 500;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.queueMeta {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ── Pond cleanup ──
+   The room's slab, previewed: outlined ember press, and the word is Review
+   because the archiving decision belongs behind the room's confirmation. */
+.cleanupCard {
+  background: var(--float-surface);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.cleanupText { flex: 1; min-width: 0; }
+
+.cleanupTitle {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.cleanupSub {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.cleanupBtn {
+  flex: none;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ember);
+  background: none;
+  color: var(--ember-text);
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cleanupBtn:hover { background: color-mix(in oklab, var(--ember) 12%, transparent); }

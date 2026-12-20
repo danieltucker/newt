@@ -30,10 +30,14 @@
      fallback for ever and no theme could reach them. This is that property, and
      every one of those literals now points here.
 
-     Crimson survived the rebrand unchanged: it sits far enough from fern and
-     ember in hue that it can never be mistaken for either, which is the whole
-     job of a warning colour. */
-  --danger: #E5484D;
+     Crimson survived the rebrand: it sits far enough from fern and ember in
+     hue that it can never be mistaken for either, which is the whole job of a
+     warning colour. The phase-9 contrast audit moved it up a step (#E5484D
+     measured 4.27 against --surface, just under the 4.5 body-text floor) - and
+     up, not down: on a near-black surface, darkening a red only closes the
+     gap. #EA565C clears both surfaces with room (4.76 surface / 5.30 ground)
+     and still reads as the same alarm. */
+  --danger: #EA565C;
   /* Favorited tags. Deliberately not --accent: an unread card is already
      accent-outlined, and a favorite has to be legible on top of that. */
   --fav: #FFD470;
@@ -170,10 +174,17 @@
      rest of the danger story. */
   --danger: #C93A3F;
   /* Lighter than it wants to be would fail on white - this is about as bright
-     as the gold gets while the chip labels stay readable. */
-  --fav: #C68A15;
-  /* Same amber, taken down until it carries on white - see --fav above. */
-  --draft: #A76A08;
+     as the gold gets while the chip labels stay readable.
+
+     …except the phase-9 audit measured it at 2.98, under even the icon floor:
+     gold this bright has never carried small text on paper, whatever the old
+     comment claimed. #94680B is the bronze it becomes to clear 4.5 (4.95) and
+     stay unmistakably in the gold family. */
+  --fav: #94680B;
+  /* Same amber, taken down until it carries on white - see --fav above. The
+     audit re-measured it too: #A76A08 sat at 4.46, a hair under the floor;
+     #9E6407 clears at 4.91 without changing what the colour says. */
+  --draft: #9E6407;
   /* The same four steps, deepened until each one carries as text on white.
      Deferred along with the dark ramp - see the note there. */
   --pile-1: #0E9E76;
