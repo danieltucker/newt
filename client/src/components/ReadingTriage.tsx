@@ -245,14 +245,20 @@ export function CleanupCard({ items, run }: {
   const count = items.length;
 
   // Escape closes the sheet while it is being read; once a run is underway the
-  // sheet stays until it finishes.
+  // sheet stays until it finishes. The page behind holds still too, the same as
+  // under the article reader - a scrolled-under list makes the Keeps hard to aim.
   useEffect(() => {
     if (phase !== 'reviewing') return;
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') { e.stopPropagation(); setPhase('idle'); setKept(new Set()); setExpanded(false); }
     }
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+    };
   }, [phase]);
 
   if (count <= 0) return null;
