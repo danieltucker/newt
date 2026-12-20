@@ -1073,6 +1073,11 @@
     display: block;
     position: sticky;
     top: calc(var(--shellbar-h, 56px) + 20px);
+    /* The posts column's first row (the tabs) carries a 24px top margin under
+       the header; the rail carried none, so its first card rode above the
+       posts column instead of level with it. The same spacing on both puts
+       their top edges on one line. */
+    margin-top: 24px;
   }
 }
 

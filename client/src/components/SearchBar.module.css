@@ -17,7 +17,10 @@
   /* The board's field is a tinted recess, not a bordered pill: the chip tint
      reads as "pressed into the bar" where a border reads as a card floating
      in it, and the corners are the app's rectangular radius, not a stadium. */
-  background: var(--chip-bg);
+  /* A warm neutral recess, not the green chip tint: the board's field reads as
+     a pressed-into-the-bar pocket of the page's own ground, a hair of the ink
+     mixed in so it separates in light and lifts in dark without going green. */
+  background: color-mix(in oklab, var(--bg) 92%, var(--text));
   border: none;
   border-radius: 12px;
   padding: 0 14px;
