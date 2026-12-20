@@ -167,19 +167,20 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
   // The same per-article archive the room ran, in a loop that reports progress
   // so the card can say what it is doing while it does it.
   const bulkArchive = useCallback(async (
+    ids: readonly string[],
     onProgress: (done: number, total: number) => void,
   ): Promise<CleanupRunResult> => {
     let archived = 0;
-    for (const item of stale) {
+    for (const id of ids) {
       try {
-        await archiveItem(item.id);
+        await archiveItem(id);
         archived += 1;
       } catch { /* one that fails does not stop the rest */ }
-      onProgress(archived, stale.length);
+      onProgress(archived, ids.length);
     }
     await reloadReadingList();
-    return { archived, failed: stale.length - archived };
-  }, [stale, archiveItem, reloadReadingList]);
+    return { archived, failed: ids.length - archived };
+  }, [archiveItem, reloadReadingList]);
 
   // The finished side of the two tallies: what is done, grouped by when it
   // landed, each one undoable. It shares the page's shell so the phone home can
@@ -266,7 +267,7 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
           ))}
         </div>
         <aside className={styles.rail}>
-          <CleanupCard count={stale.length} run={bulkArchive} />
+          <CleanupCard items={stale} run={bulkArchive} />
         </aside>
       </div>
     );
@@ -434,7 +435,7 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
           <p className={styles.cardNote}>Everything you mark done counts toward the reading activity on your profile.</p>
         </section>
 
-        <CleanupCard count={stale.length} run={bulkArchive} />
+        <CleanupCard items={stale} run={bulkArchive} />
       </aside>
     </div>
   );
