@@ -1,30 +1,19 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import styles from './SearchBar.module.css';
 import { bookmarkHref, faviconUrl } from '../utils/color';
+import { isTypingTarget } from '../utils/isTypingTarget';
 import { noteText, noteSnippet } from '../utils/noteText';
 import { blogAuthorOfUrl } from '../utils/blogUrl';
 import { useFeedSearch } from '../hooks/useFeedSearch';
 import { referenceQuery } from '../utils/referenceCommand';
 import { webSearchUrl, webEngine } from '../utils/webSearch';
 
-// Rotating placeholder hints - cycled with a per-letter flip animation
-//
-// The first line changed when a plain query stopped going to a search engine.
-// Telling someone to "search the web" in the box that no longer does that by
-// default is the kind of small lie that costs a reader one confused search.
-const HINTS = [
-  'Search Newt - articles, posts, Ask threads, your saves and notes',
-  'Ask Claude anything with /c your question',
-  'Press Enter to search everything here - try #tag',
-  'The web is a keystroke away: /g Google · /d DuckDuckGo · /b Bing · /br Brave',
-  'Paste a URL to go straight there',
-];
-
-// Shown in place of the /c line once the reader has connected their own model:
-// /ask answers here, in Newt, against what you are reading.
-const ASK_HINT = 'Ask your own model with /ask - or attach an article with /reference';
-const HINT_INTERVAL_MS = 6000;
-const HINT_FLIP_MS = 340;
+// The field's one sentence. The rotating hints it replaced taught slash
+// shortcuts by cycling them past; the board's drawing says the quieter thing
+// instead - a plain placeholder, and a "/" key cap that means what it looks
+// like it means: press it and the field takes focus (see the effect below).
+// The shortcuts still work - they are suggestions the moment a slash is typed.
+const PLACEHOLDER = 'Search articles, sources, notes';
 
 // Slash shortcuts: /g → Google, /d → DuckDuckGo, /b → Bing, /br → Brave, /c → Claude
 // Longer prefixes listed first so /br is matched before /b
@@ -167,20 +156,20 @@ export default function SearchBar({
   const referenceTerm = onReference ? referenceQuery(value.trim()) : null;
   const feedHits = useFeedSearch(referenceTerm ?? value);
 
-  // Rotating hint: flip the current one out, swap text, flip the next one in
-  const [hintIdx, setHintIdx] = useState(0);
-  const [hintPhase, setHintPhase] = useState<'in' | 'out'>('in');
+  // The "/" key cap means what it looks like: pressing / anywhere that is not
+  // a text field puts the cursor in this box. The cap is a promise, so it has
+  // to keep one.
+  const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (value) return; // pause rotation while the user is typing
-    const interval = setInterval(() => {
-      setHintPhase('out');
-      setTimeout(() => {
-        setHintIdx(i => (i + 1) % HINTS.length);
-        setHintPhase('in');
-      }, HINT_FLIP_MS);
-    }, HINT_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, [value]);
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isTypingTarget(e.target)) return;
+      e.preventDefault();
+      inputRef.current?.focus();
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   const suggestions = useMemo<Suggestion[]>(() => {
     const raw = value.trim();
@@ -495,8 +484,10 @@ export default function SearchBar({
         </svg>
         <div className={styles.inputWrap}>
           <input
+            ref={inputRef}
             className={styles.input}
             type="text"
+            placeholder={PLACEHOLDER}
             value={value}
             onChange={e => { setValue(e.target.value); setOpen(true); setSelectedIndex(-1); }}
             onKeyDown={handleKeyDown}
@@ -509,20 +500,7 @@ export default function SearchBar({
             aria-label="Search Newt, search the web, or enter an address"
           />
           {!value && (
-            <span className={styles.hint} aria-hidden="true">
-              {/* The /c line becomes the /ask line once a model is connected:
-                  the same "ask a question" slot, pointing at the thing that now
-                  answers it in place rather than sending you to a website. */}
-              {(onAsk && hintIdx === 1 ? ASK_HINT : HINTS[hintIdx]).split('').map((ch, i) => (
-                <span
-                  key={`${hintIdx}-${i}`}
-                  className={hintPhase === 'in' ? styles.charIn : styles.charOut}
-                  style={{ animationDelay: `${i * 9}ms` }}
-                >
-                  {ch === ' ' ? ' ' : ch}
-                </span>
-              ))}
-            </span>
+            <kbd className={styles.slashKey} aria-hidden="true">/</kbd>
           )}
         </div>
       </form>

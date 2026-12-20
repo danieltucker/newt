@@ -370,11 +370,6 @@ export default function ProfilePage({ username, accessToken, currentUsername, na
                 {/* §4.11's pair, in the board's order: what you read, then who
                     you are. The graph rides here compact; the header slot above
                     has already stepped aside at this width. */}
-                {profile.isSelf && (
-                  <div className={styles.railCard}>
-                    <ReadingActivity compact />
-                  </div>
-                )}
                 <div className={styles.railCard}>
                   <h3 className={styles.railTitle}>Profile</h3>
                   {profile.profileLinks.length > 0 && (
@@ -392,6 +387,11 @@ export default function ProfilePage({ username, accessToken, currentUsername, na
                   </div>
                   <div className={styles.railSince}>Member since {memberSince(profile.createdAt)}</div>
                 </div>
+                {profile.isSelf && (
+                  <div className={styles.railCard}>
+                    <ReadingActivity compact />
+                  </div>
+                )}
               </aside>
             )}
           </div>
