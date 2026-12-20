@@ -1855,3 +1855,15 @@
 
 .sourceArea::-webkit-scrollbar { width: 8px; }
 .sourceArea::-webkit-scrollbar-thumb { background: var(--paper-line-2); border-radius: 4px; }
+
+/* The embedding surface's controls, at the bar's right end. Pushed away from
+   the formatting buttons so the two read as one row with a gap between, and
+   allowed to wrap under on a phone rather than squeeze the tools. */
+.tbTrailing {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
