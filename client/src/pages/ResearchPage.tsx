@@ -522,11 +522,101 @@ const STARTERS = [
   'Which of the articles I saved are worth reading right now?',
 ];
 
+/**
+ * The inline "Read N articles" affordance. The board collapses what used to be
+ * an always-on grid of source cards into one chip that says how much reading
+ * went into the answer and opens on a press - the sources are proof, not the
+ * point, and the right-hand rail indexes them when there is room for it.
+ */
+function SourcesChip({ sources, open, onToggle, onOpen, onSave, savedUrls, onAskAbout }: {
+  sources: ResearchSource[];
+  open: boolean;
+  onToggle: () => void;
+  onOpen?: (url: string) => void;
+  onSave?: (s: ResearchSource) => void;
+  savedUrls?: ReadonlySet<string>;
+  onAskAbout?: (s: ResearchSource) => void;
+}) {
+  if (sources.length === 0) return null;
+  return (
+    <div className={styles.srcChipWrap}>
+      <button type="button" className={styles.srcChip} onClick={onToggle} aria-expanded={open}>
+        <span className={styles.srcChipFavicons} aria-hidden>
+          {sources.slice(0, 4).map(sv => (
+            <img key={sv.url} className={styles.srcChipFavicon} src={faviconUrl(domainOf(sv.url))} alt="" onError={hideBroken} />
+          ))}
+        </span>
+        Read {sources.length} article{sources.length === 1 ? '' : 's'} from your feeds
+        <svg
+          className={styles.srcChipChevron}
+          width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden
+          style={{ transform: open ? 'rotate(90deg)' : undefined }}
+        >
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
+      </button>
+      {open && (
+        <FeedSources
+          sources={sources}
+          onOpen={onOpen}
+          onSave={onSave}
+          savedUrls={savedUrls}
+          onAskAbout={onAskAbout}
+        />
+      )}
+    </div>
+  );
+}
+
+function CopyGlyph() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" />
+    </svg>
+  );
+}
+
+function PostGlyph() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 20l4-1L19 8l-3-3L5 16z" /><path d="M15 5l3 3" />
+    </svg>
+  );
+}
+
+function SendGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M22 2L11 13" /><path d="M22 2l-7 20-4-9-9-4z" />
+    </svg>
+  );
+}
+
+function BookmarkGlyph({ filled }: { filled?: boolean }) {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'}
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M6 4h12v17l-6-4-6 4z" />
+    </svg>
+  );
+}
+
 export default function ResearchPage({
   navigate, threadId, seed, seedRefs, references = [], hasModel, onOpenSettings, onOpenArticle,
   onSaveSource,
 }: Props) {
   const [threads, setThreads] = useState<ResearchThread[]>([]);
+  // The per-conversation answer depth the composer's Quick/Deep toggle sets:
+  // the two ends of the server's depth dial, as the board draws them.
+  const [depth, setDepth] = useState<'brief' | 'thorough'>('brief');
+  // The inline "Read N articles" chip, open or collapsed.
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  // Which answer's Copy has just been pressed, so it can say so.
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   /**
    * Null on mount even when the URL names a thread, and that is the fix rather
    * than the oversight.
@@ -847,7 +937,7 @@ export default function ResearchPage({
   /** Stream the next assistant turn into `streaming`, then fold it into the list. */
   const runReply = useCallback((id: string, question?: string, refUrls: string[] = []) => {
     setStreaming({ text: '', error: null, sources: [] });
-    cancelRef.current = streamResearchReply(id, question, refUrls, {
+    cancelRef.current = streamResearchReply(id, question, refUrls, depth, {
       onDelta: (text) => setStreaming(prev => (
         prev ? { ...prev, text: prev.text + text } : { text, error: null, sources: [] }
       )),
@@ -1261,6 +1351,17 @@ export default function ResearchPage({
     }
   }
 
+  // The conversation's sources, deduped by URL in the order the answers leaned
+  // on them - the right rail's numbered index.
+  const railSources = useMemo(() => {
+    const seen = new Map<string, ResearchSource>();
+    for (const m of messages) {
+      if (m.role !== 'assistant') continue;
+      for (const s of m.sources) if (!seen.has(s.url)) seen.set(s.url, s);
+    }
+    return [...seen.values()];
+  }, [messages]);
+
   const canCondense = messages.some(m => m.role === 'assistant') && !streaming;
   /**
    * Whether this conversation is far enough along to be worth publishing.
@@ -1513,7 +1614,7 @@ export default function ResearchPage({
           )}
           {canCondense && (
             <button className={styles.primaryBtn} onClick={handleCondense} disabled={condensing}>
-              {condensing ? 'Condensing…' : 'Condense into a post'}
+              {condensing ? 'Condensing…' : 'Make a post'}
             </button>
           )}
           {/* A new conversation, from inside one. The stack this replaced had
@@ -1579,9 +1680,11 @@ export default function ResearchPage({
                 {/* Above the answer, in the same place they appeared while it
                     was streaming — so the layout does not shuffle the moment
                     the turn is saved. */}
-                {m.role === 'assistant' && (
-                  <FeedSources
+                {m.role === 'assistant' && m.sources.length > 0 && (
+                  <SourcesChip
                     sources={m.sources}
+                    open={sourcesOpen}
+                    onToggle={() => setSourcesOpen(o => !o)}
                     onOpen={onOpenArticle}
                     onSave={onSaveSource ? saveCitedSource : undefined}
                     savedUrls={savedSources}
@@ -1593,6 +1696,36 @@ export default function ResearchPage({
                     ? <p className={styles.userText}>{m.body}</p>
                     : <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.body}</ReactMarkdown>}
                 </div>
+                {/* What you do with an answer once you have it: take the words,
+                    or turn the conversation into a post. Save-as-note rides the
+                    notes console's own pipeline and lands in a later piece. */}
+                {m.role === 'assistant' && (
+                  <div className={styles.answerActions}>
+                    <button
+                      type="button"
+                      className={styles.answerAction}
+                      onClick={() => {
+                        void navigator.clipboard.writeText(m.body);
+                        setCopiedId(m.id);
+                        window.setTimeout(() => setCopiedId(c => (c === m.id ? null : c)), 1600);
+                      }}
+                      title="Copy the answer"
+                    >
+                      <CopyGlyph />
+                      {copiedId === m.id ? 'Copied' : 'Copy'}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.answerAction}
+                      onClick={handleCondense}
+                      disabled={condensing}
+                      title="Make a post from this conversation"
+                    >
+                      <PostGlyph />
+                      Make a post
+                    </button>
+                  </div>
+                )}
                 {/* On a question, `sources` is what /reference attached — what
                     the reader put in front of the model rather than what it
                     went and found. Under the question, since that is where it
@@ -1612,13 +1745,17 @@ export default function ResearchPage({
                 {/* Shown as soon as the feed search comes back, before the
                     answer starts. It explains the pause, and it is the part
                     that makes a claim about last week checkable. */}
-                <FeedSources
-                  sources={streaming.sources}
-                  onOpen={onOpenArticle}
-                  onSave={onSaveSource ? saveCitedSource : undefined}
-                  savedUrls={savedSources}
-                  onAskAbout={askAboutSource}
-                />
+                {streaming.sources.length > 0 && (
+                  <SourcesChip
+                    sources={streaming.sources}
+                    open={sourcesOpen}
+                    onToggle={() => setSourcesOpen(o => !o)}
+                    onOpen={onOpenArticle}
+                    onSave={onSaveSource ? saveCitedSource : undefined}
+                    savedUrls={savedSources}
+                    onAskAbout={askAboutSource}
+                  />
+                )}
                 <div className={styles.turnBody}>
                   {streaming.text
                     ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{streaming.text}</ReactMarkdown>
@@ -1750,22 +1887,94 @@ export default function ResearchPage({
                 </svg>
               </button>
             </div>
-            {streaming ? (
-              <button
-                type="button"
-                className={styles.stopBtn}
-                onClick={() => { cancelRef.current?.(); cancelRef.current = null; setStreaming(null); }}
-              >
-                Stop
-              </button>
-            ) : (
-              <button type="submit" className={styles.sendBtn} disabled={busy || !draft.trim()}>
-                {refTerm === null ? 'Ask' : 'Attach'}
-              </button>
-            )}
+            <div className={styles.composerFoot}>
+              {/* Quick / Deep: the two ends of the server's depth dial, beside
+                  the send rather than in a settings page. */}
+              <div className={styles.depthToggle} role="group" aria-label="Answer depth">
+                <button
+                  type="button"
+                  className={depth === 'brief' ? styles.depthOn : styles.depthOff}
+                  onClick={() => setDepth('brief')}
+                  aria-pressed={depth === 'brief'}
+                >
+                  Quick
+                </button>
+                <button
+                  type="button"
+                  className={depth === 'thorough' ? styles.depthOn : styles.depthOff}
+                  onClick={() => setDepth('thorough')}
+                  aria-pressed={depth === 'thorough'}
+                >
+                  Deep
+                </button>
+              </div>
+              {streaming ? (
+                <button
+                  type="button"
+                  className={styles.stopBtn}
+                  onClick={() => { cancelRef.current?.(); cancelRef.current = null; setStreaming(null); }}
+                >
+                  Stop
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className={styles.sendRound}
+                  disabled={busy || !draft.trim()}
+                  aria-label={refTerm === null ? 'Ask' : 'Attach'}
+                  title={refTerm === null ? 'Ask' : 'Attach'}
+                >
+                  <SendGlyph />
+                </button>
+              )}
+            </div>
           </form>
         </div>
       </section>
+
+      {/* ── The sources of this conversation, beside it ──
+          The board's right rail: every article the answers leaned on, numbered
+          to match the citations, each one savable on its own and the whole set
+          in one press. */}
+      {wide && railSources.length > 0 && (
+        <aside className={styles.sourcesRail} aria-label="Sources in this chat">
+          <header className={styles.railHead}>
+            <h2 className={styles.railTitle}>Sources</h2>
+            <span className={styles.railCount}>{railSources.length} in this chat</span>
+          </header>
+          <ol className={styles.railList}>
+            {railSources.map((s, i) => (
+              <li key={s.url} className={styles.railItem}>
+                <span className={styles.railNum} aria-hidden>{i + 1}</span>
+                <button type="button" className={styles.railMain} onClick={() => onOpenArticle?.(s.url)}>
+                  <span className={styles.railTitleText}>{s.title || domainOf(s.url)}</span>
+                  <span className={styles.railSite}>
+                    <img className={styles.railFavicon} src={faviconUrl(domainOf(s.url))} alt="" onError={hideBroken} />
+                    {s.source || domainOf(s.url)}
+                  </span>
+                </button>
+                {onSaveSource && (
+                  <button
+                    type="button"
+                    className={styles.railSave}
+                    onClick={() => saveCitedSource(s)}
+                    aria-label={savedSources.has(s.url) ? 'Already in your reading list' : 'Save to reading list'}
+                    title={savedSources.has(s.url) ? 'Already saved' : 'Save to reading list'}
+                  >
+                    <BookmarkGlyph filled={savedSources.has(s.url)} />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+          {onSaveSource && (
+            <button type="button" className={styles.railSaveAll} onClick={() => railSources.forEach(saveCitedSource)}>
+              <BookmarkGlyph />
+              Save all to reading list
+            </button>
+          )}
+        </aside>
+      )}
 
       {/* ── Previous asks, over the chat ──
           The narrow widths' list: raised by the header's button, put down by
