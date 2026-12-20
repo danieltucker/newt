@@ -579,3 +579,13 @@
 @media (prefers-reduced-motion: reduce) {
   .sheetBackdrop, .sheet { animation: none; }
 }
+
+
+/* ── The duplicate wordmark ──
+   At desktop widths the rail's column carries the mark and the name at the
+   top of the page's left edge - the bar repeating them two inches away was
+   one logo saying itself twice. Below the breakpoint the rail is a menu and
+   the bar's wordmark is the only face there, so it stays. */
+@media (min-width: 901px) {
+  .brand { display: none; }
+}

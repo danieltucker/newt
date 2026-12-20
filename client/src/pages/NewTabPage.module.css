@@ -5,25 +5,41 @@
   background: transparent;
 }
 
+/* Desktop: two columns - the rail's, flush to the viewport's left edge and the
+   full height of it, and everything else. Narrow widths keep the old single
+   column: the rail lives in the shell bar's menu there (RAIL_NARROW). */
+@media (min-width: 901px) {
+  .page {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
 /* The ShellBar above supplies the page's top chrome, so this only needs enough
    breathing room to lift the body off the bar's lower edge. */
 /* No bottom padding: SiteFooter is the next sibling and brings its own top
    margin, so anything here would stack on top of it. */
 /* Side padding carries the landscape safe-area insets so the body clears the
    notch when the phone is turned - see viewport-fit=cover in index.html. */
+.mainCol {
+  min-width: 0;
+}
+
 .content {
   position: relative;
-  max-width: 1200px;
-  margin: 0 auto;
+  /* The cap stays for very wide windows, but it no longer centers: a centered
+     cap leaves the right rail floating away from the edge it belongs to. */
+  max-width: 1440px;
+  margin: 0;
   padding: 4px max(32px, env(safe-area-inset-right, 0px)) 0 max(32px, env(safe-area-inset-left, 0px));
 }
 
 .bodyGrid {
   margin-top: 24px;
-  display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
-  gap: 26px;
-  align-items: start;
+  /* The rail left this grid when it became the page's own column; what is
+     inside now is one column, so this is a wrapper with a breath and an
+     entrance, not a grid. */
   animation: rise 0.48s 0.12s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
@@ -62,37 +78,23 @@
    --shellbar-h (its breakpoints change it). The fallback matters only for the
    frame before that first measurement lands. */
 .leftCol {
+  /* Flush to the viewport's left edge and the full height of it: the column
+     the board draws, not a card floating in the content. The page's gradient
+     shows through it - the background was never the sidebar's to own - and
+     one hairline on its right edge is the whole separation. Sticky at top 0
+     so it stays with the reader down the longest feed; the folder tree inside
+     scrolls within itself, so the foot - your own row - never leaves. */
   position: sticky;
-  top: calc(var(--shellbar-h, 56px) + 16px);
-  /* Taller than the viewport, and the rail's folder tree scrolls inside itself
-     rather than the column scrolling as one. The whole point of the rail is
-     that it's always there, and a column that scrolls pushes its foot -
-     Settings, your own row - off the bottom for anyone with a few folders.
-     See .tree in ShellRail.module.css for the other half of this. */
-  max-height: calc(100vh - var(--shellbar-h, 56px) - 32px);
-  /* Visible, not hidden. Nothing spills - the rail's folder tree is what
-     scrolls, inside itself - but the hover ring a folder dot throws is a
-     box-shadow, and an ancestor's overflow: hidden would clip it. */
-  overflow: visible;
+  top: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
   min-width: 0;
-  padding: 14px 12px;
-  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
-  border-radius: 20px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--surface) 74%, transparent),
-    color-mix(in oklab, var(--surface) 54%, transparent)
-  );
-  backdrop-filter: blur(16px) saturate(1.6);
-  /* The drop shadow lifts the column off the page; the inset hairline along its
-     top edge is the glass catching the light, which is what stops a frosted
-     panel reading as a flat grey rectangle. Same trick the shell bar uses. */
-  box-shadow:
-    0 12px 32px color-mix(in oklab, var(--shadow) 55%, transparent),
-    inset 0 1px 0 color-mix(in oklab, #fff 7%, transparent);
+  padding: 16px 12px 12px;
+  border-right: 1px solid var(--border);
+  background: transparent;
 }
 
 /* Separates the reading list from the bookmarks panel above it - when there is
