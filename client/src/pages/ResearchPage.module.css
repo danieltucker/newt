@@ -45,22 +45,14 @@
    should agree on how much a list is worth. */
 .sidebar {
   flex: none;
-  width: 248px;
+  width: 268px;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 16px 14px;
-  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
-  border-radius: 20px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--surface) 74%, transparent),
-    color-mix(in oklab, var(--surface) 54%, transparent)
-  );
-  backdrop-filter: blur(16px) saturate(1.6);
-  box-shadow:
-    0 12px 32px color-mix(in oklab, var(--shadow) 55%, transparent),
-    inset 0 1px 0 color-mix(in oklab, #fff 7%, transparent);
+  padding: 16px 16px;
+  /* Not a card. The board puts the conversations on the background itself,
+     separated from the window by a single line on .chat - a panel floating
+     here read as two boxes stacked in a column. */
   /* Clipped so the cards' lift shadows stay inside the panel. The list itself
      scrolls in .threadList below — a sidebar taller than the window has
      nowhere else to put its overflow, and the transcript beside it is the
@@ -70,30 +62,48 @@
 
 .sidebarHead {
   flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 10px;
   padding-bottom: 12px;
-  position: relative;
 }
 
-/* The same brand rule the chat's header carries, so the two panels read as one
-   place seen at two depths. */
-.sidebarHead::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background: linear-gradient(90deg,
-    var(--pile-3),
-    var(--pile-2) 32%,
-    var(--pile-1) 58%,
-    transparent 92%);
-  opacity: 0.6;
+.sidebarHeadRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
+
+.sidebarHeadActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chatSearchBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.chatSearchBtn:hover { color: var(--text); background: color-mix(in oklab, var(--text) 8%, transparent); }
+
+.chatSearch {
+  width: 130px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
 
 .sidebarTitle {
   margin: 0;
@@ -126,37 +136,24 @@
 }
 
 .convCard {
-  /* The anchor for .convOpen's overlay, which is what makes the whole card
-     open the conversation - see below. */
+  /* The anchor for .convOpen's overlay, which is what makes the whole row
+     open the conversation. A row on the background, not a card: the board's
+     list is titles and meta with room between them. */
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
-  padding: 12px 12px 10px;
-  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
-  border-radius: 16px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--surface) 78%, transparent),
-    color-mix(in oklab, var(--surface) 56%, transparent)
-  );
-  backdrop-filter: blur(12px) saturate(1.4);
-  transition: transform 140ms var(--ease-settle), border-color 140ms ease, box-shadow 140ms ease;
+  padding: 8px 6px;
+  border-radius: 10px;
+  transition: background 140ms ease;
 }
-.convCard:hover {
-  border-color: color-mix(in oklab, var(--accent) 40%, var(--border));
-  box-shadow: var(--lift-shadow);
-  transform: translateY(-1px);
-}
+.convCard:hover { background: color-mix(in oklab, var(--accent) 7%, transparent); }
 
 /* Which one the chat is showing. Worth marking in a list this small: the row
    is what you clicked, and finding it again is how the list stays a map of
    what is open rather than a wall of titles. */
-.convActive {
-  border-color: color-mix(in oklab, var(--accent) 55%, var(--border));
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 30%, transparent);
-}
+.convActive { background: color-mix(in oklab, var(--accent) 10%, transparent); }
 .convActive .convTitle { color: var(--accent); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -247,34 +244,9 @@
 /* Who can see this conversation, and the way to change it. On the card because
    that is where the question gets asked: sharing used to be one subdued button
    inside the thread, next to a filled Condense that took the eye every time. */
-.convShare {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 999px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.convShare:hover {
-  color: var(--accent);
-  border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
-}
 
 /* Already shared. Tinted rather than merely labelled, because "can other people
    see this" is worth being able to answer from across the page. */
-.convShared {
-  color: var(--accent);
-  border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
-  background: color-mix(in oklab, var(--accent) 10%, transparent);
-}
-.convShared:hover { background: color-mix(in oklab, var(--accent) 16%, transparent); }
 
 /* Said in a word rather than drawn as a ×. The glyph is the one control on the
    card whose meaning you have to already know, and it sits a few pixels from
@@ -345,18 +317,14 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
-  border-radius: 20px;
   /* The shell bar's tint, with the fade shortened. The bar runs 78% to 58% over
      56px of height, where the thin end is the edge it dissolves at; over 750px
      of panel the same range leaves the bottom third — the half you type into —
      the most see-through part of it, which is backwards. */
-  background: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--surface) 80%, transparent),
-    color-mix(in oklab, var(--surface) 68%, transparent)
-  );
-  backdrop-filter: blur(22px) saturate(1.6);
+  /* Not a card: the board's window is the background, separated from the
+     chats column by a single line. */
+  border-left: 1px solid var(--border);
+  background: transparent;
   /* The whole separation between the panel and the window around it. Three
      shadows rather than one: a tight dark one that draws the edge itself, a
      middle one for the lift, and a wide soft one for the ground it is lifted
@@ -364,11 +332,6 @@
      rather than as a panel standing on the page.
      The inset hairline along the top is the same light-catching edge the rail
      and the shell bar have. */
-  box-shadow:
-    0 1px 3px color-mix(in oklab, var(--shadow) 55%, transparent),
-    0 8px 20px color-mix(in oklab, var(--shadow) 55%, transparent),
-    0 28px 64px color-mix(in oklab, var(--shadow) 70%, transparent),
-    inset 0 1px 0 color-mix(in oklab, #fff 8%, transparent);
 }
 
 /* ── Previous asks, over the chat ─────────────────────────────────────────── */
@@ -630,18 +593,6 @@
 
 /* Who is speaking, as a dot. The assistant's carries the brand gradient so a
    long transcript has something to scan down other than two shades of grey. */
-.roleMark {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--muted);
-}
-.turnUser .roleMark { background: var(--accent); }
-.turnAssistant .roleMark {
-  background: linear-gradient(135deg, var(--pile-3), var(--pile-2) 55%, var(--pile-1));
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--pile-3) 15%, transparent);
-}
 
 /* Set like the reading surfaces it sits beside: the article reader's prose is
    16/1.72 and this is a transcript rather than an article, so it lands just
@@ -1082,23 +1033,6 @@
    in the title and the aria-label. Same outlined circle the close button wore
    on the old sheet's header — a way out of the current conversation, which is
    what it is. */
-.headNewBtn {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--ctl-h);
-  height: var(--ctl-h);
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-}
-.headNewBtn:hover {
-  color: var(--accent);
-  border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
-}
 
 /* The share control in the chat's header. Sits beside "Condense into a post"
    and matches its height, but stays outlined rather than filled - publishing a
@@ -1309,7 +1243,40 @@ button.refChipTitle:hover { color: var(--accent); }
      block's text but still in front of the page, wherever the shell puts it. */
   isolation: isolate;
   padding: 44px 0 40px;
+}
+
+/* The hero keeps the centred measure it was built for; the composer and the
+   suggestions share the row beneath at the window's width, which is what lets
+   the suggestions stand beside the composer without squeezing it. */
+.blankHero {
   max-width: 520px;
+  margin: 0 auto;
+}
+
+.blankRow {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  margin-top: 4px;
+}
+
+.blankMain { flex: 1 1 420px; min-width: 0; }
+
+.blankSide { flex: 0 0 240px; }
+
+.blankSide .suggestCards {
+  flex-direction: column;
+  justify-content: flex-start;
+  margin-top: 0;
+}
+
+.blankSide .suggestCard { max-width: none; width: 100%; }
+
+@media (max-width: 900px) {
+  .blankRow { flex-direction: column; }
+  .blankSide { flex: 1 1 auto; }
+  .blankSide .suggestCards { flex-direction: row; }
+  .blankSide .suggestCard { flex: 1 1 45%; max-width: 260px; }
 }
 
 /* A soft wash of the accent behind the opening question, so an empty window
@@ -1385,20 +1352,7 @@ button.refChipTitle:hover { color: var(--accent); }
 /* Where /reference gets taught. On the blank page rather than in the composer's
    placeholder, which can only hold one sentence and is already spending it on
    an example question. */
-.blankTip {
-  margin: 16px 0 0;
-  font-size: 12.5px;
-  color: var(--muted);
-}
 
-.blankTip code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.92em;
-  background: var(--surface2);
-  border: 1px solid var(--border);
-  padding: 1px 5px;
-  border-radius: 5px;
-}
 
 .empty {
   max-width: 460px;
@@ -2434,3 +2388,14 @@ button.refChipTitle:hover { color: var(--accent); }
 }
 
 .progressRow svg { color: var(--accent); flex: none; }
+
+.headMark { width: 22px; height: 22px; flex: none; }
+
+/* ── The new chat's hero, centred the way the board draws it ──
+   A large Fraunces question over the composer, centred in the window, with
+   the suggestions beneath. The recent-chats list on a phone stays left. */
+.blank { text-align: center; }
+.blankMark { margin: 0 auto; }
+.blankLead { font-size: 34px; }
+.blankSub { margin-left: auto; margin-right: auto; max-width: 520px; }
+.recentWrap { text-align: left; }

@@ -794,6 +794,10 @@ export default function ResearchPage({
   const [scope, setScope] = useState<string>('feeds');
   // The scope popover's open state lives here so /folder can open it.
   const [scopeOpen, setScopeOpen] = useState(false);
+  // Searching the kept conversations, the way the board's chats column draws
+  // it: a glyph that becomes the field, filtering the list in place.
+  const [chatSearchOpen, setChatSearchOpen] = useState(false);
+  const [chatQuery, setChatQuery] = useState('');
   // The inline "Read N articles" chip, open or collapsed.
   const [sourcesOpen, setSourcesOpen] = useState(false);
   // Which answer's Copy has just been pressed, so it can say so.
@@ -831,7 +835,6 @@ export default function ResearchPage({
    * The dialog is a preview of the whole conversation, so it cannot open until
    * the messages have loaded — see the effect that hands off between the two.
    */
-  const [shareWanted, setShareWanted] = useState<string | null>(null);
   /** Articles attached to the question being typed. Cleared when it is sent. */
   const [refs, setRefs] = useState<ResearchSource[]>([]);
   /**
@@ -902,12 +905,6 @@ export default function ResearchPage({
   // its transcript fetched first — the dialog exists to show you what you are
   // about to publish, and it has nothing to show until then. Declared after the
   // reset above so that on the commit where both fire, this one wins.
-  useEffect(() => {
-    if (!shareWanted || shareWanted !== activeId || messages.length === 0) return;
-    setShareWanted(null);
-    setSharing(true);
-  }, [shareWanted, activeId, messages]);
-
   // ── Raising and lowering the Previous asks overlay ────────────────────────
 
   /**
@@ -1668,6 +1665,9 @@ export default function ResearchPage({
    * so there is one implementation of what a row means, and the two places
    * differ only in where they stand.
    */
+  const visibleThreads = chatQuery.trim()
+    ? threads.filter(t => t.title.toLowerCase().includes(chatQuery.trim().toLowerCase()))
+    : threads;
   const threadList = threads.length === 0 && scheduled.length === 0 ? (
     <div className={styles.listEmpty}>
       <p className={styles.blankLead}>Nothing kept yet</p>
@@ -1695,13 +1695,12 @@ export default function ResearchPage({
           ))}
         </Fragment>
       )}
-      {threads.map((t, i) => {
+      {visibleThreads.map((t, i) => {
         const domain = domainOf(t.sourceUrl);
-        const shared = t.visibility !== 'private';
         // The board buckets the list by recency; a header appears wherever the
         // bucket changes, so the column reads grouped rather than as one stack.
         const bucket = threadBucket(t.updatedAt);
-        const showHeader = i === 0 || bucket !== threadBucket(threads[i - 1].updatedAt);
+        const showHeader = i === 0 || bucket !== threadBucket(visibleThreads[i - 1].updatedAt);
         return (
           <Fragment key={t.id}>
           {showHeader && <div className={styles.groupLabel}>{BUCKET_LABEL[bucket]}</div>}
@@ -1745,22 +1744,6 @@ export default function ResearchPage({
             )}
 
             <div className={styles.convTools}>
-              {/* Who can see it, said on the card rather than buried one
-                  click inside the conversation. It doubles as the way in:
-                  "is this shared?" and "share this" are the same question
-                  asked a moment apart, and they should not live in two
-                  different places. */}
-              <button
-                className={`${styles.convShare} ${shared ? styles.convShared : ''}`}
-                onClick={() => { setShareWanted(t.id); openThread(t.id); }}
-                title={shared
-                  ? 'Change who can see this, or copy the link'
-                  : 'Choose who can see this conversation'}
-              >
-                {shared ? VIS_META[t.visibility].icon : <ShareIcon />}
-                {shared ? (t.visibility === 'public' ? 'Public' : 'Friends') : 'Share'}
-              </button>
-
               {confirmDelete === t.id ? (
                 <span className={styles.confirmRow}>
                   <button className={styles.dangerBtn} onClick={() => handleDelete(t.id)}>Delete</button>
@@ -1785,75 +1768,6 @@ export default function ResearchPage({
 
   const composerArea = (
     <>
-          {/* The /reference picker, over the composer that is driving it.
-              Typing the command is the only way in — the button beside the
-              input types it for you rather than opening a second kind of
-              search, so there is one code path and the command gets taught in
-              passing. */}
-          {refTerm !== null && (
-            <div className={styles.picker}>
-              <span className={styles.pickerLabel}>
-                {refs.length >= MAX_REFS
-                  ? `That's ${MAX_REFS} articles — remove one to attach another`
-                  : 'Attach something you have saved, written or subscribed to'}
-              </span>
-              {refs.length < MAX_REFS && refSuggestions.map(s => (
-                <button key={s.url} className={styles.pickerRow} onClick={() => attachRef(s)}>
-                  <img
-                    className={styles.pickerFavicon}
-                    src={faviconUrl(domainOf(s.url))}
-                    alt=""
-                    onError={hideBroken}
-                  />
-                  <span className={styles.pickerTitle}>{s.title || s.url}</span>
-                  <span className={styles.pickerSource}>{s.source || domainOf(s.url)}</span>
-                </button>
-              ))}
-              {refs.length < MAX_REFS && refSuggestions.length === 0 && (
-                <span className={styles.pickerEmpty}>
-                  {refTerm.length < 2
-                    ? 'Type part of a headline…'
-                    : 'Nothing saved or subscribed matches that.'}
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* The slash-command popover, while a bare command is being typed.
-              It lists what the composer understands and sets the scope or the
-              reference command on a press; the two the server has no meaning
-              for yet are shown disabled with their reason. */}
-          {slashCmd !== null && (
-            <div className={styles.slashPop} role="menu" aria-label="Slash commands">
-              {SLASH_COMMANDS.map(c => (
-                <button
-                  key={c.cmd}
-                  type="button"
-                  role="menuitem"
-                  className={styles.slashRow}
-                  disabled={c.disabled}
-                  title={c.title || undefined}
-                  onClick={() => {
-                    if (c.cmd === '/reference') { setDraft('/reference '); inputRef.current?.focus(); }
-                    else if (c.cmd === '/saved') { setScope('saved'); setDraft(''); }
-                    else if (c.cmd === '/today') { setScope('today'); setDraft(''); }
-                    else if (c.cmd === '/folder') { setScopeOpen(true); }
-                    else if (c.cmd === '/schedule') {
-                      if (draft.trim()) {
-                        createScheduled(draft.trim(), scope, depth === 'brief' ? 'brief' : 'thorough', '07:00')
-                          .then(() => { refreshScheduled(); setDraft(''); })
-                          .catch(() => {});
-                      }
-                    }
-                  }}
-                >
-                  <code className={styles.slashCmd}>{c.cmd}</code>
-                  <span className={styles.slashDesc}>{c.desc}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
           <AttachedRefs refs={refs} onRemove={detachRef} />
 
           <form className={styles.composer} onSubmit={handleSubmit}>
@@ -1948,6 +1862,76 @@ export default function ResearchPage({
               )}
             </div>
           </form>
+          {/* The /reference picker, over the composer that is driving it.
+              Typing the command is the only way in — the button beside the
+              input types it for you rather than opening a second kind of
+              search, so there is one code path and the command gets taught in
+              passing. */}
+          {refTerm !== null && (
+            <div className={styles.picker}>
+              <span className={styles.pickerLabel}>
+                {refs.length >= MAX_REFS
+                  ? `That's ${MAX_REFS} articles — remove one to attach another`
+                  : 'Attach something you have saved, written or subscribed to'}
+              </span>
+              {refs.length < MAX_REFS && refSuggestions.map(s => (
+                <button key={s.url} className={styles.pickerRow} onClick={() => attachRef(s)}>
+                  <img
+                    className={styles.pickerFavicon}
+                    src={faviconUrl(domainOf(s.url))}
+                    alt=""
+                    onError={hideBroken}
+                  />
+                  <span className={styles.pickerTitle}>{s.title || s.url}</span>
+                  <span className={styles.pickerSource}>{s.source || domainOf(s.url)}</span>
+                </button>
+              ))}
+              {refs.length < MAX_REFS && refSuggestions.length === 0 && (
+                <span className={styles.pickerEmpty}>
+                  {refTerm.length < 2
+                    ? 'Type part of a headline…'
+                    : 'Nothing saved or subscribed matches that.'}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* The slash-command popover, while a bare command is being typed.
+              It lists what the composer understands and sets the scope or the
+              reference command on a press; the two the server has no meaning
+              for yet are shown disabled with their reason. */}
+          {slashCmd !== null && (
+            <div className={styles.slashPop} role="menu" aria-label="Slash commands">
+              {SLASH_COMMANDS.map(c => (
+                <button
+                  key={c.cmd}
+                  type="button"
+                  role="menuitem"
+                  className={styles.slashRow}
+                  disabled={c.disabled}
+                  title={c.title || undefined}
+                  onClick={() => {
+                    if (c.cmd === '/reference') { setDraft('/reference '); inputRef.current?.focus(); }
+                    else if (c.cmd === '/saved') { setScope('saved'); setDraft(''); }
+                    else if (c.cmd === '/today') { setScope('today'); setDraft(''); }
+                    else if (c.cmd === '/folder') { setScopeOpen(true); }
+                    else if (c.cmd === '/schedule') {
+                      if (draft.trim()) {
+                        createScheduled(draft.trim(), scope, depth === 'brief' ? 'brief' : 'thorough', '07:00')
+                          .then(() => { refreshScheduled(); setDraft(''); })
+                          .catch(() => {});
+                      }
+                    }
+                  }}
+                >
+                  <code className={styles.slashCmd}>{c.cmd}</code>
+                  <span className={styles.slashDesc}>{c.desc}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+
 
           {/* The scheduled brief, said plainly where the composer is: when it
               runs, and the door to change it. Only when there is one to say. */}
@@ -1991,13 +1975,41 @@ export default function ResearchPage({
       {wide && (
         <aside className={styles.sidebar} aria-label="Previous asks">
           <header className={styles.sidebarHead}>
-            <h2 className={styles.sidebarTitle}>Chats</h2>
-            <button className={styles.chatNewBtn} onClick={newThread} aria-label="New ask" title="New ask">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-                <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-            </button>
+            <div className={styles.sidebarHeadRow}>
+              <h2 className={styles.sidebarTitle}>Chats</h2>
+              <div className={styles.sidebarHeadActions}>
+                {chatSearchOpen ? (
+                  <input
+                    className={styles.chatSearch}
+                    autoFocus
+                    value={chatQuery}
+                    onChange={e => setChatQuery(e.target.value)}
+                    onBlur={() => { if (!chatQuery.trim()) setChatSearchOpen(false); }}
+                    onKeyDown={e => { if (e.key === 'Escape') { setChatQuery(''); setChatSearchOpen(false); } }}
+                    placeholder="Search chats"
+                    aria-label="Search chats"
+                  />
+                ) : (
+                  <button
+                    className={styles.chatSearchBtn}
+                    onClick={() => setChatSearchOpen(true)}
+                    aria-label="Search chats"
+                    title="Search chats"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" />
+                    </svg>
+                  </button>
+                )}
+                <button className={styles.chatNewBtn} onClick={newThread} aria-label="New ask" title="New ask">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+                    <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
           </header>
           {threadList}
         </aside>
@@ -2035,6 +2047,7 @@ export default function ResearchPage({
             </button>
           )}
           <div className={styles.headText}>
+            {mobileHome && <NewtMark className={styles.headMark} />}
             {/* The heading is the article, where there is one. */}
             <h1 className={styles.heading}>
               {openSource ? (
@@ -2113,22 +2126,16 @@ export default function ResearchPage({
 
             {messages.length === 0 && !streaming && (
               <div className={styles.blank}>
-                <NewtMark className={styles.blankMark} />
-                <p className={styles.blankLead}>What are you looking into?</p>
-                <p className={styles.blankSub}>
-                  Newt answers from your feeds and reading list, and shows what it read.
-                </p>
-                {composerArea}
-                <div className={styles.suggestCards}>
-                  <button className={styles.suggestCard} onClick={() => ask('What happened across my feeds today?', { refs })}>
-                    <span className={styles.suggestKicker}>Catch up</span>
-                    <span className={styles.suggestText}>What happened across my feeds today?</span>
-                  </button>
-                  <button className={styles.suggestCard} onClick={() => ask('What is worth my next 15 minutes?', { refs })}>
-                    <span className={styles.suggestKicker}>Reading list</span>
-                    <span className={styles.suggestText}>What is worth my next 15 minutes?</span>
-                  </button>
+                <div className={styles.blankHero}>
+                  <NewtMark className={styles.blankMark} />
+                  <p className={styles.blankLead}>What are you looking into?</p>
+                  <p className={styles.blankSub}>
+                    Newt answers from your feeds and reading list, and shows what it read.
+                  </p>
                 </div>
+                <div className={styles.blankRow}>
+                <div className={styles.blankMain}>
+                {composerArea}
                 {briefReady && (
                   <button className={styles.briefCard} onClick={() => openThread(briefReady.lastThreadId!)}>
                     <span className={styles.briefIcon} aria-hidden><ClockGlyph /></span>
@@ -2139,7 +2146,20 @@ export default function ResearchPage({
                     <span className={styles.briefArrow} aria-hidden>→</span>
                   </button>
                 )}
-
+                </div>
+                <div className={styles.blankSide}>
+                <div className={styles.suggestCards}>
+                  <button className={styles.suggestCard} onClick={() => ask('What happened across my feeds today?', { refs })}>
+                    <span className={styles.suggestKicker}>Catch up</span>
+                    <span className={styles.suggestText}>What happened across my feeds today?</span>
+                  </button>
+                  <button className={styles.suggestCard} onClick={() => ask('What is worth my next 15 minutes?', { refs })}>
+                    <span className={styles.suggestKicker}>Reading list</span>
+                    <span className={styles.suggestText}>What is worth my next 15 minutes?</span>
+                  </button>
+                </div>
+                </div>
+                </div>
                 {/* The board's phone home lists recent chats beneath the
                     suggestions; here the sidebar has no column, and a drawer
                     one tap deep is too deep for the thing people return to. */}

@@ -75,10 +75,12 @@ export function QueueLine({ capacityLabel, count, minutes }: {
  * a spring-back rather than an action. The buttons underneath are the same
  * two decisions for anyone who would rather press than flick.
  */
-export function UpNextCard({ item, onArchive, onOpen }: {
+export function UpNextCard({ item, onArchive, onOpen, onDone }: {
   item: ReadingListItem;
   onArchive: () => void;
   onOpen: () => void;
+  /** Marking it read without opening it: the board's Done press. */
+  onDone: () => void;
 }) {
   const [dx, setDx] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -112,9 +114,11 @@ export function UpNextCard({ item, onArchive, onOpen }: {
     drag.current = null;
     setDragging(false);
     if (!d || d.id !== e.pointerId || d.axis !== 'x') { setDx(0); return; }
+    // The board's two flicks: right marks it done, left removes it without
+    // reading. Both commit; neither springs back into a decision you have to
+    // make again.
     if (dx <= -FLICK_COMMIT) onArchive();
-    // Rightward is "keeps" - the card staying exactly where it is - so the
-    // honest answer to that flick is the spring-back, not a second press.
+    else if (dx >= FLICK_COMMIT) onDone();
     setDx(0);
   };
   const onClickCapture = (e: ReactMouseEvent<HTMLDivElement>) => {
@@ -143,8 +147,8 @@ export function UpNextCard({ item, onArchive, onOpen }: {
       >
         {/* What the flick uncovers, both ends. Decorative - the presses that
             matter are the buttons under the card. */}
-        <div className={`${styles.upBeneath} ${styles.upBeneathL}`} aria-hidden>Archive</div>
-        <div className={`${styles.upBeneath} ${styles.upBeneathR}`} aria-hidden>Kept</div>
+        <div className={`${styles.upBeneath} ${styles.upBeneathL}`} aria-hidden style={{ opacity: dx ? 1 : 0 }}>Done</div>
+        <div className={`${styles.upBeneath} ${styles.upBeneathR}`} aria-hidden style={{ opacity: dx ? 1 : 0 }}>Remove</div>
 
         <div
           className={styles.upBody}
@@ -171,9 +175,6 @@ export function UpNextCard({ item, onArchive, onOpen }: {
           </a>
           {item.snippet && <p className={styles.upSnippet}>{item.snippet}</p>}
           <div className={styles.upActions}>
-            <button type="button" className={styles.upGhost} onClick={onArchive}>
-              Archive
-            </button>
             <a
               className={styles.upPrimary}
               href={item.url}
@@ -183,8 +184,22 @@ export function UpNextCard({ item, onArchive, onOpen }: {
             >
               Read now
             </a>
+            <button type="button" className={styles.upGhost} onClick={onDone}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M20 6L9 17l-5-5" />
+              </svg>
+              Done
+            </button>
+            <button type="button" className={styles.upGhost} onClick={onArchive}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+                <path d="M18 6L6 18M6 6l12 12" />
+              </svg>
+              Remove
+            </button>
           </div>
-          <div className={styles.upHint}>or swipe: left archives, right keeps</div>
+          <div className={styles.upHint}>or swipe: right marks done, left removes</div>
         </div>
       </div>
     </div>

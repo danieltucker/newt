@@ -32,6 +32,7 @@ import NotificationsModal from '../components/NotificationsModal';
 import ArticleDetailModal from '../components/ArticleDetailModal';
 import NewtButton from '../components/NewtButton';
 import PondTabBar, { type PondTabId } from '../components/PondTabBar';
+import { READING_PATH } from '../utils/readingUrl';
 import FeedMasthead from '../components/FeedMasthead';
 import ProfilePage from './ProfilePage';
 import BlogPostPage from './BlogPostPage';
@@ -59,6 +60,7 @@ import SearchPage, { type SaveFields } from './SearchPage';
 const AdminPage = lazy(() => import('./AdminPage'));
 const BlogEditorPage = lazy(() => import('./BlogEditorPage'));
 const AskPage = lazy(() => import('./ResearchPage'));
+const ReadingPage = lazy(() => import('./ReadingPage'));
 // Discovery, which took the Explore name in v2.0. Everyone gets it, but it is
 // still somewhere you go rather than something every new tab shows.
 const ExplorePage = lazy(() => import('./ExplorePage'));
@@ -138,6 +140,9 @@ export type ShellView =
   // Sources (§4.5): the follow list at its own address - where the phone tab
   // bar's second door lands, and a place worth an URL rather than a dialog.
   | { kind: 'sources' }
+  // The reading list as a place: its own address, not a sheet over whatever
+  // you were reading.
+  | { kind: 'reading' }
   | { kind: 'editor'; postId: string | null }
   // Settings, which used to be a modal over whatever you were reading. As a
   // page every section is an address, so Back walks them, a link to one lands
@@ -308,14 +313,11 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // move is which label wears fern.
   const isPhone = useMediaQuery('(max-width: 620px)');
   // Bumped by the bar's reading-list door; ReadingList opens on the change.
-  const [rlOpenRequest, setRlOpenRequest] = useState(0);
   // The reading list room is up: the bar lives UNDER its sheet the way a tab
   // bar does - the room's backdrop stops at --dock-h, the bar's zone - carrying
   // the room's way out instead of the feed's.
-  const [rlRoomOpen, setRlRoomOpen] = useState(false);
   // Bumped by the bar's Today door while the room is up: closes it,
   // the mirror of openRequest.
-  const [rlCloseRequest, setRlCloseRequest] = useState(0);
 
   // The bar's badge and the right rail's numbers: one pile, counted once. The
   // rail (§4.1) reads it the way the triage room does - total time, the short
@@ -700,20 +702,17 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // Posts. Everywhere else the bar names nothing: a profile or a site page is
   // somewhere you arrived from, and lighting a door for it would lie.
   const pondActive: PondTabId | null = useMemo(() => {
-    if (rlRoomOpen) return 'reading';
+    if (view?.kind === 'reading') return 'reading';
     if (view == null) return 'today';
     if (view.kind === 'myblog' || view.kind === 'editor') return 'posts';
     if (view.kind === 'sources') return 'sources';
     return null;
-  }, [rlRoomOpen, view]);
+  }, [view]);
   // Today while the room is up closes the room rather than navigating: the
   // feed is already underneath the sheet, and a navigate to '/' there is a
   // no-op that leaves the room standing.
-  const pondToday = useCallback(() => {
-    if (rlRoomOpen) setRlCloseRequest(n => n + 1);
-    else goFeed();
-  }, [rlRoomOpen, goFeed]);
-  const pondReading = useCallback(() => setRlOpenRequest(n => n + 1), []);
+  const pondToday = useCallback(() => goFeed(), [goFeed]);
+  const pondReading = useCallback(() => navigate(READING_PATH), [navigate]);
   const pondPosts = useCallback(() => navigate('/blog'), [navigate]);
   // Focus surfaces stand the bar down: the ask page has the composer filling
   // the screen (and the FAB inside the bar would be Ask opening Ask), a post
@@ -1034,7 +1033,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
         hasModel={llm.hasModel}
         path={railPath}
         navigate={navigate}
-        onOpenReading={() => setRlOpenRequest(n => n + 1)}
+        onOpenReading={() => navigate(READING_PATH)}
         readingCount={pileCount}
         me={meForRail}
         onOpenProfile={() => onViewProfile?.(username)}
@@ -1295,6 +1294,11 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onImportOpml={() => setShowImportOpml(true)}
               />
             )}
+            {view.kind === 'reading' && (
+              <Suspense fallback={FEATURE_FALLBACK}>
+                <ReadingPage binding={readingListBinding} onOpenArticle={setArticleUrl} />
+              </Suspense>
+            )}
             {view.kind === 'settings' && (
               <Suspense fallback={FEATURE_FALLBACK}>
                 <SettingsPage
@@ -1426,7 +1430,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onToggleFavoriteTag={handleToggleFavoriteTag}
                 onToggleFavoriteSite={setFavorite}
                 onOpenNotes={openNotes}
-                  onOpenReadingList={() => setRlOpenRequest(n => n + 1)}
+                  onOpenReadingList={() => navigate(READING_PATH)}
                   readingCount={pileCount}
               />
               </div>
@@ -1439,7 +1443,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 underFive={pileRail.underFive}
                 upNext={pileRail.upNext}
                 cleanupCount={pileRail.cleanupCount}
-                onOpenRoom={() => setRlOpenRequest(n => n + 1)}
+                onOpenRoom={() => navigate(READING_PATH)}
               />
               </div>
             )}
@@ -1452,46 +1456,12 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
       </div>
       </div>
 
-            <div className={styles.bottomRow}>
-              <ReadingList
-                items={readingList}
-                onAsk={openAsk}
-                onSave={saveItem}
-                onUpdate={updateItem}
-                onAddToLibrary={setInLibrary}
-                onDelete={removeItem}
-                onRestore={restoreItem}
-                onArchive={handleArchiveReadingItem}
-                onRefresh={refreshReadingList}
-                readingFolders={readingFolders}
-                onCreateFolder={handleCreateReadingFolder}
-                onMoveToFolder={moveToFolder}
-                onOpenLibrary={handleOpenLibrary}
-                articleOpenMode={(() => {
-                const m = settings.readingListOpenMode ?? settings.articleOpenMode;
-                return m === 'reader' ? 'iframe' : m;
-              })()}
-                onOpenArticle={setArticleUrl}
-                layout={settings.readingListLayout ?? 'magazine'}
-                onLayoutChange={handleReadingLayoutChange}
-                commentPrefs={commentPrefs}
-                onViewProfile={onViewProfile}
-                onOpenSite={goSite}
-                favoriteTags={favoriteTags}
-                onToggleFavoriteTag={handleToggleFavoriteTag}
-                onSetFavoriteTags={handleSetFavoriteTags}
-                favoriteDomains={favoriteDomains}
-                openRequest={rlOpenRequest}
-                closeRequest={rlCloseRequest}
-                onOpenChange={setRlRoomOpen}
-              />
-            </div>
 
       {/* Fixed to the viewport, so it belongs outside .page's flow. Stacks above
           the notes launcher below. Not while the reading list room is up: the
           room covers the page, and a scroll-to-top floating over an overlay
           that locks the scroll is a control for a gesture the page cannot do. */}
-      {!rlRoomOpen && <BackToTop />}
+      <BackToTop />
 
       {/* The newt button - the round "n" in a bottom corner on wide screens;
           on a phone the tab bar takes that job and this stays home. Ask is
@@ -1509,7 +1479,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           <PondTabBar
             active={pondActive}
             onToday={pondToday}
-            onSources={() => navigate(SOURCES_PATH)}
+            onSources={openNotes}
             onReading={pondReading}
             onPosts={pondPosts}
             onAsk={llm.hasModel ? goAskPage : undefined}

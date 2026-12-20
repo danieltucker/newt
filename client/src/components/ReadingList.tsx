@@ -767,6 +767,28 @@ function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, 
   }, [open, onOpenChange]);
   useEffect(() => () => onOpenChange?.(false), [onOpenChange]);
   const [shelfKey, setShelfKey] = useState<ShelfKey>(PILE);
+  // How far through the room's list the reader is, 0..1, for the pinned rule.
+  // The rule belongs to a bounded list like this one, not to the continuous
+  // feed, where a fraction of an unbounded river means nothing.
+  const [scrollPct, setScrollPct] = useState(0);
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = scrollBodyRef.current;
+    if (!el) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const max = el.scrollHeight - el.clientHeight;
+      setScrollPct(max > 24 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0);
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
+    update();
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      el.removeEventListener('scroll', onScroll);
+    };
+  }, [open]);
   // Cards that have left the list but are still drawn where they were. Local
   // and deliberately not persisted: a reload is what clears them, which is also
   // the moment the list re-lays out. Keyed by the id the item had at the time.
@@ -1131,16 +1153,9 @@ function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, 
   // The launcher's numbers. Unfiltered and pile-only on purpose: it stands
   // outside the list and has to say the same thing whatever you last narrowed
   // the view to, or the count on the door disagrees with the room.
-  const pileMinutes = useMemo(() => totalMinutes(pile), [pile]);
-
   // The newest few, for the launcher's cover stack. `pile` is already
   // savedAt-descending (the server orders that way), so the top of it is the
   // top of the stack.
-  const pilePreview = useMemo(
-    () => pile.slice(0, 4).map(i => ({ id: i.id, title: i.title, url: i.url, imageUrl: i.imageUrl })),
-    [pile],
-  );
-
   const gridClass = layout === 'list' ? styles.gridList
     : layout === 'magazine' ? styles.gridMagazine
     : styles.grid;
@@ -1424,7 +1439,10 @@ function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, 
         />
       </div>
 
-      <div className={styles.modalBody}>
+      <div className={styles.roomProgress} aria-hidden="true">
+        <span className={styles.roomProgressFill} style={{ width: `${(scrollPct * 100).toFixed(2)}%` }} />
+      </div>
+      <div className={styles.modalBody} ref={scrollBodyRef}>
 
       {expanded && (
         <div className={styles.addForm}>
@@ -1495,6 +1513,7 @@ function ReadingList({ items, onSave, onUpdate, onDelete, onRestore, onArchive, 
                 item={upNextItem}
                 onArchive={() => requestArchive(upNextItem.id)}
                 onOpen={() => openTriageItem(upNextItem)}
+                onDone={() => onAddToLibrary(upNextItem.id, true)}
               />
             </>
           )}

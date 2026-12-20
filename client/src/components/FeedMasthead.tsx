@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import styles from './FeedMasthead.module.css';
 
 /*
@@ -40,42 +40,10 @@ export default function FeedMasthead({ name }: Props) {
   const greeting = `${greetingFor(now.getHours())}${name ? `, ${name}` : ''}`;
   const eyebrow = `${WEEKDAYS[now.getDay()]}, ${now.getDate()} ${MONTHS[now.getMonth()].toUpperCase()}`;
 
-  // How far down the document the reader is, 0..1. The listener rides one
-  // frame behind the wheel on purpose - a progress rule repainting on every
-  // scroll event is the kind of thing that shows up in battery traces.
-  const [pct, setPct] = useState(0);
-  useEffect(() => {
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const doc = document.documentElement;
-      const max = doc.scrollHeight - window.innerHeight;
-      setPct(max > 24 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0);
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
-    return () => {
-      if (frame) cancelAnimationFrame(frame);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-    };
-  }, []);
-
   return (
-    <>
-      <header className={styles.masthead}>
-        <div className={styles.eyebrow}>{eyebrow.toUpperCase()}</div>
-        <h1 className={styles.greeting}>{greeting}</h1>
-      </header>
-      {/* aria-hidden: a decorative readout of a position the scrollbar already
-          reports, for anyone who wants it semantically. */}
-      <div className={styles.progress} aria-hidden="true">
-        <span className={styles.progressFill} style={{ width: `${(pct * 100).toFixed(2)}%` }} />
-      </div>
-    </>
+    <header className={styles.masthead}>
+      <div className={styles.eyebrow}>{eyebrow.toUpperCase()}</div>
+      <h1 className={styles.greeting}>{greeting}</h1>
+    </header>
   );
 }
