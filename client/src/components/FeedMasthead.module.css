@@ -24,32 +24,6 @@
   color: var(--text);
 }
 
-/* ── The progress rule ──
-   Pinned under the shell bar, above both sticky strips: calc(z-sticky + 1)
-   puts it over the bar's own lower edge and over the filter strip's top, which
-   is exactly the seam the board draws the line in. It is not a new band - it
-   belongs to this one pairing of surfaces and nowhere else. */
-.progress {
-  position: fixed;
-  top: calc(var(--shellbar-h, 56px) - 1px);
-  left: 0;
-  right: 0;
-  height: 2px;
-  z-index: calc(var(--z-sticky) + 1);
-  pointer-events: none;
-}
-
-.progressFill {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-  transition: width 0.12s linear;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .progressFill { transition: none; }
-}
-
 /* Phone: the board's 20px side rhythm, applied where the column has none of
    its own to give. */
 @media (max-width: 620px) {

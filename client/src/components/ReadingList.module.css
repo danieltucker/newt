@@ -1289,3 +1289,19 @@
     padding: 0 14px;
   }
 }
+
+/* ── The room's progress rule ──
+   A bounded list earns a position readout; the continuous feed does not, so
+   the rule lives here rather than over the river. */
+.roomProgress {
+  flex: none;
+  height: 2px;
+  background: color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+.roomProgressFill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 80ms linear;
+}

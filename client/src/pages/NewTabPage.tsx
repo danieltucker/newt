@@ -1509,7 +1509,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           <PondTabBar
             active={pondActive}
             onToday={pondToday}
-            onSources={() => navigate(SOURCES_PATH)}
+            onSources={openNotes}
             onReading={pondReading}
             onPosts={pondPosts}
             onAsk={llm.hasModel ? goAskPage : undefined}

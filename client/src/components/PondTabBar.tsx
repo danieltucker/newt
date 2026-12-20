@@ -59,6 +59,7 @@ const HomeIcon = () => <svg {...P}><path d="M4 11l8-7 8 7v9H4z" /></svg>;
 const SourcesIcon = () => <svg {...P}><circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg>;
 const BookmarkIcon = () => <svg {...P}><path d="M6 4h12v17l-6-4-6 4z" /></svg>;
 const PenIcon = () => <svg {...P}><path d="M4 20l4-1 11-11-3-3L5 16z" /></svg>;
+const NotesIcon = () => <svg {...P}><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6" /></svg>;
 
 const SparkIcon = () => (
   <svg width={24} height={24} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -99,7 +100,7 @@ export default function PondTabBar({ active, onToday, onSources, onReading, onPo
   return (
     <nav aria-label="Main" className={styles.bar}>
       <Slot id="today" label="Today" active={active === 'today'} onPress={onToday} icon={HomeIcon} />
-      <Slot id="sources" label="Sources" active={active === 'sources'} onPress={onSources} icon={SourcesIcon} />
+      <Slot id="sources" label="Notes" active={active === 'sources'} onPress={onSources} icon={NotesIcon} />
       {onAsk && (
         <button type="button" className={styles.fab} onClick={onAsk} aria-label="Ask">
           <SparkIcon />
