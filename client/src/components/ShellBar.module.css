@@ -60,7 +60,9 @@
 }
 
 .center {
-  flex: 0 1 620px;
+  /* Capped at the field's own maximum, so the slot reserves no more than the
+     field can ever take. */
+  flex: 0 1 550px;
   min-width: 0;
 }
 

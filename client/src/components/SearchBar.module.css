@@ -13,22 +13,20 @@
      shares the bar with. It was 6px of padding around 14px type, which lands at
      33px next to their 32 - and on a phone, where the iOS focus-zoom rule
      forces the input to 16px, at 36 next to their 40. */
-  min-height: var(--ctl-h);
-  /* The board's field is a tinted recess, not a bordered pill: the chip tint
-     reads as "pressed into the bar" where a border reads as a card floating
-     in it, and the corners are the app's rectangular radius, not a stadium. */
-  /* A warm neutral recess, not the green chip tint: the board's field reads as
-     a pressed-into-the-bar pocket of the page's own ground, a hair of the ink
-     mixed in so it separates in light and lifts in dark without going green. */
-  background: color-mix(in oklab, var(--bg) 92%, var(--text));
-  border: none;
+  /* Forty by up-to-five-fifty, the numbers the reader set. A raised field —
+     the page's surface behind a hairline — the way the board draws it, rather
+     than a tint pressed into the bar. */
+  height: 40px;
+  max-width: 550px;
+  margin-inline: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 0 14px;
-  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .wrap:focus-within {
-  background: var(--surface);
   border-color: color-mix(in oklab, var(--accent) 50%, transparent);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 14%, transparent);
 }
