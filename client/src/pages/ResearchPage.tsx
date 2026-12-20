@@ -1697,7 +1697,6 @@ export default function ResearchPage({
       )}
       {visibleThreads.map((t, i) => {
         const domain = domainOf(t.sourceUrl);
-        const shared = t.visibility !== 'private';
         // The board buckets the list by recency; a header appears wherever the
         // bucket changes, so the column reads grouped rather than as one stack.
         const bucket = threadBucket(t.updatedAt);
@@ -1769,75 +1768,6 @@ export default function ResearchPage({
 
   const composerArea = (
     <>
-          {/* The /reference picker, over the composer that is driving it.
-              Typing the command is the only way in — the button beside the
-              input types it for you rather than opening a second kind of
-              search, so there is one code path and the command gets taught in
-              passing. */}
-          {refTerm !== null && (
-            <div className={styles.picker}>
-              <span className={styles.pickerLabel}>
-                {refs.length >= MAX_REFS
-                  ? `That's ${MAX_REFS} articles — remove one to attach another`
-                  : 'Attach something you have saved, written or subscribed to'}
-              </span>
-              {refs.length < MAX_REFS && refSuggestions.map(s => (
-                <button key={s.url} className={styles.pickerRow} onClick={() => attachRef(s)}>
-                  <img
-                    className={styles.pickerFavicon}
-                    src={faviconUrl(domainOf(s.url))}
-                    alt=""
-                    onError={hideBroken}
-                  />
-                  <span className={styles.pickerTitle}>{s.title || s.url}</span>
-                  <span className={styles.pickerSource}>{s.source || domainOf(s.url)}</span>
-                </button>
-              ))}
-              {refs.length < MAX_REFS && refSuggestions.length === 0 && (
-                <span className={styles.pickerEmpty}>
-                  {refTerm.length < 2
-                    ? 'Type part of a headline…'
-                    : 'Nothing saved or subscribed matches that.'}
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* The slash-command popover, while a bare command is being typed.
-              It lists what the composer understands and sets the scope or the
-              reference command on a press; the two the server has no meaning
-              for yet are shown disabled with their reason. */}
-          {slashCmd !== null && (
-            <div className={styles.slashPop} role="menu" aria-label="Slash commands">
-              {SLASH_COMMANDS.map(c => (
-                <button
-                  key={c.cmd}
-                  type="button"
-                  role="menuitem"
-                  className={styles.slashRow}
-                  disabled={c.disabled}
-                  title={c.title || undefined}
-                  onClick={() => {
-                    if (c.cmd === '/reference') { setDraft('/reference '); inputRef.current?.focus(); }
-                    else if (c.cmd === '/saved') { setScope('saved'); setDraft(''); }
-                    else if (c.cmd === '/today') { setScope('today'); setDraft(''); }
-                    else if (c.cmd === '/folder') { setScopeOpen(true); }
-                    else if (c.cmd === '/schedule') {
-                      if (draft.trim()) {
-                        createScheduled(draft.trim(), scope, depth === 'brief' ? 'brief' : 'thorough', '07:00')
-                          .then(() => { refreshScheduled(); setDraft(''); })
-                          .catch(() => {});
-                      }
-                    }
-                  }}
-                >
-                  <code className={styles.slashCmd}>{c.cmd}</code>
-                  <span className={styles.slashDesc}>{c.desc}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
           <AttachedRefs refs={refs} onRemove={detachRef} />
 
           <form className={styles.composer} onSubmit={handleSubmit}>
@@ -1932,6 +1862,76 @@ export default function ResearchPage({
               )}
             </div>
           </form>
+          {/* The /reference picker, over the composer that is driving it.
+              Typing the command is the only way in — the button beside the
+              input types it for you rather than opening a second kind of
+              search, so there is one code path and the command gets taught in
+              passing. */}
+          {refTerm !== null && (
+            <div className={styles.picker}>
+              <span className={styles.pickerLabel}>
+                {refs.length >= MAX_REFS
+                  ? `That's ${MAX_REFS} articles — remove one to attach another`
+                  : 'Attach something you have saved, written or subscribed to'}
+              </span>
+              {refs.length < MAX_REFS && refSuggestions.map(s => (
+                <button key={s.url} className={styles.pickerRow} onClick={() => attachRef(s)}>
+                  <img
+                    className={styles.pickerFavicon}
+                    src={faviconUrl(domainOf(s.url))}
+                    alt=""
+                    onError={hideBroken}
+                  />
+                  <span className={styles.pickerTitle}>{s.title || s.url}</span>
+                  <span className={styles.pickerSource}>{s.source || domainOf(s.url)}</span>
+                </button>
+              ))}
+              {refs.length < MAX_REFS && refSuggestions.length === 0 && (
+                <span className={styles.pickerEmpty}>
+                  {refTerm.length < 2
+                    ? 'Type part of a headline…'
+                    : 'Nothing saved or subscribed matches that.'}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* The slash-command popover, while a bare command is being typed.
+              It lists what the composer understands and sets the scope or the
+              reference command on a press; the two the server has no meaning
+              for yet are shown disabled with their reason. */}
+          {slashCmd !== null && (
+            <div className={styles.slashPop} role="menu" aria-label="Slash commands">
+              {SLASH_COMMANDS.map(c => (
+                <button
+                  key={c.cmd}
+                  type="button"
+                  role="menuitem"
+                  className={styles.slashRow}
+                  disabled={c.disabled}
+                  title={c.title || undefined}
+                  onClick={() => {
+                    if (c.cmd === '/reference') { setDraft('/reference '); inputRef.current?.focus(); }
+                    else if (c.cmd === '/saved') { setScope('saved'); setDraft(''); }
+                    else if (c.cmd === '/today') { setScope('today'); setDraft(''); }
+                    else if (c.cmd === '/folder') { setScopeOpen(true); }
+                    else if (c.cmd === '/schedule') {
+                      if (draft.trim()) {
+                        createScheduled(draft.trim(), scope, depth === 'brief' ? 'brief' : 'thorough', '07:00')
+                          .then(() => { refreshScheduled(); setDraft(''); })
+                          .catch(() => {});
+                      }
+                    }
+                  }}
+                >
+                  <code className={styles.slashCmd}>{c.cmd}</code>
+                  <span className={styles.slashDesc}>{c.desc}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+
 
           {/* The scheduled brief, said plainly where the composer is: when it
               runs, and the door to change it. Only when there is one to say. */}
