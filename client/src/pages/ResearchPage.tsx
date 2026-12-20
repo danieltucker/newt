@@ -1761,6 +1761,203 @@ export default function ResearchPage({
     </div>
   );
 
+  const composerArea = (
+    <>
+          {/* The /reference picker, over the composer that is driving it.
+              Typing the command is the only way in — the button beside the
+              input types it for you rather than opening a second kind of
+              search, so there is one code path and the command gets taught in
+              passing. */}
+          {refTerm !== null && (
+            <div className={styles.picker}>
+              <span className={styles.pickerLabel}>
+                {refs.length >= MAX_REFS
+                  ? `That's ${MAX_REFS} articles — remove one to attach another`
+                  : 'Attach something you have saved, written or subscribed to'}
+              </span>
+              {refs.length < MAX_REFS && refSuggestions.map(s => (
+                <button key={s.url} className={styles.pickerRow} onClick={() => attachRef(s)}>
+                  <img
+                    className={styles.pickerFavicon}
+                    src={faviconUrl(domainOf(s.url))}
+                    alt=""
+                    onError={hideBroken}
+                  />
+                  <span className={styles.pickerTitle}>{s.title || s.url}</span>
+                  <span className={styles.pickerSource}>{s.source || domainOf(s.url)}</span>
+                </button>
+              ))}
+              {refs.length < MAX_REFS && refSuggestions.length === 0 && (
+                <span className={styles.pickerEmpty}>
+                  {refTerm.length < 2
+                    ? 'Type part of a headline…'
+                    : 'Nothing saved or subscribed matches that.'}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* The slash-command popover, while a bare command is being typed.
+              It lists what the composer understands and sets the scope or the
+              reference command on a press; the two the server has no meaning
+              for yet are shown disabled with their reason. */}
+          {slashCmd !== null && (
+            <div className={styles.slashPop} role="menu" aria-label="Slash commands">
+              {SLASH_COMMANDS.map(c => (
+                <button
+                  key={c.cmd}
+                  type="button"
+                  role="menuitem"
+                  className={styles.slashRow}
+                  disabled={c.disabled}
+                  title={c.title || undefined}
+                  onClick={() => {
+                    if (c.cmd === '/reference') { setDraft('/reference '); inputRef.current?.focus(); }
+                    else if (c.cmd === '/saved') { setScope('saved'); setDraft(''); }
+                    else if (c.cmd === '/today') { setScope('today'); setDraft(''); }
+                    else if (c.cmd === '/folder') { setScopeOpen(true); }
+                    else if (c.cmd === '/schedule') {
+                      if (draft.trim()) {
+                        createScheduled(draft.trim(), scope, depth === 'brief' ? 'brief' : 'thorough', '07:00')
+                          .then(() => { refreshScheduled(); setDraft(''); })
+                          .catch(() => {});
+                      }
+                    }
+                  }}
+                >
+                  <code className={styles.slashCmd}>{c.cmd}</code>
+                  <span className={styles.slashDesc}>{c.desc}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <AttachedRefs refs={refs} onRemove={detachRef} />
+
+          <form className={styles.composer} onSubmit={handleSubmit}>
+            <div className={styles.inputWrap}>
+              {/* The field's height comes from this wrapper's ::after, which
+                  holds the same text with the same metrics — see .grow in the
+                  stylesheet. `data-value` is the whole mechanism: React keeps
+                  it in step with the textarea, and CSS does the rest. */}
+              <div className={styles.grow} data-value={draft}>
+                <textarea
+                  ref={inputRef}
+                  className={styles.input}
+                  value={draft}
+                  onChange={e => setDraft(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  rows={1}
+                  placeholder={active ? 'Ask a follow-up…' : 'Ask anything about your feeds'}
+                  disabled={busy}
+                />
+              </div>
+              <button
+                type="button"
+                className={styles.attachBtn}
+                // Appended, not assigned: the button types the command for
+                // you, and typing it should no more discard a half-written
+                // question than typing it yourself would.
+                onClick={() => {
+                  setDraft(prev => (prev.trim() ? `${prev.trimEnd()} /reference ` : '/reference '));
+                  inputRef.current?.focus();
+                }}
+                disabled={busy || refs.length >= MAX_REFS}
+                title="Reference an article (/reference)"
+                aria-label="Reference an article"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+                </svg>
+              </button>
+            </div>
+            <div className={styles.composerFoot}>
+              <div className={styles.footLeft}>
+                <ScopeChip scope={scope} onScope={setScope} folders={folders} open={scopeOpen} setOpen={setScopeOpen} />
+                <button
+                  type="button"
+                  className={styles.addArticle}
+                  onClick={() => { setDraft(prev => (prev.trim() ? `${prev.trimEnd()} /reference ` : '/reference ')); inputRef.current?.focus(); }}
+                  disabled={busy || refs.length >= MAX_REFS}
+                  title="Attach a saved article (/reference)"
+                >
+                  Add article
+                </button>
+              </div>
+              {/* Quick / Deep: the two ends of the server's depth dial, beside
+                  the send rather than in a settings page. */}
+              <div className={styles.depthToggle} role="group" aria-label="Answer depth">
+                <button
+                  type="button"
+                  className={depth === 'brief' ? styles.depthOn : styles.depthOff}
+                  onClick={() => setDepth('brief')}
+                  aria-pressed={depth === 'brief'}
+                >
+                  Quick
+                </button>
+                <button
+                  type="button"
+                  className={depth === 'thorough' ? styles.depthOn : styles.depthOff}
+                  onClick={() => setDepth('thorough')}
+                  aria-pressed={depth === 'thorough'}
+                >
+                  Deep
+                </button>
+              </div>
+              {streaming ? (
+                <button
+                  type="button"
+                  className={styles.stopBtn}
+                  onClick={() => { cancelRef.current?.(); cancelRef.current = null; setStreaming(null); }}
+                >
+                  Stop
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className={styles.sendRound}
+                  disabled={busy || !draft.trim()}
+                  aria-label={refTerm === null ? 'Ask' : 'Attach'}
+                  title={refTerm === null ? 'Ask' : 'Attach'}
+                >
+                  <SendGlyph />
+                </button>
+              )}
+            </div>
+          </form>
+
+          {/* The scheduled brief, said plainly where the composer is: when it
+              runs, and the door to change it. Only when there is one to say. */}
+          {scheduled.length > 0 && (
+            <div className={styles.schedLine}>
+              <ClockGlyph />
+              <span>Morning brief runs every day at {scheduled[0].timeUtc}</span>
+              {editOpen ? (
+                <>
+                  <input
+                    className={styles.schedTime}
+                    type="time"
+                    value={editTime}
+                    onChange={e => setEditTime(e.target.value)}
+                  />
+                  <button type="button" className={styles.schedSave} onClick={saveEditTime}>Save</button>
+                  <button type="button" className={styles.schedCancel} onClick={() => setEditOpen(false)}>Cancel</button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.schedEdit}
+                  onClick={() => { setEditTime(scheduled[0].timeUtc); setEditOpen(true); }}
+                >
+                  Edit
+                </button>
+              )}
+            </div>
+          )}
+    </>
+  );
+
   return (
     <div className={styles.wrap}>
       {/* ── Previous asks, beside the chat ──
@@ -1912,6 +2109,7 @@ export default function ResearchPage({
                 <p className={styles.blankSub}>
                   Newt answers from your feeds and reading list, and shows what it read.
                 </p>
+                {composerArea}
                 <div className={styles.suggestCards}>
                   <button className={styles.suggestCard} onClick={() => ask('What happened across my feeds today?', { refs })}>
                     <span className={styles.suggestKicker}>Catch up</span>
@@ -2105,198 +2303,7 @@ export default function ResearchPage({
             </div>
           )}
 
-          {/* The /reference picker, over the composer that is driving it.
-              Typing the command is the only way in — the button beside the
-              input types it for you rather than opening a second kind of
-              search, so there is one code path and the command gets taught in
-              passing. */}
-          {refTerm !== null && (
-            <div className={styles.picker}>
-              <span className={styles.pickerLabel}>
-                {refs.length >= MAX_REFS
-                  ? `That's ${MAX_REFS} articles — remove one to attach another`
-                  : 'Attach something you have saved, written or subscribed to'}
-              </span>
-              {refs.length < MAX_REFS && refSuggestions.map(s => (
-                <button key={s.url} className={styles.pickerRow} onClick={() => attachRef(s)}>
-                  <img
-                    className={styles.pickerFavicon}
-                    src={faviconUrl(domainOf(s.url))}
-                    alt=""
-                    onError={hideBroken}
-                  />
-                  <span className={styles.pickerTitle}>{s.title || s.url}</span>
-                  <span className={styles.pickerSource}>{s.source || domainOf(s.url)}</span>
-                </button>
-              ))}
-              {refs.length < MAX_REFS && refSuggestions.length === 0 && (
-                <span className={styles.pickerEmpty}>
-                  {refTerm.length < 2
-                    ? 'Type part of a headline…'
-                    : 'Nothing saved or subscribed matches that.'}
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* The slash-command popover, while a bare command is being typed.
-              It lists what the composer understands and sets the scope or the
-              reference command on a press; the two the server has no meaning
-              for yet are shown disabled with their reason. */}
-          {slashCmd !== null && (
-            <div className={styles.slashPop} role="menu" aria-label="Slash commands">
-              {SLASH_COMMANDS.map(c => (
-                <button
-                  key={c.cmd}
-                  type="button"
-                  role="menuitem"
-                  className={styles.slashRow}
-                  disabled={c.disabled}
-                  title={c.title || undefined}
-                  onClick={() => {
-                    if (c.cmd === '/reference') { setDraft('/reference '); inputRef.current?.focus(); }
-                    else if (c.cmd === '/saved') { setScope('saved'); setDraft(''); }
-                    else if (c.cmd === '/today') { setScope('today'); setDraft(''); }
-                    else if (c.cmd === '/folder') { setScopeOpen(true); }
-                    else if (c.cmd === '/schedule') {
-                      if (draft.trim()) {
-                        createScheduled(draft.trim(), scope, depth === 'brief' ? 'brief' : 'thorough', '07:00')
-                          .then(() => { refreshScheduled(); setDraft(''); })
-                          .catch(() => {});
-                      }
-                    }
-                  }}
-                >
-                  <code className={styles.slashCmd}>{c.cmd}</code>
-                  <span className={styles.slashDesc}>{c.desc}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          <AttachedRefs refs={refs} onRemove={detachRef} />
-
-          <form className={styles.composer} onSubmit={handleSubmit}>
-            <div className={styles.inputWrap}>
-              {/* The field's height comes from this wrapper's ::after, which
-                  holds the same text with the same metrics — see .grow in the
-                  stylesheet. `data-value` is the whole mechanism: React keeps
-                  it in step with the textarea, and CSS does the rest. */}
-              <div className={styles.grow} data-value={draft}>
-                <textarea
-                  ref={inputRef}
-                  className={styles.input}
-                  value={draft}
-                  onChange={e => setDraft(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  rows={1}
-                  placeholder={active ? 'Ask a follow-up…' : 'Ask anything about your feeds'}
-                  disabled={busy}
-                />
-              </div>
-              <button
-                type="button"
-                className={styles.attachBtn}
-                // Appended, not assigned: the button types the command for
-                // you, and typing it should no more discard a half-written
-                // question than typing it yourself would.
-                onClick={() => {
-                  setDraft(prev => (prev.trim() ? `${prev.trimEnd()} /reference ` : '/reference '));
-                  inputRef.current?.focus();
-                }}
-                disabled={busy || refs.length >= MAX_REFS}
-                title="Reference an article (/reference)"
-                aria-label="Reference an article"
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
-                </svg>
-              </button>
-            </div>
-            <div className={styles.composerFoot}>
-              <div className={styles.footLeft}>
-                <ScopeChip scope={scope} onScope={setScope} folders={folders} open={scopeOpen} setOpen={setScopeOpen} />
-                <button
-                  type="button"
-                  className={styles.addArticle}
-                  onClick={() => { setDraft(prev => (prev.trim() ? `${prev.trimEnd()} /reference ` : '/reference ')); inputRef.current?.focus(); }}
-                  disabled={busy || refs.length >= MAX_REFS}
-                  title="Attach a saved article (/reference)"
-                >
-                  Add article
-                </button>
-              </div>
-              {/* Quick / Deep: the two ends of the server's depth dial, beside
-                  the send rather than in a settings page. */}
-              <div className={styles.depthToggle} role="group" aria-label="Answer depth">
-                <button
-                  type="button"
-                  className={depth === 'brief' ? styles.depthOn : styles.depthOff}
-                  onClick={() => setDepth('brief')}
-                  aria-pressed={depth === 'brief'}
-                >
-                  Quick
-                </button>
-                <button
-                  type="button"
-                  className={depth === 'thorough' ? styles.depthOn : styles.depthOff}
-                  onClick={() => setDepth('thorough')}
-                  aria-pressed={depth === 'thorough'}
-                >
-                  Deep
-                </button>
-              </div>
-              {streaming ? (
-                <button
-                  type="button"
-                  className={styles.stopBtn}
-                  onClick={() => { cancelRef.current?.(); cancelRef.current = null; setStreaming(null); }}
-                >
-                  Stop
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  className={styles.sendRound}
-                  disabled={busy || !draft.trim()}
-                  aria-label={refTerm === null ? 'Ask' : 'Attach'}
-                  title={refTerm === null ? 'Ask' : 'Attach'}
-                >
-                  <SendGlyph />
-                </button>
-              )}
-            </div>
-          </form>
-
-          {/* The scheduled brief, said plainly where the composer is: when it
-              runs, and the door to change it. Only when there is one to say. */}
-          {scheduled.length > 0 && (
-            <div className={styles.schedLine}>
-              <ClockGlyph />
-              <span>Morning brief runs every day at {scheduled[0].timeUtc}</span>
-              {editOpen ? (
-                <>
-                  <input
-                    className={styles.schedTime}
-                    type="time"
-                    value={editTime}
-                    onChange={e => setEditTime(e.target.value)}
-                  />
-                  <button type="button" className={styles.schedSave} onClick={saveEditTime}>Save</button>
-                  <button type="button" className={styles.schedCancel} onClick={() => setEditOpen(false)}>Cancel</button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  className={styles.schedEdit}
-                  onClick={() => { setEditTime(scheduled[0].timeUtc); setEditOpen(true); }}
-                >
-                  Edit
-                </button>
-              )}
-            </div>
-          )}
+          {(active || messages.length > 0 || streaming) && composerArea}
         </div>
       </section>
 
