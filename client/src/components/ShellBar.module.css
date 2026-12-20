@@ -50,13 +50,17 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1 1 0;
+  /* Each group keeps its own width. Splitting the slack between them is what
+     dragged the field to the middle; the board puts it hard against the brand
+     and lets the actions ride the far edge instead. */
+  flex: 0 0 auto;
   min-width: max-content;
 }
 
 .right {
   gap: 6px;
   justify-content: flex-end;
+  margin-left: auto;
 }
 
 .center {
