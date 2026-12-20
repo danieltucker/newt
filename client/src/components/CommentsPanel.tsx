@@ -38,15 +38,6 @@ interface Props {
   // A thread can be long, and landing at the top of one leaves you hunting for
   // the comment you clicked.
   focusCommentId?: string | null;
-  // The docked-composer arrangement (§4.10): the page renders its own bar at
-  // the bottom of the screen, so this panel stops carrying a resting prompt -
-  // one writing surface per screen, whatever its shape. See composeSignal.
-  dockedPrompt?: boolean;
-  /** Incremented by the page's dock on every press: each increment opens the
-      composer here and scrolls the writing surface into sight. A signal rather
-      than a callback because the trigger lives above and the surface below,
-      and neither owns the other. */
-  composeSignal?: number;
 }
 
 function countTree(nodes: ArticleComment[]): number {
@@ -841,7 +832,7 @@ function CommentHistoryPanel({ loading, error, history }: {
 
 export default function CommentsPanel({
   articleUrl, articleTitle, prefs, onCountChange, legacyNote, onLegacyNoteMigrated, onViewProfile, readOnly,
-  focusCommentId, dockedPrompt, composeSignal,
+  focusCommentId,
 }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -851,7 +842,7 @@ export default function CommentsPanel({
   const [editing, setEditing] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   // The resting field's face, asked for only where the field is shown.
-  const viewer = useViewer(!readOnly && !dockedPrompt);
+  const viewer = useViewer(!readOnly);
 
   const rootRef = useRef<HTMLElement>(null);
   const migratedRef = useRef(false);
@@ -859,19 +850,6 @@ export default function CommentsPanel({
   legacyRef.current = { legacyNote, onLegacyNoteMigrated };
   const countRef = useRef(onCountChange);
   countRef.current = onCountChange;
-
-  // The docked composer's presses arrive from above (see composeSignal). Each
-  // one opens the writing surface and scrolls it into sight - a dock that
-  // opened a form below the fold would be worse than no dock. The rAF waits
-  // for the Composer to mount before measuring anything.
-  const restComposerRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!composeSignal) return;
-    setComposing(true);
-    requestAnimationFrame(() => {
-      restComposerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  }, [composeSignal]);
 
   const publish = useCallback((tree: ArticleComment[]) => {
     setComments(tree);
@@ -1045,7 +1023,7 @@ export default function CommentsPanel({
           Stepped aside entirely when the page docks its own composer at the
           bottom of the screen (§4.10): one writing surface per screen,
           whatever its shape. */}
-      {!composing && !loading && !readOnly && !dockedPrompt && (
+      {!composing && !loading && !readOnly && (
         <button type="button" className={styles.promptRow} onClick={() => setComposing(true)}>
           {viewer?.avatar
             ? <img className={styles.promptAvatar} src={viewer.avatar} alt="" />
@@ -1089,7 +1067,7 @@ export default function CommentsPanel({
       )}
 
       {composing && (
-        <div ref={restComposerRef}>
+        <div>
           <Composer
             allowTitle
             autoFocusBody

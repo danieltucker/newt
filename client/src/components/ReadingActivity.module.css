@@ -51,10 +51,6 @@
   text-align: left;
 }
 
-.gridButton:hover .cell:not(.cellOutside) {
-  outline: 1px solid color-mix(in oklab, var(--accent) 45%, transparent);
-}
-
 /* Half a year of week columns is wider than a narrow card: the wrapper takes
    the scroll so the grid never spills across the card's edge, and the
    scrollbar stays out of sight until a thumb asks for it. */

@@ -388,6 +388,9 @@ export interface BlogPostSummary {
   // Absolute canonical URL. Also the key its comment thread hangs on, so it is
   // what gets handed to CommentsPanel rather than anything recomputed locally.
   url: string;
+  // How many comments the thread has, counted server-side (blogs list route).
+  // Absent on payloads that didn't ask for it; cards show it when present.
+  commentCount?: number;
   publishedAt: string;
   updatedAt: string;
   author?: PublicUser;
