@@ -2035,6 +2035,7 @@ export default function ResearchPage({
             </button>
           )}
           <div className={styles.headText}>
+            {mobileHome && <NewtMark className={styles.headMark} />}
             {/* The heading is the article, where there is one. */}
             <h1 className={styles.heading}>
               {openSource ? (
@@ -2119,16 +2120,6 @@ export default function ResearchPage({
                   Newt answers from your feeds and reading list, and shows what it read.
                 </p>
                 {composerArea}
-                <div className={styles.suggestCards}>
-                  <button className={styles.suggestCard} onClick={() => ask('What happened across my feeds today?', { refs })}>
-                    <span className={styles.suggestKicker}>Catch up</span>
-                    <span className={styles.suggestText}>What happened across my feeds today?</span>
-                  </button>
-                  <button className={styles.suggestCard} onClick={() => ask('What is worth my next 15 minutes?', { refs })}>
-                    <span className={styles.suggestKicker}>Reading list</span>
-                    <span className={styles.suggestText}>What is worth my next 15 minutes?</span>
-                  </button>
-                </div>
                 {briefReady && (
                   <button className={styles.briefCard} onClick={() => openThread(briefReady.lastThreadId!)}>
                     <span className={styles.briefIcon} aria-hidden><ClockGlyph /></span>
@@ -2139,7 +2130,16 @@ export default function ResearchPage({
                     <span className={styles.briefArrow} aria-hidden>→</span>
                   </button>
                 )}
-
+                <div className={styles.suggestCards}>
+                  <button className={styles.suggestCard} onClick={() => ask('What happened across my feeds today?', { refs })}>
+                    <span className={styles.suggestKicker}>Catch up</span>
+                    <span className={styles.suggestText}>What happened across my feeds today?</span>
+                  </button>
+                  <button className={styles.suggestCard} onClick={() => ask('What is worth my next 15 minutes?', { refs })}>
+                    <span className={styles.suggestKicker}>Reading list</span>
+                    <span className={styles.suggestText}>What is worth my next 15 minutes?</span>
+                  </button>
+                </div>
                 {/* The board's phone home lists recent chats beneath the
                     suggestions; here the sidebar has no column, and a drawer
                     one tap deep is too deep for the thing people return to. */}

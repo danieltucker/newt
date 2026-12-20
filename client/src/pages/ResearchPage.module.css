@@ -2434,3 +2434,5 @@ button.refChipTitle:hover { color: var(--accent); }
 }
 
 .progressRow svg { color: var(--accent); flex: none; }
+
+.headMark { width: 22px; height: 22px; flex: none; }
