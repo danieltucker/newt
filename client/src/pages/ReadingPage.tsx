@@ -180,12 +180,21 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
   }, [view, mode, finished]);
   const { counts, setCount } = useCommentCounts(countUrls);
 
-  // ── The reader ──
+  // ── Two ways into an article ──
+  // Reading it is the publisher's page, in a new tab: the card, a row's title
+  // and Enter all go there, because that is where the article is. Talking about
+  // it is Newt's reader with the composer open - Comment, C, and the comment
+  // glyphs - which is the one thing the publisher's page cannot offer. Both
+  // stamp the row opened, so neither leaves it on the cleanup list.
   const [reader, setReader] = useState<{ id: string; composeTick: number } | null>(null);
   const readerItem = reader ? items.find(i => i.id === reader.id) ?? null : null;
-  const openItem = useCallback((item: ReadingListItem, comments = false) => {
+  const openOriginal = useCallback((item: ReadingListItem) => {
     void markOpened(item.id);
-    setReader({ id: item.id, composeTick: comments ? Date.now() : 0 });
+    window.open(item.url, '_blank', 'noopener,noreferrer');
+  }, [markOpened]);
+  const openComments = useCallback((item: ReadingListItem) => {
+    void markOpened(item.id);
+    setReader({ id: item.id, composeTick: Date.now() });
   }, [markOpened]);
 
   // ── The toast ──
@@ -260,15 +269,15 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
       }
       else if (k === 'e') markDone(upNext);
       else if (k === 'x') remove(upNext);
-      else if (k === 'c') openItem(upNext, true);
+      else if (k === 'c') openComments(upNext);
       else if (k === 's') { setSession(s => (s ? deferItem(s, upNext.id) : s)); setCursor(null); }
-      else if (k === 'enter') openItem(upNext);
+      else if (k === 'enter') openOriginal(upNext);
       else return;
       e.preventDefault();
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mode, reader, view, upNext, markDone, remove, openItem]);
+  }, [mode, reader, view, upNext, markDone, remove, openOriginal, openComments]);
 
   // Oldest first: the sheet reads top-down, and the longest-forgotten is the
   // easiest call to make.
@@ -345,7 +354,7 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
   const toastEl = toast && createPortal(
     <DoneToast
       onUndo={() => undo(toast)}
-      onComment={() => { openItem(toast, true); setToast(null); }}
+      onComment={() => { openComments(toast); setToast(null); }}
       onPost={() => writePost(toast)}
     />,
     document.body,
@@ -361,13 +370,15 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
       : '';
     return (
       <div className={styles.page}>
-        <div className={styles.main}>
+        <div className={styles.head}>
           {tally}
           <h1 className={styles.heading}>Done</h1>
           <p className={styles.doneSub}>
             {finished.length} article{finished.length === 1 ? '' : 's'} finished
             {sinceLabel ? ` since ${sinceLabel}` : ''}
           </p>
+        </div>
+        <div className={styles.main}>
           <WeekCard counts={week.counts} total={week.total} note="Counts toward the reading activity on your profile." />
           {finished.length === 0 && (
             <p className={styles.empty}>Nothing finished yet. Mark something done from the pile and it lands here.</p>
@@ -379,14 +390,15 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
                 {list.map(i => (
                   <li key={i.id} className={styles.doneRow}>
                     <span className={styles.doneCheck} aria-hidden><CheckSmall /></span>
-                    <button type="button" className={styles.rowMain} onClick={() => openItem(i)}>
+                    <a className={styles.rowMain} href={i.url} target="_blank" rel="noopener noreferrer"
+                      onClick={e => { e.preventDefault(); openOriginal(i); }}>
                       <span className={styles.rowTitle}>{i.title}</span>
                       <span className={styles.rowMeta}>
                         {[i.source || 'Saved article', i.readTime, doneWhen(i.openedAt ?? i.savedAt), commentsLabel(counts[i.url])]
                           .filter(Boolean).join(' · ')}
                       </span>
-                    </button>
-                    <button type="button" className={styles.rowIcon} onClick={() => openItem(i, true)}
+                    </a>
+                    <button type="button" className={styles.rowIcon} onClick={() => openComments(i)}
                       aria-label={`Comment on ${i.title}`} title="Comment">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                         strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -417,14 +429,29 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
   // ── The triage ──
   const left = pile.length;
   let cumulative = 0;
+  const sitting = view && !view.finished && view.rows.length > 0 && upNext ? view : null;
 
   return (
     <div className={styles.page}>
-      <div className={styles.main}>
+      {/* The page's head - the chips, the question, the windows and the queue
+          line - spans only the main column, so the rail beside it starts level
+          with the first card under it rather than with the chips. */}
+      <div className={styles.head}>
         {tally}
         <h1 className={styles.heading}>How long have you got?</h1>
         <TriageChips value={capacity} onChange={pickCapacity} />
+        {sitting && (
+          <QueueLine
+            capacity={capacity}
+            done={sitting.done}
+            total={sitting.total}
+            remaining={sitting.remaining.length}
+            remainingMinutes={sitting.remainingMinutes}
+          />
+        )}
+      </div>
 
+      <div className={styles.main}>
         {!view || (view.rows.length === 0 && pile.length === 0) ? (
           <p className={styles.empty}>Nothing in the pile. Save something from your feeds and it lands here.</p>
         ) : view.finished ? (
@@ -445,21 +472,14 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
           </p>
         ) : upNext ? (
           <>
-            <QueueLine
-              capacity={capacity}
-              done={view.done}
-              total={view.total}
-              remaining={view.remaining.length}
-              remainingMinutes={view.remainingMinutes}
-            />
             <UpNextCard
               key={upNext.id}
               item={upNext}
               commentCount={counts[upNext.url]}
               onArchive={() => remove(upNext)}
-              onOpen={() => openItem(upNext)}
+              onOpen={() => openOriginal(upNext)}
               onDone={() => markDone(upNext)}
-              onComment={() => openItem(upNext, true)}
+              onComment={() => openComments(upNext)}
             />
 
             {/* The rest of the sitting. On a wide screen every row, numbered,
@@ -484,16 +504,17 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
                       className={`${styles.queueRow} ${isDone ? styles.queueRowDone : ''} ${isCurrent ? styles.queueRowCurrent : ''}`}>
                       <span className={styles.queueNum} aria-hidden>{i + 1}</span>
                       <div className={styles.rowMain}>
-                        <button type="button" className={styles.rowTitleBtn} onClick={() => openItem(item)}>
+                        <a className={styles.rowTitleLink} href={item.url} target="_blank" rel="noopener noreferrer"
+                          onClick={e => { e.preventDefault(); openOriginal(item); }}>
                           <span className={styles.rowTitle}>{item.title}</span>
-                        </button>
+                        </a>
                         {isDone ? (
                           <span className={styles.rowMeta}>
                             Done {when ? relTime(new Date(when).toISOString()) : ''}
                             <span className={styles.rowSep}> · </span>
                             <button type="button" className={styles.rowLink} onClick={() => undo(item)}>Undo</button>
                             <span className={styles.rowSep}> · </span>
-                            <button type="button" className={styles.rowLink} onClick={() => openItem(item, true)}>Comment</button>
+                            <button type="button" className={styles.rowLink} onClick={() => openComments(item)}>Comment</button>
                             <span className={styles.rowSep}> · </span>
                             <button type="button" className={styles.rowLink} onClick={() => writePost(item)}>Write a post</button>
                           </span>

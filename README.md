@@ -130,9 +130,9 @@ a page of its own (`/reading`) that asks **how long you have**: pick 5, 15 or
 30 minutes and it packs a queue to fit, then holds that queue still while you
 work through it - "1 of 4 done", a card for the one in front of you (tap to
 read, swipe right for done, left to remove, or press E / X / C / S / Enter on a
-keyboard) and a finish line when the last one lands. Articles open in Newt's
-own reader with the conversation underneath and a Done press at the foot; "Keep
-reading" is a plain link to the publisher, since most sites refuse to be framed.
+keyboard) and a finish line when the last one lands. The card opens the article
+at the publisher in a new tab; Comment opens Newt's own reader, with the
+conversation and a Done press at the foot.
 Finished pieces go to the Library, which is organized with shelves of your own.
 Folders contain, tags describe, and the two are deliberately separate systems.
 

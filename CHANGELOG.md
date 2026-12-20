@@ -20,22 +20,25 @@ the count rather than inflating it, and an article that left the pile from
 another tab is treated as removed, never as read.
 
 **The card is the way in.** Read now is gone from the up-next card; tapping
-the card opens the article, the two presses underneath are Done and Comment
-(with the thread's count on it), and the footnote says the rest: tap to read,
-swipe left to remove. The flick was wired backwards - a rightward swipe bared
+the card - or any row's title, or Enter - opens the article at the publisher,
+in a new tab, which is where reading happens. The two presses underneath are
+Done and Comment (with the thread's count on it), and Comment is the door to
+Newt's own reader: the conversation is the one thing the publisher's page
+cannot offer. The footnote says the rest: tap to read, swipe left to remove. The flick was wired backwards - a rightward swipe bared
 a label reading Remove on the far side - and both labels showed at once. Now
 a swipe right bares Done on the left in fern, a swipe left bares Remove on the
 right in the danger wash, each only for its own direction, and the card tips
 as it slides, the way the board draws it. Under the card the rest of the
-sitting is a numbered list on a wide screen - running total down the side,
+sitting is a numbered list on a wide screen - the rail beside it starting
+level with the card rather than with the chips - running total down the side,
 done rows struck through in place with Undo · Comment · Write a post - and
 plain rows on the phone, which already has the card for a number.
 
-**Done opens Newt's own reader, never a frame.** Articles from the list used
-to open in an iframe reader that first asked the server whether the publisher
-allowed framing, and most do not - so what you got was a popup the browser may
-well have blocked, and a page that otherwise went nowhere. The list now opens
-the reader the feed uses, wearing the board's chrome for the pile: "← Reading
+**Comment opens Newt's own reader, never a frame.** Articles from the list
+used to open in an iframe reader that first asked the server whether the
+publisher allowed framing, and most do not - so what you got was a popup the
+browser may well have blocked, and a page that otherwise went nowhere. Comment
+now opens the reader the feed uses, wearing the board's chrome for the pile: "← Reading
 list · 2 of 4" in the bar, the source and age over the title, the lead with a
 single wide Keep reading that is an ordinary link to a new tab, and a dock at
 the foot - Add a comment, Write a post, Ask when a model is connected, and

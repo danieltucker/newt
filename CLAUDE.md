@@ -6,8 +6,8 @@ Prisma 7 + PostgreSQL 17). Hosted at newt.page, self-hostable via Docker Compose
 
 **v2.4.0 shipped**: the reading list is a page at `/reading` and the queue is a
 sitting - pick a window, it freezes, counts up ("1 of 4 done") and ends with a
-finish; the card is the way in and the flick is right-done, left-remove; Done
-opens Newt's own reader with reading-list chrome (crumb, Keep reading, a dock
+finish; the card opens the publisher in a new tab and the flick is right-done,
+left-remove; Comment opens Newt's own reader with reading-list chrome (crumb, Keep reading, a dock
 with Done and "mark as done when I send"), never an iframe; and marking done is
 its own endpoint that stamps opened and marks the feed copies read, so the
 profile's activity counts it. `utils/readingSession.ts` is the arithmetic. Before

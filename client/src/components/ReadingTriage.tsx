@@ -117,16 +117,17 @@ export function QueueLine({ capacity, done, total, remaining, remainingMinutes }
 
 /**
  * The head of the sitting. One story, its length and age, the lead, and the
- * board's three ways in: the card itself opens it, Done marks it read without
- * opening, Comment goes straight to the conversation. And the flick: right
- * marks done, left removes - both commit, neither springs back into a
- * decision you have to make twice.
+ * board's three ways in: the card itself opens the article at the publisher,
+ * Done marks it read without opening, Comment goes to Newt's reader for the
+ * conversation. And the flick: right marks done, left removes - both commit,
+ * neither springs back into a decision you have to make twice.
  */
 export function UpNextCard({ item, commentCount, onArchive, onOpen, onDone, onComment }: {
   item: ReadingListItem;
   /** How much discussion there is to come back for; absent until counted. */
   commentCount?: number;
   onArchive: () => void;
+  /** Opens the publisher's page in a new tab (and stamps the row opened). */
   onOpen: () => void;
   /** Marking it read without opening it: the board's Done press. */
   onDone: () => void;
@@ -184,13 +185,19 @@ export function UpNextCard({ item, commentCount, onArchive, onOpen, onDone, onCo
       moved.current = false;
     }
   };
-  // The card is the way in: a tap anywhere on it opens the article. The title
-  // is the real control - a button, so the keyboard and a screen reader have
-  // one thing to land on - and the body's handler is the convenience around
-  // it. Anything inside that is itself a button (the title, the two presses)
-  // answers for itself and stops here.
+  // The card is the way in: a tap anywhere on it opens the publisher's page.
+  // The title is the real control - a link, so the keyboard and a screen
+  // reader have one thing to land on and cmd-click, long-press and "copy link"
+  // all behave - and the body's handler is the convenience around it. The
+  // title and the two presses answer for themselves and stop here.
   const onBodyClick = (e: ReactMouseEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
+    if ((e.target as HTMLElement).closest('button, a')) return;
+    onOpen();
+  };
+  // The link's own click goes through onOpen too, so the opened stamp lands;
+  // the default is held back so the tab is not opened twice.
+  const onTitleClick = (e: ReactMouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
     onOpen();
   };
 
@@ -242,7 +249,8 @@ export function UpNextCard({ item, commentCount, onArchive, onOpen, onDone, onCo
             </span>
           </div>
           <h2 className={styles.upTitle}>
-            <button type="button" className={styles.upTitleBtn} onClick={onOpen}>{item.title}</button>
+            <a className={styles.upTitleLink} href={item.url} target="_blank" rel="noopener noreferrer"
+              onClick={onTitleClick}>{item.title}</a>
           </h2>
           {item.snippet && <p className={styles.upSnippet}>{item.snippet}</p>}
           <div className={styles.upActions}>

@@ -36,7 +36,10 @@
 }
 
 /* ── The window's tally, and its progress once something has landed ── */
-.queueLineWrap { padding: 16px 0 0; }
+/* The 12px under the line is the gap to the card. It lives here rather than
+   on the card so the card is the first thing on its row, and the page's rail
+   can start level with it. */
+.queueLineWrap { padding: 16px 0 12px; }
 
 .queueLine {
   display: flex;
@@ -71,7 +74,6 @@
    no word clips mid-gesture - and uncovers what the flick means at each end. */
 .upStack {
   position: relative;
-  margin-top: 12px;
 }
 
 .upUnder,
@@ -156,23 +158,16 @@
   cursor: pointer;
 }
 
-/* The title is the card's one keyboard stop; it looks like a heading until
-   focused, because the whole card is the press and a button-shaped title
-   would say otherwise. */
-.upTitleBtn {
-  display: inline;
-  padding: 0;
-  border: none;
-  background: none;
-  font: inherit;
+/* The title is the card's one keyboard stop, a link to the publisher; it looks
+   like a heading until focused, because the whole card is the press and an
+   underlined title would say only the words were. */
+.upTitleLink {
   color: inherit;
-  text-align: left;
-  letter-spacing: inherit;
-  cursor: pointer;
+  text-decoration: none;
   overflow-wrap: anywhere;
 }
 
-.upTitleBtn:focus-visible {
+.upTitleLink:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
   border-radius: 4px;
