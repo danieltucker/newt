@@ -2368,6 +2368,33 @@ button.refChipTitle:hover { color: var(--accent); }
   background: color-mix(in oklab, var(--accent) 9%, var(--surface2));
 }
 
-/* The answer's action row is icon-only, the way the board draws it; the
-   tooltips carry the words, and a row of four labels reads as a toolbar. */
-.answerActions .actionLabel { display: none; }
+/* The board's action row: the copy glyph carries no words, the two
+   keeping-words doors do. */
+.answerActionIcon .actionLabel { display: none; }
+
+/* ── The board's Ask chrome ──
+   The chats column's round orange plus, the assistant's mark, and the
+   sentence-case turn label. */
+.chatNewBtn {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 12px;
+  background: var(--ember);
+  color: var(--ember-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.chatNewBtn:hover { filter: brightness(1.06); }
+
+.roleMarkIcon { width: 16px; height: 16px; flex: none; }
+
+.turnRole {
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 12px;
+}

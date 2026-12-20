@@ -1633,7 +1633,14 @@ export default function ResearchPage({
   // heading that did nothing when clicked was the app declining to do the one
   // obvious thing with it. Falls back to a plain link out where there is no
   // reader to open, and to plain text on a thread that started from a question.
-  const headingText = active ? active.title : 'Something new';
+  // The board's phone home is its own clean page: "Ask" and the suggestions,
+  // not the chat header. Everything else keeps the thread's title.
+  const mobileHome = !wide && !active && messages.length === 0 && !streaming;
+  // The board's desktop new chat opens straight into its hero: no header bar
+  // above it. A phone keeps its clean "Ask" header; an open thread keeps the
+  // thread's title.
+  const desktopNew = !mobileHome && !active && messages.length === 0 && !streaming;
+  const headingText = mobileHome ? 'Ask' : active ? active.title : 'Something new';
   const headingHref = active?.sourceUrl || '';
   const openSource = headingHref && onOpenArticle ? () => onOpenArticle(headingHref) : null;
 
@@ -1969,13 +1976,12 @@ export default function ResearchPage({
       {wide && (
         <aside className={styles.sidebar} aria-label="Previous asks">
           <header className={styles.sidebarHead}>
-            <h2 className={styles.sidebarTitle}>Previous asks</h2>
-            <button className={styles.primaryBtn} onClick={newThread}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            <h2 className={styles.sidebarTitle}>Chats</h2>
+            <button className={styles.chatNewBtn} onClick={newThread} aria-label="New ask" title="New ask">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 strokeWidth="2.4" strokeLinecap="round" aria-hidden>
                 <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
               </svg>
-              New ask
             </button>
           </header>
           {threadList}
@@ -1991,12 +1997,13 @@ export default function ResearchPage({
         className={styles.chat}
         aria-label={active ? active.title : 'New ask'}
       >
-        <header className={styles.head}>
+        {!desktopNew && (
+      <header className={styles.head}>
           {/* The list's way in below the breakpoint, where the sidebar has no
               column to stand in. Above it this button does not exist — the
               list is already beside the chat, and a button that opens what is
               already on screen is a button nobody presses twice. */}
-          {!wide && (
+          {!wide && !mobileHome && (
             <button
               type="button"
               className={styles.listBtn}
@@ -2059,9 +2066,6 @@ export default function ResearchPage({
               {active.visibility === 'private'
                 ? <ShareIcon />
                 : VIS_META[active.visibility].icon}
-              {active.visibility === 'private'
-                ? 'Share'
-                : active.visibility === 'public' ? 'Public' : 'Friends'}
             </button>
           )}
           {canCondense && (
@@ -2073,19 +2077,9 @@ export default function ResearchPage({
               a close button here, because putting the card down was the only
               way back to the index; the way back now is this — the chat
               empties, and the thread it leaves stays in the list. */}
-          <button
-            type="button"
-            className={styles.headNewBtn}
-            onClick={newThread}
-            title="New ask"
-            aria-label="New ask"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-              <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-          </button>
+
         </header>
+      )}
 
         {error && <div className={styles.error}>{error}</div>}
 
@@ -2130,10 +2124,7 @@ export default function ResearchPage({
                     <span className={styles.briefArrow} aria-hidden>→</span>
                   </button>
                 )}
-                <p className={styles.blankTip}>
-                  Type <code>/</code> for commands — <code>/reference</code> puts one of your
-                  own articles in front of it, <code>/saved</code> asks across your reading list.
-                </p>
+
                 {/* The board's phone home lists recent chats beneath the
                     suggestions; here the sidebar has no column, and a drawer
                     one tap deep is too deep for the thing people return to. */}
@@ -2149,8 +2140,8 @@ export default function ResearchPage({
             {messages.map(m => (
               <article key={m.id} className={m.role === 'user' ? styles.turnUser : styles.turnAssistant}>
                 <div className={styles.turnRole}>
-                  <span className={styles.roleMark} aria-hidden />
-                  {m.role === 'user' ? 'You' : 'Newt'}
+                  <NewtMark className={styles.roleMarkIcon} />
+                  Newt
                 </div>
                 {/* Above the answer, in the same place they appeared while it
                     was streaming — so the layout does not shuffle the moment
@@ -2178,7 +2169,7 @@ export default function ResearchPage({
                   <div className={styles.answerActions}>
                     <button
                       type="button"
-                      className={styles.answerAction}
+                      className={`${styles.answerAction} ${styles.answerActionIcon}`}
                       onClick={() => {
                         void navigator.clipboard.writeText(m.body);
                         setCopiedId(m.id);
@@ -2229,7 +2220,7 @@ export default function ResearchPage({
             {streaming && (
               <article className={styles.turnAssistant}>
                 <div className={styles.turnRole}>
-                  <span className={styles.roleMark} aria-hidden />
+                  <NewtMark className={styles.roleMarkIcon} />
                   Newt
                 </div>
                 {/* Shown as soon as the feed search comes back, before the
@@ -2289,7 +2280,7 @@ export default function ResearchPage({
               a half-typed question of your own survives the detour. */}
           {latestSuggestions.length > 0 && refTerm === null && (
             <div className={styles.suggestions}>
-              <span className={styles.suggestionsLabel}>Next</span>
+
               {latestSuggestions.map((s, i) => (
                 <button key={i} className={styles.suggestion} onClick={() => ask(s, { refs })}>
                   {s}
