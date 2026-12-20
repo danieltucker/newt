@@ -59,6 +59,7 @@ model User {
   friendshipsRequested Friendship[]        @relation("FriendshipRequester")
   friendshipsReceived  Friendship[]        @relation("FriendshipAddressee")
   notifications        Notification[]
+  scheduledAsks        ScheduledAsk[]
   notificationsActed   Notification[]      @relation("NotificationActor")
   images               Image[]
   adminActions         AdminAction[]       @relation("AdminActionActor")
@@ -1770,4 +1771,36 @@ model AnalyticsDaily {
   visitors Int
 
   @@id([day, metric, key])
+}
+
+// A question the reader asked to have answered on a schedule: the morning
+// brief, and any ask turned recurring with /schedule. The tick walks due rows
+// and runs each through the same pipeline a typed question takes, so a
+// scheduled brief lands as a real thread in the reader's history rather than
+// living in some separate feature with its own answer shape.
+model ScheduledAsk {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question  String
+  // Where the answer looks and how hard it thinks - the same vocabulary the
+  // composer's scope chip and depth dial use, stored per schedule.
+  scope     String   @default("feeds")
+  depth     String   @default("balanced")
+  // "HH:MM" on the UTC clock. A per-user timezone is a dial nobody asked for
+  // yet; the morning brief fires at this time wherever the instance lives.
+  timeUtc   String   @default("07:00")
+  enabled   Boolean  @default(true)
+  lastRunAt DateTime?
+  // When this next fires, kept on the row so the tick is one indexed query and
+  // a server that was down overnight catches up instead of stampeding on boot.
+  nextRunAt DateTime?
+  // The thread the most recent run produced, so the home can offer "the brief
+  // is ready" as a door straight into it.
+  lastThreadId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([enabled, nextRunAt])
 }

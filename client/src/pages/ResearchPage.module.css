@@ -2261,3 +2261,70 @@ button.refChipTitle:hover { color: var(--accent); }
   .head .sharedBtn,
   .head .primaryBtn { display: none; }
 }
+
+/* ── The scheduled brief's surfaces ── */
+.convMuted { opacity: 0.55; }
+
+.briefCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 420px;
+  margin: 14px auto 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.briefCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
+
+.briefIcon { display: inline-flex; color: var(--accent); flex: none; }
+
+.briefText { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+
+.briefTitle { font-size: 13px; font-weight: 650; color: var(--text); }
+
+.briefMeta { font-size: 11.5px; color: var(--muted); }
+
+.briefArrow { color: var(--muted); flex: none; }
+
+/* The runs-at line under the composer, with its Edit. */
+.schedLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+
+.schedLine svg { color: var(--muted); flex: none; }
+
+.schedTime {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  padding: 3px 6px;
+}
+
+.schedSave, .schedCancel, .schedEdit {
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.schedCancel { color: var(--muted); }

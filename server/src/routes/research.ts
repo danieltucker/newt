@@ -15,6 +15,7 @@ import { articleContextFor, renderContext } from '../lib/llm/articleContext';
 import { renderFeedContext, renderReadingListContext } from '../lib/llm/feedContext';
 import { aiPrefs, gatherFeedContext } from '../lib/llm/feedPlanner';
 import { researchDepth, condenseDepth, isDepth } from '../lib/llm/depth';
+import { nextRunFrom, isValidTime } from '../lib/scheduledAsks';
 
 /** Whether a stamp falls on today's UTC date - the "only what arrived today"
     scope's whole meaning. A stamp that won't parse is not today. */
@@ -561,7 +562,9 @@ router.post('/threads/:id/messages', researchLimiter, async (req: AuthRequest, r
   // ranks a river that has moved on, and some of what was read has aged out of
   // the feed since.
   const sources: SourceJson[] = (scope === 'saved' ? savedHits : feedHits).map(h => ({
-    title: h.title, url: h.url, source: h.source, pubDate: h.pubDate, snippet: h.snippet,
+    title: h.title, url: h.url, source: h.source,
+    pubDate: 'pubDate' in h ? h.pubDate : h.savedAt,
+    snippet: h.snippet,
   }));
   if (sources.length > 0 || savedHits.length > 0) {
     if (sources.length > 0) {
@@ -768,6 +771,61 @@ router.post('/threads/:id/condense', researchLimiter, async (req: AuthRequest, r
     logger.error(err, 'Research condense error');
     res.status(500).json({ error: 'Server error' });
   }
+});
+
+// ── Scheduled asks ──
+// The morning brief, and any question asked to recur. CRUD only: the running is
+// the scheduler's (lib/scheduledAsks), which walks due rows on its own clock.
+// These routes own the record - what to ask, where to look, how hard to think,
+// and when - and hand the tick everything it needs on the row.
+
+router.get('/scheduled', async (req: AuthRequest, res: Response): Promise<void> => {
+  const rows = await prisma.scheduledAsk.findMany({
+    where: { userId: req.userId! },
+    orderBy: { nextRunAt: 'asc' },
+  });
+  res.json({ scheduled: rows });
+});
+
+router.post('/scheduled', researchLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const { question, scope, depth, timeUtc } = req.body as Record<string, unknown>;
+  if (typeof question !== 'string' || !question.trim()) { res.status(400).json({ error: 'Type a question first' }); return; }
+  if (question.length > MAX_QUESTION) { res.status(400).json({ error: 'That question is too long' }); return; }
+  const s = scope === 'saved' || scope === 'today' ? scope : 'feeds';
+  const d = isDepth(depth) ? depth : 'balanced';
+  const t = isValidTime(timeUtc) ? timeUtc : '07:00';
+  const created = await prisma.scheduledAsk.create({
+    data: { userId: req.userId!, question: question.trim(), scope: s, depth: d, timeUtc: t, nextRunAt: nextRunFrom(t, new Date()) },
+  });
+  res.json({ scheduled: created });
+});
+
+async function ownSchedule(id: string, userId: string) {
+  return prisma.scheduledAsk.findFirst({ where: { id, userId } });
+}
+
+router.patch('/scheduled/:id', researchLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const existing = await ownSchedule(req.params.id, req.userId!);
+  if (!existing) { res.status(404).json({ error: 'Not found' }); return; }
+  const { question, scope, depth, timeUtc, enabled } = req.body as Record<string, unknown>;
+  const data: Record<string, unknown> = {};
+  if (typeof question === 'string' && question.trim() && question.length <= MAX_QUESTION) data.question = question.trim();
+  if (scope === 'feeds' || scope === 'saved' || scope === 'today') data.scope = scope;
+  if (isDepth(depth)) data.depth = depth;
+  if (typeof enabled === 'boolean') data.enabled = enabled;
+  if (isValidTime(timeUtc)) {
+    data.timeUtc = timeUtc;
+    data.nextRunAt = nextRunFrom(timeUtc, new Date());
+  }
+  const updated = await prisma.scheduledAsk.update({ where: { id: existing.id }, data });
+  res.json({ scheduled: updated });
+});
+
+router.delete('/scheduled/:id', researchLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const existing = await ownSchedule(req.params.id, req.userId!);
+  if (!existing) { res.status(404).json({ error: 'Not found' }); return; }
+  await prisma.scheduledAsk.delete({ where: { id: existing.id } });
+  res.json({ ok: true });
 });
 
 export default router;

@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import app from './app';
 import logger from './lib/logger';
+import { startScheduledAskScheduler } from './lib/scheduledAsks';
 import { startFeedScheduler, stopFeedScheduler } from './lib/feedScheduler';
 import { backfillExploredPaths } from './lib/exploredPaths';
 import { backfillArticleArchive } from './lib/archiveBackfill';
@@ -28,6 +29,9 @@ const server = app.listen(PORT, () => {
   // work to any user request. Disable with FEED_SCHEDULER=false (e.g. when
   // running multiple instances and only one should poll).
   if (process.env.FEED_SCHEDULER !== 'false') startFeedScheduler();
+  // The scheduled-ask clock: the morning brief and any recurring ask. Same
+  // gate as the feed scheduler - one switch for the instance's background work.
+  if (process.env.FEED_SCHEDULER !== 'false') startScheduledAskScheduler();
   // Fill in the two derived columns that explored paths reads, for rows written
   // before they existed. Both are computed by TypeScript the migration cannot
   // call (see exploredPaths.ts); neither blocks the server from serving, and a

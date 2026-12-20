@@ -6,6 +6,7 @@ import {
   ResearchThread, ResearchMessage, ResearchSource,
   listThreads, getThread, startThread, renameThread, deleteThread, condenseThread,
   streamResearchReply, apiErrorText,
+  listScheduled, createScheduled, patchScheduled, ScheduledAsk,
 } from '../services/llm';
 import { apiGet, apiPost } from '../services/api';
 import { blogEditPathFor } from '../utils/blogUrl';
@@ -530,6 +531,18 @@ function threadBucket(iso: string): 'today' | 'week' | 'earlier' {
 
 const BUCKET_LABEL = { today: 'Today', week: 'This week', earlier: 'Earlier' } as const;
 
+/** Whether a stamp fell on today's local date - "the brief is ready" means it
+    ran today, not merely that a run exists. */
+function ranToday(iso: string | null): boolean {
+  if (!iso) return false;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return false;
+  const now = new Date();
+  return d.getFullYear() === now.getFullYear()
+    && d.getMonth() === now.getMonth()
+    && d.getDate() === now.getDate();
+}
+
 /** The composer's slash commands, as the board lists them. The two that the
     server has no meaning for yet are shown and disabled with their reason,
     rather than quietly absent - a command you can see but not yet use is a
@@ -539,7 +552,7 @@ const SLASH_COMMANDS = [
   { cmd: '/saved', desc: 'Ask across your reading list', disabled: false, title: '' },
   { cmd: '/folder', desc: 'Limit to one folder', disabled: true, title: 'Folders in Ask arrive with the folder scope' },
   { cmd: '/today', desc: 'Only what arrived today', disabled: false, title: '' },
-  { cmd: '/schedule', desc: 'Run this ask every morning', disabled: true, title: 'Scheduled asks arrive with the scheduler' },
+  { cmd: '/schedule', desc: 'Run this ask every morning', disabled: false, title: '' },
 ] as const;
 
 const STARTERS = [
@@ -686,6 +699,15 @@ function ScopeChip({ scope, onScope }: {
         </div>
       )}
     </div>
+  );
+}
+
+function ClockGlyph() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 3" />
+    </svg>
   );
 }
 
@@ -907,6 +929,26 @@ export default function ResearchPage({
   const slashCmd = draft.startsWith('/') && !draft.includes(' ')
     && draft.length <= 12 && !draft.slice(1).startsWith('reference')
     ? draft.slice(1) : null;
+
+  // The scheduled asks: the SCHEDULED bucket in the chats column, the
+  // "brief is ready" door on the home, and the runs-at line under the composer.
+  const [scheduled, setScheduled] = useState<ScheduledAsk[]>([]);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTime, setEditTime] = useState('07:00');
+  const refreshScheduled = useCallback(() => {
+    listScheduled().then(d => setScheduled(d.scheduled ?? [])).catch(() => {});
+  }, []);
+  useEffect(() => { refreshScheduled(); }, [refreshScheduled]);
+  const briefReady = useMemo(
+    () => scheduled.find(sc => sc.enabled && sc.lastThreadId && ranToday(sc.lastRunAt)) ?? null,
+    [scheduled],
+  );
+  function saveEditTime() {
+    if (!scheduled[0]) return;
+    patchScheduled(scheduled[0].id, { timeUtc: editTime })
+      .then(() => { refreshScheduled(); setEditOpen(false); })
+      .catch(() => {});
+  }
   const refRest = refCmd?.rest ?? '';
   const refHits = useFeedSearch(refTerm ?? '');
 
@@ -1525,7 +1567,7 @@ export default function ResearchPage({
    * so there is one implementation of what a row means, and the two places
    * differ only in where they stand.
    */
-  const threadList = threads.length === 0 ? (
+  const threadList = threads.length === 0 && scheduled.length === 0 ? (
     <div className={styles.listEmpty}>
       <p className={styles.blankLead}>Nothing kept yet</p>
       <p className={styles.blankSub}>
@@ -1535,6 +1577,23 @@ export default function ResearchPage({
     </div>
   ) : (
     <div className={styles.threadList}>
+      {scheduled.length > 0 && (
+        <Fragment>
+          <div className={styles.groupLabel}>Scheduled</div>
+          {scheduled.map(sc => (
+            <div key={sc.id} className={`${styles.convCard} ${sc.enabled ? '' : styles.convMuted}`}>
+              <button
+                className={styles.convOpen}
+                onClick={() => { if (sc.lastThreadId) openThread(sc.lastThreadId); }}
+                title={sc.lastThreadId ? 'Open the latest brief' : `Runs at ${sc.timeUtc}`}
+              >
+                <span className={styles.convTitle}>{sc.question}</span>
+                <span className={styles.convMeta}>Every day at {sc.timeUtc}</span>
+              </button>
+            </div>
+          ))}
+        </Fragment>
+      )}
       {threads.map((t, i) => {
         const domain = domainOf(t.sourceUrl);
         const shared = t.visibility !== 'private';
@@ -1784,6 +1843,16 @@ export default function ResearchPage({
                     <span className={styles.suggestText}>What is worth my next 15 minutes?</span>
                   </button>
                 </div>
+                {briefReady && (
+                  <button className={styles.briefCard} onClick={() => openThread(briefReady.lastThreadId!)}>
+                    <span className={styles.briefIcon} aria-hidden><ClockGlyph /></span>
+                    <span className={styles.briefText}>
+                      <span className={styles.briefTitle}>Morning brief is ready</span>
+                      <span className={styles.briefMeta}>Today at {briefReady.timeUtc}</span>
+                    </span>
+                    <span className={styles.briefArrow} aria-hidden>→</span>
+                  </button>
+                )}
                 <p className={styles.blankTip}>
                   Type <code>/</code> for commands — <code>/reference</code> puts one of your
                   own articles in front of it, <code>/saved</code> asks across your reading list.
@@ -1994,6 +2063,13 @@ export default function ResearchPage({
                     if (c.cmd === '/reference') { setDraft('/reference '); inputRef.current?.focus(); }
                     else if (c.cmd === '/saved') { setScope('saved'); setDraft(''); }
                     else if (c.cmd === '/today') { setScope('today'); setDraft(''); }
+                    else if (c.cmd === '/schedule') {
+                      if (draft.trim()) {
+                        createScheduled(draft.trim(), scope, depth === 'brief' ? 'brief' : 'thorough', '07:00')
+                          .then(() => { refreshScheduled(); setDraft(''); })
+                          .catch(() => {});
+                      }
+                    }
                   }}
                 >
                   <code className={styles.slashCmd}>{c.cmd}</code>
@@ -2097,6 +2173,35 @@ export default function ResearchPage({
               )}
             </div>
           </form>
+
+          {/* The scheduled brief, said plainly where the composer is: when it
+              runs, and the door to change it. Only when there is one to say. */}
+          {scheduled.length > 0 && (
+            <div className={styles.schedLine}>
+              <ClockGlyph />
+              <span>Morning brief runs every day at {scheduled[0].timeUtc}</span>
+              {editOpen ? (
+                <>
+                  <input
+                    className={styles.schedTime}
+                    type="time"
+                    value={editTime}
+                    onChange={e => setEditTime(e.target.value)}
+                  />
+                  <button type="button" className={styles.schedSave} onClick={saveEditTime}>Save</button>
+                  <button type="button" className={styles.schedCancel} onClick={() => setEditOpen(false)}>Cancel</button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.schedEdit}
+                  onClick={() => { setEditTime(scheduled[0].timeUtc); setEditOpen(true); }}
+                >
+                  Edit
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
