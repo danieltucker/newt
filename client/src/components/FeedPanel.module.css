@@ -2060,3 +2060,12 @@
   font-size: 11.5px;
   color: var(--muted);
 }
+
+/* ── The edition's lead ──
+   Full width above the river, with the rule that says the edition begins
+   here. The card inside is the magazine's wide-feature shape. */
+.heroLead {
+  margin: 4px 0 18px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
