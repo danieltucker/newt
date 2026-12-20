@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CleanupCard, QueueLine, TriageChips, UpNextCard, type CleanupRunResult } from '../components/ReadingTriage';
 import { QUEUE_CAPACITIES, buildQueue, staleCandidates } from '../utils/readingQueue';
 import { totalMinutes } from '../utils/readingTime';
@@ -100,10 +100,44 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
   }, [addUrl, addTitle, addBusy, binding]);
   const done = items.length - pile.length;
   const queue = capacity !== 'all' ? buildQueue(pile, capacity) : null;
-  const upNext = queue ? queue.items[0] ?? null : pile[0] ?? null;
   const restRows = queue ? queue.items.slice(1) : pile.slice(1);
   const minutes = queue ? queue.totalMinutes : totalMinutes(pile);
   const capacityLabel = QUEUE_CAPACITIES.find(c => c.key === capacity)?.label ?? capacity;
+
+  // The board's keys, wired to the card in front of the reader: J steps to the
+  // next article, E marks this one done, X removes it without reading, S keeps
+  // it for later by sending it to the back of the pile, Enter opens it. A key
+  // pressed inside a field is somebody typing, not triaging.
+  const [pointer, setPointer] = useState(0);
+  const [deferred, setDeferred] = useState<string[]>([]);
+  const baseList = queue ? queue.items : pile;
+  const ordered = useMemo(() => {
+    const rest = baseList.filter(i => !deferred.includes(i.id));
+    const held = baseList.filter(i => deferred.includes(i.id));
+    return [...rest, ...held];
+  }, [baseList, deferred]);
+  const upNextKeyed = ordered[Math.min(pointer, Math.max(0, ordered.length - 1))] ?? null;
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (!upNextKeyed) return;
+      const k = e.key.toLowerCase();
+      if (k === 'j') { setPointer(p => Math.min(p + 1, Math.max(0, ordered.length - 1))); }
+      else if (k === 'e') { void setInLibrary(upNextKeyed.id, true); }
+      else if (k === 'x') { void archiveItem(upNextKeyed.id); }
+      else if (k === 's') { setDeferred(d => (d.includes(upNextKeyed.id) ? d : [...d, upNextKeyed.id])); }
+      else if (k === 'enter') { onOpenArticle(upNextKeyed.url); }
+      else return;
+      e.preventDefault();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [upNextKeyed, ordered.length, setInLibrary, archiveItem, onOpenArticle]);
+
+  const upNext = upNextKeyed;
 
   const stale = useMemo(() => staleCandidates(pile), [pile]);
   const week = useMemo(() => doneThisWeek(items), [items]);
