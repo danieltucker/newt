@@ -1,6 +1,7 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import type { ReadingListItem } from '../types';
 import { QUEUE_CAPACITIES, parseMinutes } from '../utils/readingQueue';
+import CloseButton from './CloseButton';
 import styles from './ReadingTriage.module.css';
 
 /*
@@ -211,90 +212,168 @@ export interface CleanupRunResult {
   failed: number;
 }
 
+// How many named articles the sheet shows before it folds behind "See all".
+const SHEET_PREVIEW = 8;
+
 /**
- * Pond cleanup. States, in order and nowhere else: idle (what the board says -
- * how many, and the one outlined ember press), confirming (the same press,
- * asked twice, because the handoff's rule is confirmable-never-automatic),
- * running (progress, counted), done (what happened, and whether anything
- * refused). Nothing archives until the second press, and every article it
- * moves lands on the Library's Archived shelf - recoverable, one at a time,
- * which is why the card can say so plainly.
+ * Pond cleanup. The card at rest is an invitation; the press opens the board's
+ * review sheet - every old article by name, each with a Keep beside it, so the
+ * sweep answers "which of these can go?" rather than "all of them?". Nothing is
+ * archived until the second press, and only the ones still un-kept move; each
+ * one lands on the Library's Archived shelf, recoverable one at a time. Escape
+ * or the backdrop closes the sheet; nothing presses mid-run.
  */
-export function CleanupCard({ count, run }: {
-  count: number;
-  /** Archives everything named, reporting progress as it goes. */
-  run: (onProgress: (done: number, total: number) => void) => Promise<CleanupRunResult>;
+export function CleanupCard({ items, run }: {
+  /** The old candidates, oldest first - what the page computed over the pile. */
+  items: readonly ReadingListItem[];
+  /** Archives exactly the given ids, reporting progress as it goes. */
+  run: (ids: readonly string[], onProgress: (done: number, total: number) => void) => Promise<CleanupRunResult>;
 }) {
-  const [phase, setPhase] = useState<'idle' | 'confirming' | 'running' | 'done'>('idle');
-  const [progress, setProgress] = useState({ done: 0, total: count });
+  const [phase, setPhase] = useState<'idle' | 'reviewing' | 'running' | 'done'>('idle');
+  const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
+  const [expanded, setExpanded] = useState(false);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [result, setResult] = useState<CleanupRunResult | null>(null);
+
+  const count = items.length;
+
+  // Escape closes the sheet while it is being read; once a run is underway the
+  // sheet stays until it finishes.
+  useEffect(() => {
+    if (phase !== 'reviewing') return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') { e.stopPropagation(); setPhase('idle'); setKept(new Set()); setExpanded(false); }
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [phase]);
 
   if (count <= 0) return null;
 
+  const closeReview = () => { setPhase('idle'); setKept(new Set()); setExpanded(false); };
+
+  const toggleKeep = (id: string) => setKept(prev => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+
+  const remaining = count - kept.size;
+
   const go = async () => {
+    const ids = items.filter(i => !kept.has(i.id)).map(i => i.id);
     setPhase('running');
-    setProgress({ done: 0, total: count });
-    const res = await run((done, total) => setProgress({ done, total }));
+    setProgress({ done: 0, total: ids.length });
+    const res = await run(ids, (done, total) => setProgress({ done, total }));
     setResult(res);
     setPhase('done');
   };
 
-  return (
-    <div className={styles.cleanup}>
-      <div className={styles.cleanupText}>
-        <div className={styles.cleanupTitle}>Pond cleanup</div>
-        {phase !== 'done' && (
+  // The card at rest: how many, plainly, and the press that opens the review.
+  if (phase === 'idle') {
+    return (
+      <div className={styles.cleanup}>
+        <div className={styles.cleanupText}>
+          <div className={styles.cleanupTitle}>Pond cleanup</div>
           <div className={styles.cleanupSub}>
-            {count} item{count === 1 ? '' : 's'} are over a month old{phase === 'confirming' ? ' and never opened.' : '.'}
-            {phase === 'confirming' && ' They stay in your Library — one tap brings any back.'}
+            {count} item{count === 1 ? '' : 's'} are over a month old and never opened.
+          </div>
+        </div>
+        <button type="button" className={styles.cleanupBtn} onClick={() => setPhase('reviewing')}>
+          Look over them
+        </button>
+      </div>
+    );
+  }
+
+  const shown = expanded ? items : items.slice(0, SHEET_PREVIEW);
+
+  return (
+    <div
+      className={styles.sheetBackdrop}
+      onClick={e => { if (e.target === e.currentTarget && phase === 'reviewing') closeReview(); }}
+    >
+      <div className={styles.sheet} role="dialog" aria-modal="true"
+        aria-label={phase === 'done' ? 'Pond cleanup results' : `Remove ${remaining} old items?`}>
+        <div className={styles.sheetHead}>
+          <span className={styles.sheetTitle}>
+            {phase === 'done' ? 'Pond cleanup' : `Remove ${remaining} old item${remaining === 1 ? '' : 's'}?`}
+          </span>
+          {phase !== 'running' && <CloseButton onClick={closeReview} />}
+        </div>
+
+        {phase === 'reviewing' && (
+          <>
+            <p className={styles.sheetSub}>
+              Over a month old and never opened. Keep anything you want; the rest
+              move to your Library&rsquo;s Archived shelf, where each comes back on a tap.
+            </p>
+            <ul className={styles.sheetList}>
+              {shown.map(item => {
+                const isKept = kept.has(item.id);
+                return (
+                  <li key={item.id} className={`${styles.sheetRow} ${isKept ? styles.keptRow : ''}`}>
+                    <span className={styles.rowMain}>
+                      <span className={styles.rowTitle}>{item.title}</span>
+                      <span className={styles.rowMeta}>
+                        {[item.source || 'Saved article', savedAgo(item.savedAt)].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className={`${styles.keepChip} ${isKept ? styles.keepOn : ''}`}
+                      onClick={() => toggleKeep(item.id)}
+                      aria-pressed={isKept}
+                    >
+                      {isKept ? 'Keeping' : 'Keep'}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {!expanded && count > SHEET_PREVIEW && (
+              <button type="button" className={styles.seeAll} onClick={() => setExpanded(true)}>
+                See all {count}
+              </button>
+            )}
+            <div className={styles.sheetFoot}>
+              <button type="button" className={styles.confirmCancel} onClick={closeReview}>
+                Not now
+              </button>
+              <button type="button" className={styles.cleanupBtn} disabled={remaining === 0} onClick={go}>
+                Remove {remaining}
+              </button>
+            </div>
+          </>
+        )}
+
+        {phase === 'running' && (
+          <div className={styles.progressWrap} role="status">
+            <div className={styles.progressTrack}>
+              <div
+                className={styles.progressFill}
+                style={{ width: `${progress.total ? Math.round((progress.done / progress.total) * 100) : 0}%` }}
+              />
+            </div>
+            <span className={styles.progressText}>Archiving… {progress.done}/{progress.total}</span>
           </div>
         )}
+
         {phase === 'done' && result && (
-          <div className={styles.cleanupSub}>
-            Moved {result.archived} stor{result.archived === 1 ? 'y' : 'ies'} to the Library.
-            {result.failed > 0 && ` ${result.failed} could not be moved just now.`}
-          </div>
+          <>
+            <p className={styles.sheetSub}>
+              Moved {result.archived} stor{result.archived === 1 ? 'y' : 'ies'} to the Library.
+              {result.failed > 0 && ` ${result.failed} could not be moved just now.`}
+              {kept.size > 0 && ` Kept ${kept.size} that you asked for.`}
+            </p>
+            <div className={styles.sheetFoot}>
+              <button type="button" className={styles.cleanupBtn} onClick={closeReview}>
+                Done
+              </button>
+            </div>
+          </>
         )}
       </div>
-
-      {phase === 'idle' && (
-        <button type="button" className={styles.cleanupBtn} onClick={() => setPhase('confirming')}>
-          Archive {count}
-        </button>
-      )}
-      {phase === 'confirming' && (
-        <div className={styles.confirmRow}>
-          <button type="button" className={styles.confirmCancel} onClick={() => setPhase('idle')}>
-            Not now
-          </button>
-          <button type="button" className={styles.cleanupBtn} onClick={go}>
-            Archive all {count}
-          </button>
-        </div>
-      )}
-      {phase === 'running' && (
-        <div className={styles.progressWrap} role="status">
-          <div className={styles.progressTrack}>
-            <div
-              className={styles.progressFill}
-              style={{ width: `${progress.total ? Math.round((progress.done / progress.total) * 100) : 0}%` }}
-            />
-          </div>
-          <span className={styles.progressText}>Archiving… {progress.done}/{progress.total}</span>
-        </div>
-      )}
-      {phase === 'done' && (
-        <button
-          type="button"
-          className={styles.dismiss}
-          onClick={() => setPhase('idle')}
-          aria-label="Dismiss the cleanup summary"
-        >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
-      )}
     </div>
   );
 }

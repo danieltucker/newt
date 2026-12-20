@@ -186,3 +186,151 @@
 .weekDay { font-size: 10px; color: var(--muted); }
 
 .cardNote { margin: 10px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+/* ── The quiet control cluster: which shelf, and add-by-URL ──
+   Beside the tallies rather than over the question; same chip family so they
+   read as part of the page's controls, not a toolbar bolted on. */
+.tally { position: relative; }
+
+.shelfWrap { position: relative; }
+
+.shelfChip, .addToggle {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.shelfChip:hover, .addToggle:hover { border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
+
+.shelfMenu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  min-width: 160px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.shelfMenu button {
+  border: none;
+  border-radius: 7px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 9px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.shelfMenu button:hover { background: color-mix(in oklab, var(--accent) 8%, transparent); }
+
+.shelfMenu .shelfOn { color: var(--accent); background: color-mix(in oklab, var(--accent) 12%, transparent); }
+
+.addForm { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+
+.addInput {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.addSave {
+  padding: 8px 14px;
+  border: none;
+  border-radius: 9px;
+  background: var(--ember);
+  color: var(--ember-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.addSave:disabled { opacity: 0.5; cursor: default; }
+
+/* ── The finished side ── */
+.tallyOn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--accent) 45%, transparent);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.doneSub { margin: -8px 0 16px; color: var(--muted); font-size: 13px; }
+
+.doneGroup { margin-top: 18px; }
+
+.doneGroupLabel {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.doneList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+
+.doneRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 2px;
+  border-top: 1px solid var(--border);
+}
+
+.doneRow:first-child { border-top: none; }
+
+.doneCheck { color: var(--accent); display: inline-flex; flex: none; }
+
+.doneMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.doneUndo {
+  flex: none;
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 7px;
+}
+
+.doneUndo:hover { color: var(--text); background: color-mix(in oklab, var(--text) 8%, transparent); }

@@ -6,7 +6,6 @@ import { toggleFavorite } from '../utils/favoriteTags';
 import SearchBar from '../components/SearchBar';
 import SiteSidebar, { FavoritesGrid, SiteActions } from '../components/SiteSidebar';
 import ShellRail from '../components/ShellRail';
-import ReadingList, { type ReadingListLayout } from '../components/ReadingList';
 import AddSiteModal from '../components/AddSiteModal';
 import NewFolderModal from '../components/NewFolderModal';
 import EditSiteModal from '../components/EditSiteModal';
@@ -279,7 +278,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     onChange: patch => { void updateSetting(patch); },
   }), [settings.feedStyle, settings.rssLayout, settings.feedDensity, settings.feedShowImages, settings.feedDimRead, settings.feedGroupSource, updateSetting]);
   const handleReadingLayoutChange = useCallback(
-    (l: ReadingListLayout) => { void updateSetting({ readingListLayout: l }); },
+    (l: 'list' | 'cards' | 'magazine') => { void updateSetting({ readingListLayout: l }); },
     [updateSetting],
   );
   const handleOpenLibrary = useCallback(
@@ -1296,7 +1295,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
             )}
             {view.kind === 'reading' && (
               <Suspense fallback={FEATURE_FALLBACK}>
-                <ReadingPage binding={readingListBinding} onOpenArticle={setArticleUrl} />
+                <ReadingPage binding={readingListBinding} onOpenArticle={setArticleUrl} folders={readingFolders} />
               </Suspense>
             )}
             {view.kind === 'settings' && (
