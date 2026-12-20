@@ -2133,11 +2133,15 @@ export default function ResearchPage({
 
             {messages.length === 0 && !streaming && (
               <div className={styles.blank}>
-                <NewtMark className={styles.blankMark} />
-                <p className={styles.blankLead}>What are you looking into?</p>
-                <p className={styles.blankSub}>
-                  Newt answers from your feeds and reading list, and shows what it read.
-                </p>
+                <div className={styles.blankHero}>
+                  <NewtMark className={styles.blankMark} />
+                  <p className={styles.blankLead}>What are you looking into?</p>
+                  <p className={styles.blankSub}>
+                    Newt answers from your feeds and reading list, and shows what it read.
+                  </p>
+                </div>
+                <div className={styles.blankRow}>
+                <div className={styles.blankMain}>
                 {composerArea}
                 {briefReady && (
                   <button className={styles.briefCard} onClick={() => openThread(briefReady.lastThreadId!)}>
@@ -2149,6 +2153,8 @@ export default function ResearchPage({
                     <span className={styles.briefArrow} aria-hidden>→</span>
                   </button>
                 )}
+                </div>
+                <div className={styles.blankSide}>
                 <div className={styles.suggestCards}>
                   <button className={styles.suggestCard} onClick={() => ask('What happened across my feeds today?', { refs })}>
                     <span className={styles.suggestKicker}>Catch up</span>
@@ -2158,6 +2164,8 @@ export default function ResearchPage({
                     <span className={styles.suggestKicker}>Reading list</span>
                     <span className={styles.suggestText}>What is worth my next 15 minutes?</span>
                   </button>
+                </div>
+                </div>
                 </div>
                 {/* The board's phone home lists recent chats beneath the
                     suggestions; here the sidebar has no column, and a drawer

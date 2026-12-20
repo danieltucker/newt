@@ -1297,7 +1297,40 @@ button.refChipTitle:hover { color: var(--accent); }
      block's text but still in front of the page, wherever the shell puts it. */
   isolation: isolate;
   padding: 44px 0 40px;
+}
+
+/* The hero keeps the centred measure it was built for; the composer and the
+   suggestions share the row beneath at the window's width, which is what lets
+   the suggestions stand beside the composer without squeezing it. */
+.blankHero {
   max-width: 520px;
+  margin: 0 auto;
+}
+
+.blankRow {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  margin-top: 4px;
+}
+
+.blankMain { flex: 1 1 420px; min-width: 0; }
+
+.blankSide { flex: 0 0 240px; }
+
+.blankSide .suggestCards {
+  flex-direction: column;
+  justify-content: flex-start;
+  margin-top: 0;
+}
+
+.blankSide .suggestCard { max-width: none; width: 100%; }
+
+@media (max-width: 900px) {
+  .blankRow { flex-direction: column; }
+  .blankSide { flex: 1 1 auto; }
+  .blankSide .suggestCards { flex-direction: row; }
+  .blankSide .suggestCard { flex: 1 1 45%; max-width: 260px; }
 }
 
 /* A soft wash of the accent behind the opening question, so an empty window
