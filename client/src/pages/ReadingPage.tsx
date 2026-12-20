@@ -83,7 +83,7 @@ function groupDone(items: ReadingListItem[]): [string, ReadingListItem[]][] {
 }
 
 export default function ReadingPage({ binding, onOpenArticle, folders }: Props) {
-  const { items, archiveItem, setInLibrary, reloadReadingList } = binding;
+  const { items, archiveItem, setInLibrary, markOpened, reloadReadingList } = binding;
   // The board opens on the fifteen-minute window; the reader widens or narrows
   // it with the chips, and All is the whole pile.
   const [capacity, setCapacity] = useState('15');
@@ -169,13 +169,13 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
       else if (k === 'e') { markDone(upNextKeyed); }
       else if (k === 'x') { void archiveItem(upNextKeyed.id); }
       else if (k === 's') { setDeferred(d => (d.includes(upNextKeyed.id) ? d : [...d, upNextKeyed.id])); }
-      else if (k === 'enter') { onOpenArticle(upNextKeyed.url); }
+      else if (k === 'enter') { void markOpened(upNextKeyed.id); onOpenArticle(upNextKeyed.url); }
       else return;
       e.preventDefault();
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [upNextKeyed, ordered.length, markDone, archiveItem, onOpenArticle]);
+  }, [upNextKeyed, ordered.length, markDone, markOpened, archiveItem, onOpenArticle]);
 
   const upNext = upNextKeyed;
 
@@ -373,7 +373,7 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
             {(shelfItems ?? []).map((item, i) => (
               <li key={item.id} className={styles.queueRow}>
                 <span className={styles.queueNum} aria-hidden>{i + 1}</span>
-                <button type="button" className={styles.queueMain} onClick={() => onOpenArticle(item.url)}>
+                <button type="button" className={styles.queueMain} onClick={() => { void markOpened(item.id); onOpenArticle(item.url); }}>
                   <span className={styles.queueTitle}>{item.title}</span>
                   <span className={styles.queueMeta}>
                     {item.source || 'Saved article'} · {relSaved(item.savedAt)}
@@ -395,14 +395,14 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
             <UpNextCard
               item={upNext}
               onArchive={() => { void archiveItem(upNext.id); }}
-              onOpen={() => onOpenArticle(upNext.url)}
+              onOpen={() => { void markOpened(upNext.id); onOpenArticle(upNext.url); }}
               onDone={() => markDone(upNext)}
             />
             <ol className={styles.queue}>
               {restRows.map((item, i) => (
                 <li key={item.id} className={styles.queueRow}>
                   <span className={styles.queueNum} aria-hidden>{i + 1}</span>
-                  <button type="button" className={styles.queueMain} onClick={() => onOpenArticle(item.url)}>
+                  <button type="button" className={styles.queueMain} onClick={() => { void markOpened(item.id); onOpenArticle(item.url); }}>
                     <span className={styles.queueTitle}>{item.title}</span>
                     <span className={styles.queueMeta}>
                       {item.source || 'Saved article'} · {relSaved(item.savedAt)}
@@ -442,7 +442,7 @@ export default function ReadingPage({ binding, onOpenArticle, folders }: Props) 
       </div>
 
       <aside className={styles.rail}>
-        <section className={styles.card}>
+        <section className={`${styles.card} ${styles.keysCard}`}>
           <h2 className={styles.cardTitle}>Keyboard</h2>
           <ul className={styles.keys}>
             {[['J', 'Next article'], ['E', 'Done'], ['X', 'Remove without reading'], ['S', 'Keep for later'], ['Enter', 'Open and read']].map(([k, label]) => (

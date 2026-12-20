@@ -387,3 +387,9 @@
 }
 
 .toastUndo:hover { text-decoration: underline; }
+
+/* The key legend is for a keyboard. On a phone there is none to press: the
+   card's own footnote already says the flick does the same work. */
+@media (max-width: 700px) {
+  .keysCard { display: none; }
+}
