@@ -81,6 +81,8 @@ interface Props {
    * already filed anywhere.
    */
   references?: EmbedData[];
+  /** The reader's folders, so a folder scope can be named and picked. */
+  folders?: { id: string; name: string }[];
   /** False while the account has no model connected — the page says so instead. */
   hasModel: boolean;
   onOpenSettings: () => void;
@@ -560,7 +562,7 @@ function ranToday(iso: string | null): boolean {
 const SLASH_COMMANDS = [
   { cmd: '/reference', desc: 'Put one of your articles in front of it', disabled: false, title: '' },
   { cmd: '/saved', desc: 'Ask across your reading list', disabled: false, title: '' },
-  { cmd: '/folder', desc: 'Limit to one folder', disabled: true, title: 'Folders in Ask arrive with the folder scope' },
+  { cmd: '/folder', desc: 'Limit to one folder', disabled: false, title: '' },
   { cmd: '/today', desc: 'Only what arrived today', disabled: false, title: '' },
   { cmd: '/schedule', desc: 'Run this ask every morning', disabled: false, title: '' },
 ] as const;
@@ -658,11 +660,13 @@ function BookmarkGlyph({ filled }: { filled?: boolean }) {
 /** The composer's scope: one chip that says where the answer looks and opens
     the three it can look at. The board draws it beside the send rather than in
     a settings page, because it is a property of the question being asked. */
-function ScopeChip({ scope, onScope }: {
-  scope: 'feeds' | 'saved' | 'today';
-  onScope: (s: 'feeds' | 'saved' | 'today') => void;
+function ScopeChip({ scope, onScope, folders, open, setOpen }: {
+  scope: string;
+  onScope: (s: string) => void;
+  folders: { id: string; name: string }[];
+  open: boolean;
+  setOpen: (o: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -676,14 +680,17 @@ function ScopeChip({ scope, onScope }: {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open]);
-  const label = scope === 'saved' ? 'Reading list' : scope === 'today' ? 'Today' : 'All feeds';
+  }, [open, setOpen]);
+  const folder = scope.startsWith('folder:') ? folders.find(f => f.id === scope.slice('folder:'.length)) : undefined;
+  const label = folder ? folder.name
+    : scope === 'saved' ? 'Reading list'
+    : scope === 'today' ? 'Today' : 'All feeds';
   return (
     <div className={styles.scopeChipWrap} ref={wrapRef}>
       <button
         type="button"
         className={styles.scopeChip}
-        onClick={() => setOpen(o => !o)}
+        onClick={() => setOpen(!open)}
         aria-haspopup="menu"
         aria-expanded={open}
         title="Where the answer looks"
@@ -694,7 +701,7 @@ function ScopeChip({ scope, onScope }: {
       </button>
       {open && (
         <div className={styles.scopePop} role="menu" aria-label="Where the answer looks">
-          {(['feeds', 'saved', 'today'] as const).map(v => (
+          {([['feeds', 'All feeds'], ['saved', 'Reading list'], ['today', 'Today']] as const).map(([v, l]) => (
             <button
               key={v}
               type="button"
@@ -703,12 +710,34 @@ function ScopeChip({ scope, onScope }: {
               className={scope === v ? styles.scopeOn : styles.scopeOff}
               onClick={() => { onScope(v); setOpen(false); }}
             >
-              {v === 'feeds' ? 'All feeds' : v === 'saved' ? 'Reading list' : 'Today'}
+              {l}
+            </button>
+          ))}
+          {folders.length > 0 && <div className={styles.scopeSep} aria-hidden />}
+          {folders.map(f => (
+            <button
+              key={f.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={scope === `folder:${f.id}`}
+              className={scope === `folder:${f.id}` ? styles.scopeOn : styles.scopeOff}
+              onClick={() => { onScope(`folder:${f.id}`); setOpen(false); }}
+            >
+              {f.name}
             </button>
           ))}
         </div>
       )}
     </div>
+  );
+}
+
+function ClockGlyph() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 3" />
+    </svg>
   );
 }
 
@@ -718,15 +747,6 @@ function NoteGlyph() {
       strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
       <path d="M14 3v6h6" /><path d="M9 13h6" /><path d="M9 17h4" />
-    </svg>
-  );
-}
-
-function ClockGlyph() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 3" />
     </svg>
   );
 }
@@ -750,7 +770,7 @@ function ChevronGlyph() {
 }
 
 export default function ResearchPage({
-  navigate, threadId, seed, seedRefs, references = [], hasModel, onOpenSettings, onOpenArticle,
+  navigate, threadId, seed, seedRefs, references = [], folders = [], hasModel, onOpenSettings, onOpenArticle,
   onSaveSource, onSaveNote,
 }: Props) {
   const [threads, setThreads] = useState<ResearchThread[]>([]);
@@ -760,7 +780,9 @@ export default function ResearchPage({
   // Where the answer looks: the whole feed, the reading list alone, or only
   // what arrived today. The chip in the composer says which; the slash commands
   // /saved and /today set it.
-  const [scope, setScope] = useState<'feeds' | 'saved' | 'today'>('feeds');
+  const [scope, setScope] = useState<string>('feeds');
+  // The scope popover's open state lives here so /folder can open it.
+  const [scopeOpen, setScopeOpen] = useState(false);
   // The inline "Read N articles" chip, open or collapsed.
   const [sourcesOpen, setSourcesOpen] = useState(false);
   // Which answer's Copy has just been pressed, so it can say so.
@@ -2135,6 +2157,7 @@ export default function ResearchPage({
                     if (c.cmd === '/reference') { setDraft('/reference '); inputRef.current?.focus(); }
                     else if (c.cmd === '/saved') { setScope('saved'); setDraft(''); }
                     else if (c.cmd === '/today') { setScope('today'); setDraft(''); }
+                    else if (c.cmd === '/folder') { setScopeOpen(true); }
                     else if (c.cmd === '/schedule') {
                       if (draft.trim()) {
                         createScheduled(draft.trim(), scope, depth === 'brief' ? 'brief' : 'thorough', '07:00')
@@ -2193,7 +2216,7 @@ export default function ResearchPage({
             </div>
             <div className={styles.composerFoot}>
               <div className={styles.footLeft}>
-                <ScopeChip scope={scope} onScope={setScope} />
+                <ScopeChip scope={scope} onScope={setScope} folders={folders} open={scopeOpen} setOpen={setScopeOpen} />
                 <button
                   type="button"
                   className={styles.addArticle}

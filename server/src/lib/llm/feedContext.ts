@@ -324,11 +324,13 @@ export async function latestFeed(userId: string, focus = ''): Promise<FeedHit[]>
 export async function readingListHits(
   userId: string,
   excludeUrls: Iterable<string>,
+  folderId?: string | null,
 ): Promise<ReadingListHit[]> {
   const rows = await prisma.readingListItem.findMany({
     // inLibrary false: the Library is where finished things go. The live list
-    // is the one with things still worth reading in it.
-    where: { userId, inLibrary: false },
+    // is the one with things still worth reading in it. A folder scope narrows
+    // it to one folder, which is the whole point of asking across a shelf.
+    where: { userId, inLibrary: false, ...(folderId ? { folderId } : {}) },
     orderBy: { savedAt: 'desc' },
     // Read a wider net than we serve, so the exclusions below cannot empty the
     // slate when the freshest saves are all also in the feed hits.

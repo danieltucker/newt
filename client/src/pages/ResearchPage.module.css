@@ -2346,3 +2346,10 @@ button.refChipTitle:hover { color: var(--accent); }
 }
 
 .citeSup button:hover { text-decoration: underline; }
+
+/* The hairline between the standing scopes and the reader's folders. */
+.scopeSep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}

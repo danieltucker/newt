@@ -1387,6 +1387,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                   // the way every other Save button here lands one.
                   onSaveSource={handleSaveArticle}
                   onSaveNote={handleSaveNote}
+                  folders={(readingFolders ?? []).map(f => ({ id: f.id, name: f.name }))}
                 />
               </Suspense>
             )}

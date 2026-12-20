@@ -12,7 +12,7 @@ import {
   SUGGESTION_MARKER, CONDENSE_SYSTEM, parseCondensed,
 } from '../lib/llm/prompts';
 import { articleContextFor, renderContext } from '../lib/llm/articleContext';
-import { renderFeedContext, renderReadingListContext } from '../lib/llm/feedContext';
+import { renderFeedContext, renderReadingListContext, readingListHits, type FeedHit, type ReadingListHit } from '../lib/llm/feedContext';
 import { aiPrefs, gatherFeedContext } from '../lib/llm/feedPlanner';
 import { researchDepth, condenseDepth, isDepth } from '../lib/llm/depth';
 import { nextRunFrom, isValidTime } from '../lib/scheduledAsks';
@@ -547,21 +547,35 @@ router.post('/threads/:id/messages', researchLimiter, async (req: AuthRequest, r
   // or the opening question when the thread has only just been created.
   const asked = typeof question === 'string' ? question : turns[turns.length - 1].content;
 
-  const gathered = await gatherFeedContext(req.userId!, cred, asked, prefs, addUsage);
-  // The scope the composer's chip carries. All feeds leans on the feed search;
-  // Reading list on the saved slate alone - where the saved articles ARE the
-  // material, so they become the sources the answer stands on; Today narrows
-  // the feed search to what arrived today. Absent or unknown is All feeds.
-  const scope = scopeParam === 'saved' || scopeParam === 'today' ? scopeParam : 'feeds';
-  const feedHits = scope === 'saved'
-    ? []
-    : scope === 'today' ? gathered.feedHits.filter(h => isTodayIso(h.pubDate)) : gathered.feedHits;
-  const savedHits = gathered.savedHits;
+  // A folder scope reads the shelf directly and skips the feed search: the
+  // folder IS the corpus, so a feed search would only add noise to it. Any
+  // other scope gathers both halves the usual way.
+  const folderId = typeof scopeParam === 'string' && scopeParam.startsWith('folder:')
+    ? scopeParam.slice('folder:'.length) : null;
+  let feedHits: FeedHit[] = [];
+  let savedHits: ReadingListHit[] = [];
+  if (folderId) {
+    try { savedHits = await readingListHits(req.userId!, [], folderId); } catch { /* an empty shelf is a valid answer */ }
+  } else {
+    const gathered = await gatherFeedContext(req.userId!, cred, asked, prefs, addUsage);
+    // The scope the composer's chip carries. All feeds leans on the feed search;
+    // Reading list on the saved slate alone - where the saved articles ARE the
+    // material, so they become the sources the answer stands on; Today narrows
+    // the feed search to what arrived today. Absent or unknown is All feeds.
+    const scope = scopeParam === 'saved' || scopeParam === 'today' ? scopeParam : 'feeds';
+    feedHits = scope === 'saved'
+      ? []
+      : scope === 'today' ? gathered.feedHits.filter(h => isTodayIso(h.pubDate)) : gathered.feedHits;
+    savedHits = gathered.savedHits;
+  }
+  // The saved slate is the source set when the reader asked across their own
+  // shelf (a folder, or the whole list); otherwise the feed hits are.
+  const savedAsSources = folderId !== null || scopeParam === 'saved';
   // Saved with the answer further down, so the citations are still there on a
   // thread opened weeks later. The search cannot be re-run to rebuild them: it
   // ranks a river that has moved on, and some of what was read has aged out of
   // the feed since.
-  const sources: SourceJson[] = (scope === 'saved' ? savedHits : feedHits).map(h => ({
+  const sources: SourceJson[] = (savedAsSources ? savedHits : feedHits).map(h => ({
     title: h.title, url: h.url, source: h.source,
     pubDate: 'pubDate' in h ? h.pubDate : h.savedAt,
     snippet: h.snippet,
@@ -579,7 +593,7 @@ router.post('/threads/:id/messages', researchLimiter, async (req: AuthRequest, r
     // question's search results into the whole conversation.
     const blocks: string[] = [];
     if (feedHits.length > 0) blocks.push(renderFeedContext(feedHits));
-    if (savedHits.length > 0) blocks.push(renderReadingListContext(savedHits, scope === 'saved'));
+    if (savedHits.length > 0) blocks.push(renderReadingListContext(savedHits, savedAsSources));
     const last = turns[turns.length - 1];
     turns[turns.length - 1] = { role: 'user', content: `${blocks.join('\n\n')}\n\n${last.content}` };
   }
