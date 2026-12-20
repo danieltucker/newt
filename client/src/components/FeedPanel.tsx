@@ -2016,6 +2016,27 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
       ? { ...a, favorite: favSiteIds.has(a.subscriptionId) }
       : a);
 
+  // The edition's lead: one favorite's piece, given the full width at the head
+  // of the river the way the board's home leads with a single favorite rather
+  // than a band of them. The river below skips it, so it leads rather than
+  // repeats. Plain computation, not a memo: this sits below an early return, so
+  // a hook here would change the hook count between renders.
+  const heroArticle = withFavorites.find(a => a.favorite === true && !!a.imageUrl)
+    ?? withFavorites.find(a => !!a.imageUrl)
+    ?? withFavorites[0]
+    ?? null;
+  const riverFavorites = heroArticle ? withFavorites.filter(a => a.id !== heroArticle.id) : withFavorites;
+  // A couple of other pieces given the same full width further down the river,
+  // so the edition has more than one wide moment instead of a single hero and
+  // then rows. Plain computation, below the early return, for the same reason
+  // the hero is.
+  const featureIds = new Set(
+    riverFavorites
+      .filter(a => a.id !== heroArticle?.id && !!a.imageUrl)
+      .slice(0, 2)
+      .map(a => a.id),
+  );
+
   // Reader mode reads the river flat - the pane wants one list beside it, not
   // a day-divided grid - so the same entries feed both worlds and the refs
   // above see this render's truth.
@@ -2038,7 +2059,7 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   // coherent block of the river anyway. The index rides along so the magazine
   // variants keep their global rhythm rather than restarting per day.
   const dayGroups = groupByDay(
-    withFavorites.map((article, index) => ({ article, index })),
+    riverFavorites.map((article, index) => ({ article, index })),
     entry => entry.article.pubDate,
   );
 
@@ -2050,9 +2071,10 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   // on a rail, which is what makes it the calmest way through the day.
   interface Entry { article: FeedArticle; index: number }
 
-  const cardNode = (a: FeedArticle) => (
+  const cardNode = (a: FeedArticle, variant?: MagVariant) => (
     <ArticleCard
       article={a}
+      variant={variant}
       isNew={markReadOnScroll && !readIds.has(a.id)}
       read={readIds.has(a.id)}
       images={appearance.showImages}
@@ -2097,7 +2119,7 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
         </SwipeSaveRow>
       );
     }
-    return <Fragment key={e.article.id}>{cardNode(e.article)}</Fragment>;
+    return <Fragment key={e.article.id}>{cardNode(e.article, featureIds.has(e.article.id) ? 'feature' : undefined)}</Fragment>;
   };
 
   // A day's entries as nodes, folding same-source runs when asked to.
@@ -2209,6 +2231,15 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
       {controlBar}
       {newBanner}
       {floatingRefresh}
+
+      {/* The edition's lead: one favorite's piece at full width above the
+          river. Mosaic and reader have their own shapes for the top of a page,
+          so the lead stands down there. */}
+      {heroArticle && appearance.style !== 'reader' && appearance.style !== 'mosaic' && (
+        <div className={styles.heroLead}>
+          {cardNode(heroArticle, 'feature')}
+        </div>
+      )}
 
       {displayed.length === 0 && (
         <div className={styles.status} style={{ opacity: 0.45 }}>

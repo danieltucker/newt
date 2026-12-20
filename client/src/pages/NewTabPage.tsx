@@ -25,7 +25,6 @@ import { totalMinutes, formatDuration } from '../utils/readingTime';
 import { buildQueue, parseMinutes, staleCandidates } from '../utils/readingQueue';
 import TodayPileRail from '../components/TodayPileRail';
 import { isTypingTarget } from '../utils/isTypingTarget';
-import FavoritesBand from '../components/FavoritesBand';
 import FeedManagerModal from '../components/FeedManagerModal';
 import FeedOnboarding from '../components/FeedOnboarding';
 import SaveArticleModal from '../components/SaveArticleModal';
@@ -1394,26 +1393,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           </div>
         ) : (
           <div>
-            {/* What's new from your favorite sites, above the river. Renders
-                nothing until there's a favorite with something unread. */}
-            {rssOn && (
-              <FavoritesBand
-                sites={subscriptions}
-                refreshKey={feedRefreshKey}
-                onUnreadCountsChange={applyUnreadCounts}
-                /* The same save wiring the river below gets: one handler, one
-                   saved-key set, so a save pressed in the band and a save
-                   pressed in the feed are the same save. */
-                savedKeys={savedArticleKeys}
-                onSaveArticle={handleSaveArticle}
-                onUnsaveArticle={handleUnsaveArticle}
-                readingFolders={readingFolders}
-                onCreateFolder={handleCreateReadingFolder}
-                commentPrefs={commentPrefs}
-                onAsk={openAsk}
-                onViewProfile={onViewProfile}
-              />
-            )}
             {/* No longer gated on the active folder having feeds: the feed is
                 the whole account's, and the panel handles its own empty state
                 (which is the one that offers to fix it). */}
