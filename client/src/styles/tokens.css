@@ -574,3 +574,62 @@ button, a, [role="button"], summary, label, input, select, textarea {
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+/* ── Accent ──
+   Settings → Appearance offers three: Fern (the brand, and the default - no
+   attribute at all), Ember and Mono. Each one replaces the three accent
+   properties and nothing else; every wash, line and paper tint that the theme
+   blocks derive with color-mix(... var(--accent) ...) resolves on this same
+   root element, so it follows without being restated here. Two attributes in
+   the selector so it outranks the theme block it overrides whatever the order
+   of the stylesheets.
+
+   Each pair was chosen for the same job fern does in its theme: the text tone
+   clears 4.5:1 on --surface, and --on-accent clears it on the fill. Ember as
+   an accent means the page's live marks and its one action share a colour -
+   that is the reader's choice to make, and the action buttons keep --ember. */
+[data-theme="dark"][data-accent="ember"] {
+  --accent: #FF8A3D;
+  --on-accent: #1A0E05;
+  --fern-fill: #FF8A3D;
+}
+[data-theme="light"][data-accent="ember"] {
+  --accent: #B84E06;
+  --on-accent: #FFFFFF;
+  --fern-fill: #E0702A;
+}
+/* Mono: ink on paper. For the reader who wants the page to carry no colour
+   but the stories' own pictures. */
+[data-theme="dark"][data-accent="mono"] {
+  --accent: #D5D9CF;
+  --on-accent: #0F1411;
+  --fern-fill: #B9BEB3;
+}
+[data-theme="light"][data-accent="mono"] {
+  --accent: #2B312C;
+  --on-accent: #FFFFFF;
+  --fern-fill: #6B726A;
+}
+
+/* ── Today's text size ──
+   Settings → Appearance → Text size. Read by Today's views (TodayViews.module.css
+   multiplies its sizes by it) and nowhere else: it is a reading preference for
+   the river, not a zoom for the whole app, which the browser already has. */
+:root { --today-text: 1; }
+:root[data-text-size="s"] { --today-text: 0.92; }
+:root[data-text-size="l"] { --today-text: 1.1; }
+
+/* ── Reduce motion ──
+   Settings → Appearance → Reduce motion, for the reader whose system does not
+   say so (or who wants Newt calmer than everything else). The same effect the
+   app's prefers-reduced-motion rules have, applied wholesale: transitions and
+   animations finish at once rather than being removed, so anything waiting on
+   an animationend or transitionend still hears it. The script side reads it
+   through utils/appearance prefersReducedMotion(). */
+:root[data-motion="reduce"] *,
+:root[data-motion="reduce"] *::before,
+:root[data-motion="reduce"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}

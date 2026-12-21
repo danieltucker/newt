@@ -2,6 +2,92 @@
 
 Notable changes to Newt, newest first.
 
+## v2.7.0 - Explore is a page for following things, and Settings is a form with a preview
+
+**2026-12-21**
+
+**Explore opens on what to follow, not on a search box.** It used to be a
+search field over the whole suggested directory - 150 tiles under 19 category
+chips that wrapped onto three rows. It is the board's front page now: starter
+packs, suggestions from what you already read, the directory, and beside them
+what is being followed this week and who is writing here. The chips are one row
+that scrolls, and **Add by URL** sits by the title for the site that is not in
+any directory.
+
+**Starter packs follow a shelf in one press.** Five of them - indie tech blogs,
+AI research without the hype, slower world news, weekend long reads, a little
+design every day - each a few directory sites with **Follow all** (or "Follow
+the other 3" when you have some). Packs name directory entries rather than
+addresses (`lib/exploreHome.ts`), and a test fails if one stops resolving, so a
+pack can never follow something the directory does not vouch for. They land
+unfiled, not in a folder per pack.
+
+**"Suggested for you" says why.** The shelves you follow most supply the sites,
+and the line under the heading names what put you there: "Because you follow
+The Verge and Daring Fireball". It is worked out on the page from the directory
+and your subscriptions (`utils/exploreSuggest.ts`) - no recommendation service,
+just a reason you can check. Someone who follows nothing in the directory gets
+the head of each shelf instead.
+
+**Every card says how busy the site is.** "About 25 a day", "3 a week" - posts
+by publication date over the last two weeks, from rows this instance already
+stores. A site nobody here follows has no count, and the card says nothing
+rather than guess. Counting by arrival would have made every newly followed
+site look like it posted forty times a day, since following backfills its feed.
+
+**Popular this week is directory sites only, from two new followers up.** A
+subscription's URL is whatever was followed, and a friend's personal feed
+carries its token in the address, so ranking arbitrary URLs would publish
+them. And on a small instance "1 new follower" is not a trend, it is a person:
+the floor is the same one Explore's search already uses before a feed counts
+as shared. Personas and banned accounts are not counted.
+
+**Writers on Newt are the people `/recent` already lists.** Two public posts,
+two-factor sign-in, no upheld report lately - and nobody else. Because that set
+is public already, the Writers tab can match a name anywhere in it, where the
+friends search has to stay prefix-only. Each row says how much they write and
+about what, with a one-press Follow.
+
+**The search box has three tabs inside it: Sites, Writers, Articles.** Sites
+searches the directory by name, address and description; Writers, the people
+above; Articles is the search Explore always had, in its three tiers. The tab
+rides in `?in=`, except for Articles, so every `/explore?q=` link made before
+still means what it said.
+
+**Settings is three columns, drawn the board's way.** A serif title, a quiet
+list of the sections down the left (in a new order: Account, Appearance,
+Reading, Search, AI, Advanced), the section as ruled blocks on the page's own
+ground - no tinted card inside a card for every switch - and a preview beside
+the two sections that have something to preview. On a phone the list is a row
+that scrolls. The switches are the board's: ember when on.
+
+**Account saves once.** It used to save four ways: names and email waited for
+Save profile, while the photo, the cover and every link went to the server the
+moment they were touched - so a cover you were trying on was already on your
+profile. Everything on the screen edits one draft now, the preview beside it
+shows the draft, and a bar at the foot says "You have unsaved changes" with
+Discard and Save changes (`utils/profileDraft.ts`). Leaving the page with
+changes asks first. The cover is a row of round swatches, links reorder by
+dragging (or by the arrow keys on the handle), and the preview card is your
+profile as other people see it.
+
+**Appearance gains an accent, a text size and Reduce motion.** Theme is three
+cards, each drawn in its own theme's colors. The accent is Fern, Ember or Mono;
+it replaces the three accent properties on the root, and every wash and tint
+derived from them follows (`tokens.css`). Today's view is the four cards of
+v2.5.0's views, then Density and Text size (S, M, L - a multiplier on Today's
+type, `--today-text`, so the views keep their proportions). Reduce motion adds
+to the system's setting rather than replacing it: transitions finish at once,
+and the scripted smooth scrolls check it too (`utils/appearance.ts`). A small
+Today beside it is drawn in the chosen theme, accent, view, density and size.
+These apply before the first paint from a local copy, the way the theme does.
+
+**Quick clicks in Settings no longer undo each other.** Two settings writes in
+flight together each wrote the other's key back as it was, because the server
+merges a write into what it read a moment before: picking Ember and then Paper
+quickly kept one and dropped the other. Writes are queued now, and the page
+shows a change before the round trip instead of a third of a second after it.
+
 ## v2.6.0 - Ask reads like a conversation, and the comment box only grows when you need it
 
 **2026-12-20**

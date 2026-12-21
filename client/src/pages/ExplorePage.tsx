@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import styles from './ExplorePage.module.css';
 import { FeedSubscription, SuggestedFeed } from '../types';
-import { apiGet } from '../services/api';
-import { explorePathFor } from '../utils/exploreUrl';
+import { apiFetch, apiGet, apiPost } from '../services/api';
+import { explorePathFor, type ExploreTab } from '../utils/exploreUrl';
 import { profilePathFor } from '../utils/profileUrl';
 import { sitePathFor } from '../utils/siteUrl';
 import { relTime } from '../utils/notifications';
@@ -13,10 +13,17 @@ import {
   followedFeedKeys, isFollowedFeed, authorName,
 } from '../utils/discover';
 import FollowBlogButton from '../components/FollowBlogButton';
+import {
+  suggestFor, becauseLine, rateLabel, packRate, searchDirectory,
+} from '../utils/exploreSuggest';
 
-// Explore: discovery for every account. A search over the whole instance (see
-// server/src/lib/discover for what that means and in what order), and when
-// nothing is typed, the suggested directory by category.
+// Explore: discovery for every account. When nothing is typed it is a front
+// page for following things (v2.7.0, the board's): starter packs, suggestions
+// from the shelves you already read, the full directory, and beside them the
+// sites followed most this week and the people writing here. A search looks
+// through one of three things, picked in the box: the directory's Sites, the
+// Writers here, or Articles and posts across the instance (server/src/lib/
+// discover for what that means and in what order).
 //
 // Until v2.0 this address was the AI threads, which are Ask now. That feature
 // needs a model; this one needs nothing, which is why it is in everyone's rail.
@@ -35,79 +42,555 @@ const MIN_LEN = 2;
 interface Props {
   query: string;
   category: string | null;
+  tab: ExploreTab;
   navigate: (to: string, replace?: boolean) => void;
   /** The reader's sites, so a result flips to Following the moment it is followed. */
   subscriptions: FeedSubscription[];
-  /** Opens Follow a site with this address filled in. */
+  /** Opens Follow a site with this address filled in. Empty opens it blank. */
   onFollowSite: (feedUrl: string) => void;
+  /** Follows several directory sites at once - a starter pack's Follow all. */
+  onFollowMany: (feeds: { url: string; name: string; siteUrl: string }[]) => Promise<unknown>;
+  /** Following a writer happens here, not in the shell; this tells the shell to re-read the sites. */
+  onSitesChanged: () => void;
   /** Opens an article in the reader, the way a search result does. */
   onOpenArticle: (url: string) => void;
 }
 
 interface Categories { name: string; color: string }
 
-export default function ExplorePage({ query, category, navigate, subscriptions, onFollowSite, onOpenArticle }: Props) {
+interface Writer {
+  username: string;
+  displayName: string;
+  avatar: string | null;
+  posts: number;
+  topTag: string | null;
+  following: boolean;
+}
+
+interface Home {
+  packs: { id: string; title: string; feeds: SuggestedFeed[] }[];
+  rates: Record<string, number>;
+  popular: { feed: SuggestedFeed; newFollowers: number }[];
+  writers: Writer[];
+}
+
+const TAB_LABEL: Record<ExploreTab, string> = { sites: 'Sites', writers: 'Writers', articles: 'Articles' };
+const TAB_PLACEHOLDER: Record<ExploreTab, string> = {
+  sites: 'Search sites, writers and articles',
+  writers: 'Search the people writing here',
+  articles: 'Search articles and posts',
+};
+
+export default function ExplorePage({
+  query, category, tab, navigate, subscriptions, onFollowSite, onFollowMany, onSitesChanged, onOpenArticle,
+}: Props) {
   const [draft, setDraft] = useState(query);
   // The box follows the address: Back to an earlier search shows that search.
   useEffect(() => { setDraft(query); }, [query]);
 
   const followed = useMemo(() => followedFeedKeys(subscriptions), [subscriptions]);
 
+  // The directory and the front page's layer over it, each fetched once for
+  // the page's life. Either failing leaves its sections out rather than the
+  // page: an empty shelf says the same thing a broken one would.
+  const [categories, setCategories] = useState<Categories[]>([]);
+  const [directory, setDirectory] = useState<SuggestedFeed[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [home, setHome] = useState<Home | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    apiGet<{ categories: Categories[]; feeds: SuggestedFeed[] }>('/api/v1/feeds/suggested')
+      .then(d => { if (!cancelled) { setCategories(d.categories); setDirectory(d.feeds); } })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setLoaded(true); });
+    apiGet<Home>('/api/v1/discover/home')
+      .then(d => { if (!cancelled) setHome(d); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  const rates = home?.rates ?? {};
+  const tintOf = (name: string) => categories.find(c => c.name === name)?.color;
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    navigate(explorePathFor({ query: draft, category: category ?? undefined }));
+    navigate(explorePathFor({ query: draft, category: category ?? undefined, tab }));
   }
+
+  function pickTab(next: ExploreTab) {
+    // A tab is a different question about the same words, so it replaces the
+    // entry rather than stacking one per click.
+    navigate(explorePathFor({ query: draft || query, category: category ?? undefined, tab: next }), true);
+  }
+
+  // An unknown category in a hand-edited address shows everything rather
+  // than an empty shelf that looks like a broken page.
+  const active = categories.some(c => c.name === category) ? category : null;
+  const shelves = categories.filter(c => directory.some(f => f.category === c.name));
+
+  const card = (f: SuggestedFeed) => (
+    <SiteCard
+      key={f.url}
+      feed={f}
+      following={isFollowedFeed(f.url, followed, f.subscribed)}
+      rate={rateLabel(rates[f.url])}
+      tint={tintOf(f.category)}
+      navigate={navigate}
+      onFollowSite={onFollowSite}
+    />
+  );
 
   return (
     <div className={styles.wrap}>
       <header className={styles.header}>
-        <h1 className={styles.title}>Explore</h1>
-        <p className={styles.lede}>
-          Search every site and every writer on this Newt, or browse the directory.
-        </p>
-        <form className={styles.searchForm} role="search" onSubmit={submit}>
-          <svg className={styles.searchIcon} width="15" height="15" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+        <div className={styles.headText}>
+          <h1 className={styles.title}>Explore</h1>
+          <p className={styles.lede}>Find sites and writers worth following.</p>
+        </div>
+        <button type="button" className={styles.addUrl} onClick={() => onFollowSite('')}>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
+            strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M6.5 9.5a3 3 0 0 0 4.2 0l2.2-2.2a3 3 0 0 0-4.2-4.2l-.9.9" />
+            <path d="M9.5 6.5a3 3 0 0 0-4.2 0L3.1 8.7a3 3 0 0 0 4.2 4.2l.9-.9" />
           </svg>
-          <input
-            className={styles.searchInput}
-            type="search"
-            value={draft}
-            onChange={e => setDraft(e.target.value)}
-            placeholder="Search articles and posts"
-            aria-label="Search articles and posts"
-            // Arriving at an empty Explore is arriving to search.
-            autoFocus={!query}
-          />
-          {query && (
-            <button type="button" className={styles.clear} onClick={() => navigate(explorePathFor())}>
-              Browse instead
-            </button>
-          )}
-        </form>
+          Add by URL
+        </button>
       </header>
 
+      <form className={styles.searchForm} role="search" onSubmit={submit}>
+        <svg className={styles.searchIcon} width="15" height="15" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+        </svg>
+        <input
+          className={styles.searchInput}
+          type="search"
+          value={draft}
+          onChange={e => setDraft(e.target.value)}
+          placeholder={TAB_PLACEHOLDER[tab]}
+          aria-label={`Search ${TAB_LABEL[tab].toLowerCase()}`}
+          // Arriving at an empty Explore is arriving to search.
+          autoFocus={!query}
+        />
+        {/* Which of the three a search looks through. In the box, as the board
+            draws it, because it is part of the question rather than a filter
+            on the answer. */}
+        <div className={styles.tabs} role="radiogroup" aria-label="Search in">
+          {(['sites', 'writers', 'articles'] as const).map(t => (
+            <button
+              key={t}
+              type="button"
+              role="radio"
+              aria-checked={tab === t}
+              className={`${styles.tab} ${tab === t ? styles.tabOn : ''}`}
+              onClick={() => pickTab(t)}
+            >
+              {TAB_LABEL[t]}
+            </button>
+          ))}
+        </div>
+      </form>
+
+      {query && (
+        <p className={styles.searching}>
+          {TAB_LABEL[tab]} matching “{query}”
+          {' · '}
+          <button type="button" className={styles.clear} onClick={() => navigate(explorePathFor())}>
+            Browse instead
+          </button>
+        </p>
+      )}
+
       {query
-        ? (
-          <Results
-            query={query}
-            followed={followed}
-            navigate={navigate}
-            onFollowSite={onFollowSite}
-            onOpenArticle={onOpenArticle}
-          />
-        )
-        : (
-          <Directory
-            category={category}
-            followed={followed}
-            navigate={navigate}
-            onFollowSite={onFollowSite}
-          />
-        )}
+        ? tab === 'articles'
+          ? (
+            <Results
+              query={query}
+              followed={followed}
+              navigate={navigate}
+              onFollowSite={onFollowSite}
+              onOpenArticle={onOpenArticle}
+            />
+          )
+          : tab === 'writers'
+            ? <WriterResults query={query} navigate={navigate} onSitesChanged={onSitesChanged} />
+            : loaded && <SiteResults hits={searchDirectory(directory, query)} query={query} render={card} />
+        : tab === 'writers'
+          ? <WriterResults query="" navigate={navigate} onSitesChanged={onSitesChanged} />
+          : loaded && (
+            <>
+              <div className={styles.chips} role="group" aria-label="Category">
+                <button
+                  type="button"
+                  className={`${styles.chip} ${!active ? styles.chipOn : ''}`}
+                  aria-pressed={!active}
+                  onClick={() => navigate(explorePathFor(), true)}
+                >
+                  All
+                </button>
+                {shelves.map(c => (
+                  <button
+                    key={c.name}
+                    type="button"
+                    className={`${styles.chip} ${active === c.name ? styles.chipOn : ''}`}
+                    aria-pressed={active === c.name}
+                    onClick={() => navigate(explorePathFor({ category: c.name }), true)}
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+
+              {active
+                ? (
+                  <section className={styles.section}>
+                    <h2 className={styles.eyebrow}>{active}</h2>
+                    <ul className={styles.grid}>{directory.filter(f => f.category === active).map(card)}</ul>
+                  </section>
+                )
+                : (
+                  <FrontPage
+                    directory={directory}
+                    followed={followed}
+                    home={home}
+                    card={card}
+                    navigate={navigate}
+                    onFollowMany={onFollowMany}
+                    onSitesChanged={onSitesChanged}
+                  />
+                )}
+            </>
+          )}
     </div>
   );
+}
+
+// ── The front page ──
+
+function FrontPage({ directory, followed, home, card, navigate, onFollowMany, onSitesChanged }: {
+  directory: SuggestedFeed[];
+  followed: Set<string>;
+  home: Home | null;
+  card: (f: SuggestedFeed) => React.ReactNode;
+  navigate: Props['navigate'];
+  onFollowMany: Props['onFollowMany'];
+  onSitesChanged: Props['onSitesChanged'];
+}) {
+  const suggestions = useMemo(() => suggestFor(directory, followed), [directory, followed]);
+  const packs = home?.packs ?? [];
+  const popular = home?.popular ?? [];
+  const writers = home?.writers ?? [];
+  const followedFeed = (f: SuggestedFeed) => isFollowedFeed(f.url, followed, f.subscribed);
+
+  return (
+    // Three parts rather than two columns: beside the main column on a wide
+    // screen, the side list spans both of its parts; on a narrow one it comes
+    // between them, after the packs and suggestions and before the 150-site
+    // directory, which would otherwise bury it at the foot of the page.
+    <div className={`${styles.front} ${popular.length || writers.length ? styles.frontAside : ''}`}>
+      <div className={`${styles.frontMain} ${styles.frontTop}`}>
+        {packs.length > 0 && (
+          <section className={styles.section}>
+            <h2 className={styles.eyebrow}>Starter packs</h2>
+            {/* A row that scrolls sideways on a narrow screen, a grid on a
+                wide one: three packs read at a glance, five would be a wall. */}
+            <ul className={styles.packs}>
+              {packs.map(p => (
+                <PackCard
+                  key={p.id}
+                  pack={p}
+                  rate={packRate(p.feeds, home?.rates ?? {})}
+                  isFollowed={followedFeed}
+                  onFollowMany={onFollowMany}
+                />
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {suggestions.feeds.length > 0 && (
+          <section className={styles.section}>
+            <div>
+              <h2 className={styles.eyebrow}>Suggested for you</h2>
+              <p className={styles.because}>{becauseLine(suggestions.because)}</p>
+            </div>
+            <ul className={styles.grid}>{suggestions.feeds.map(card)}</ul>
+          </section>
+        )}
+
+      </div>
+
+      {(popular.length > 0 || writers.length > 0) && (
+        <aside className={styles.frontSide}>
+          {popular.length > 0 && (
+            <section className={styles.section}>
+              <h2 className={styles.eyebrow}>Popular this week</h2>
+              <ol className={styles.popular}>
+                {popular.map((p, i) => (
+                  <li key={p.feed.url} className={styles.popularRow}>
+                    <span className={styles.popularRank}>{i + 1}</span>
+                    <SiteIcon feed={p.feed} />
+                    <button
+                      type="button"
+                      className={styles.popularText}
+                      onClick={() => navigate(sitePathFor(p.feed.site))}
+                    >
+                      <span className={styles.popularName}>{p.feed.name}</span>
+                      <span className={styles.popularMeta}>
+                        {p.newFollowers} new follower{p.newFollowers === 1 ? '' : 's'}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+          {writers.length > 0 && (
+            <section className={styles.section}>
+              <h2 className={styles.eyebrow}>Writers on Newt</h2>
+              <ul className={styles.writers}>
+                {writers.map(w => (
+                  <WriterRow key={w.username} writer={w} navigate={navigate} onSitesChanged={onSitesChanged} />
+                ))}
+              </ul>
+            </section>
+          )}
+        </aside>
+      )}
+
+      <div className={`${styles.frontMain} ${styles.frontRest}`}>
+        <section className={styles.section}>
+          <h2 className={styles.eyebrow}>Every site in the directory</h2>
+          <ul className={styles.grid}>{directory.map(card)}</ul>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function SiteIcon({ feed, tint }: { feed: SuggestedFeed; tint?: string }) {
+  // A tile, as the board draws them: the favicon on a white square, or the
+  // first letter on the shelf's colour when there is no favicon to draw.
+  const [broken, setBroken] = useState(false);
+  return (
+    <span
+      className={styles.siteTile}
+      style={tint ? { '--tile-tint': tint } as React.CSSProperties : undefined}
+      aria-hidden
+    >
+      {broken
+        ? <span className={styles.siteLetter}>{feed.name.replace(/^the\s+/i, '').charAt(0).toUpperCase()}</span>
+        : <img src={faviconUrl(feed.site)} alt="" loading="lazy" onError={() => setBroken(true)} />}
+    </span>
+  );
+}
+
+function SiteCard({ feed: f, following, rate, tint, navigate, onFollowSite }: {
+  feed: SuggestedFeed;
+  following: boolean;
+  rate?: string;
+  tint?: string;
+  navigate: Props['navigate'];
+  onFollowSite: Props['onFollowSite'];
+}) {
+  const paywall = accessBadge(f.access);
+  return (
+    <li className={styles.site}>
+      {/* The card opens the site's own page - /s/<domain> - which is the whole
+          app's answer to "what is this place": its newest stories, what you
+          already have from it, and the follow decision in its header. A button
+          rather than a click-handler on the card, so it stays reachable by
+          keyboard, and the Follow button remains its own sibling, never
+          nested inside one. */}
+      <button
+        type="button"
+        className={styles.siteOpen}
+        onClick={() => navigate(sitePathFor(f.site))}
+        aria-label={`Open ${f.name}'s site page`}
+      >
+        <span className={styles.siteHead}>
+          <SiteIcon feed={f} tint={tint} />
+          <span className={styles.siteNames}>
+            <span className={styles.siteName}>{f.name}</span>
+            <span className={styles.siteHost}>{hostOf(`https://${f.site}`)}</span>
+          </span>
+        </span>
+        <span className={styles.blurb}>{f.blurb}</span>
+        <span className={styles.siteMeta}>
+          {f.category}
+          {paywall && <span title={paywall.title}> · {paywall.label}</span>}
+          {rate && <> · {rate}</>}
+        </span>
+      </button>
+      <span className={styles.siteAction}>
+        {following
+          ? <span className={styles.followingTag}>Following</span>
+          : (
+            // The same Follow a site dialog as everywhere else, filled in, so
+            // filing and favoriting work the way they do for a typed address.
+            <button type="button" className={styles.followBtn} onClick={() => onFollowSite(f.url)}>
+              Follow
+            </button>
+          )}
+      </span>
+    </li>
+  );
+}
+
+function PackCard({ pack, rate, isFollowed, onFollowMany }: {
+  pack: Home['packs'][number];
+  rate?: string;
+  isFollowed: (f: SuggestedFeed) => boolean;
+  onFollowMany: Props['onFollowMany'];
+}) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const left = pack.feeds.filter(f => !isFollowed(f));
+
+  async function followAll() {
+    setBusy(true); setErr('');
+    try {
+      // Straight into the sites, unfiled: a pack is a handful of sites, and a
+      // folder per pack would be a folder nobody asked for. They can be filed
+      // from the sidebar like any other.
+      await onFollowMany(left.map(f => ({ url: f.url, name: f.name, siteUrl: `https://${f.site}` })));
+    } catch {
+      setErr('Couldn’t follow them. Try again in a moment.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className={styles.pack}>
+      <span className={styles.packIcons} aria-hidden>
+        {pack.feeds.slice(0, 4).map(f => <SiteIcon key={f.url} feed={f} />)}
+      </span>
+      <span className={styles.packTitle}>{pack.title}</span>
+      <span className={styles.packMeta} title={pack.feeds.map(f => f.name).join(', ')}>
+        {pack.feeds.length} sites{rate && ` · ${rate}`}
+      </span>
+      <button
+        type="button"
+        className={styles.packBtn}
+        disabled={busy || left.length === 0}
+        onClick={followAll}
+      >
+        {left.length === 0 ? 'Following all' : busy ? 'Following…'
+          : left.length < pack.feeds.length ? `Follow the other ${left.length}` : 'Follow all'}
+      </button>
+      {err && <span className={styles.packErr} role="alert">{err}</span>}
+    </li>
+  );
+}
+
+// ── Writers ──
+
+function WriterRow({ writer, navigate, onSitesChanged }: {
+  writer: Writer;
+  navigate: Props['navigate'];
+  onSitesChanged: Props['onSitesChanged'];
+}) {
+  const [following, setFollowing] = useState(writer.following);
+  const [busy, setBusy] = useState(false);
+  const meta = [`${writer.posts} post${writer.posts === 1 ? '' : 's'}`, writer.topTag].filter(Boolean).join(' · ');
+
+  // One press, unfiled, rather than FollowBlogButton's inline folder picker:
+  // that picker is a row of folder names, which has nowhere to go in a 220px
+  // column. Filing happens in the sidebar, as for a pack.
+  async function toggle() {
+    setBusy(true);
+    try {
+      const path = `/api/v1/blogs/${encodeURIComponent(writer.username)}/follow`;
+      if (following) await apiFetch(path, { method: 'DELETE' });
+      else await apiPost(path, { feedFolderId: null });
+      setFollowing(!following);
+      onSitesChanged();
+    } catch { /* the button keeps saying what is true */ } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className={styles.writer}>
+      <button
+        type="button"
+        className={styles.writerOpen}
+        onClick={() => navigate(profilePathFor(writer.username))}
+      >
+        {writer.avatar
+          ? <img className={styles.writerAvatar} src={writer.avatar} alt="" />
+          : <span className={`${styles.writerAvatar} ${styles.writerInitial}`} aria-hidden>
+              {writer.displayName.charAt(0).toUpperCase()}
+            </span>}
+        <span className={styles.writerText}>
+          <span className={styles.writerName}>{writer.displayName}</span>
+          <span className={styles.writerMeta}>{meta}</span>
+        </span>
+      </button>
+      <button
+        type="button"
+        className={following ? styles.followingBtn : styles.followBtn}
+        disabled={busy}
+        aria-pressed={following}
+        aria-label={`${following ? 'Unfollow' : 'Follow'} ${writer.displayName}`}
+        onClick={toggle}
+      >
+        {following ? 'Following' : 'Follow'}
+      </button>
+    </li>
+  );
+}
+
+function WriterResults({ query, navigate, onSitesChanged }: {
+  query: string;
+  navigate: Props['navigate'];
+  onSitesChanged: Props['onSitesChanged'];
+}) {
+  const [writers, setWriters] = useState<Writer[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    setWriters(null); setError('');
+    apiGet<{ writers: Writer[] }>(`/api/v1/discover/writers?${new URLSearchParams({ q: query })}`)
+      .then(d => { if (!cancelled) setWriters(d.writers); })
+      .catch(() => { if (!cancelled) setError('Couldn’t load writers. Try again in a moment.'); });
+    return () => { cancelled = true; };
+  }, [query]);
+
+  if (error) return <p className={styles.note} role="alert">{error}</p>;
+  if (!writers) return <p className={styles.note}>Looking…</p>;
+  if (writers.length === 0) {
+    return (
+      <p className={styles.note}>
+        {query
+          ? `Nobody writing here matches “${query}”.`
+          // Said plainly, because the bar is real: lib/recent.
+          : 'Nobody is listed yet. Writers appear here once they have two public posts and two-factor sign-in turned on.'}
+      </p>
+    );
+  }
+  return (
+    <ul className={`${styles.writers} ${styles.writerGrid}`}>
+      {writers.map(w => <WriterRow key={w.username} writer={w} navigate={navigate} onSitesChanged={onSitesChanged} />)}
+    </ul>
+  );
+}
+
+function SiteResults({ hits, query, render }: {
+  hits: SuggestedFeed[];
+  query: string;
+  render: (f: SuggestedFeed) => React.ReactNode;
+}) {
+  if (query.length < MIN_LEN) return <p className={styles.note}>Searching needs at least two characters.</p>;
+  if (hits.length === 0) {
+    return (
+      <p className={styles.note}>
+        No site in the directory matches “{query}”. Try Articles, or add it by its address.
+      </p>
+    );
+  }
+  return <ul className={styles.grid}>{hits.map(render)}</ul>;
 }
 
 // ── Search ──
@@ -284,119 +767,6 @@ function PostRow({ hit, navigate }: { hit: DiscoverPost; navigate: Props['naviga
         </div>
       </div>
     </article>
-  );
-}
-
-// ── Browse ──
-
-function Directory({ category, followed, navigate, onFollowSite }: {
-  category: string | null;
-  followed: Set<string>;
-  navigate: Props['navigate'];
-  onFollowSite: Props['onFollowSite'];
-}) {
-  const [categories, setCategories] = useState<Categories[]>([]);
-  const [feeds, setFeeds] = useState<SuggestedFeed[]>([]);
-  const [loaded, setLoaded] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    apiGet<{ categories: Categories[]; feeds: SuggestedFeed[] }>('/api/v1/feeds/suggested')
-      .then(d => { if (!cancelled) { setCategories(d.categories); setFeeds(d.feeds); } })
-      .catch(() => { /* an empty directory says the same thing a broken one would */ })
-      .finally(() => { if (!cancelled) setLoaded(true); });
-    return () => { cancelled = true; };
-  }, []);
-
-  // An unknown category in a hand-edited address shows everything rather
-  // than an empty shelf that looks like a broken page.
-  const active = categories.some(c => c.name === category) ? category : null;
-  const shown = active ? feeds.filter(f => f.category === active) : feeds;
-  // Categories shown as long as the catalogue has anything in them - which it
-  // always does now that followed sites stay listed, flagged rather than hidden.
-  const withFeeds = categories.filter(c => feeds.some(f => f.category === c.name));
-
-  if (!loaded) return null;
-
-  return (
-    <section className={styles.section}>
-      <h2 className={styles.sectionTitle}>Browse sites</h2>
-      <div className={styles.chips} role="group" aria-label="Category">
-        <button
-          type="button"
-          className={`${styles.chip} ${!active ? styles.chipOn : ''}`}
-          aria-pressed={!active}
-          onClick={() => navigate(explorePathFor(), true)}
-        >
-          All
-        </button>
-        {withFeeds.map(c => (
-          <button
-            key={c.name}
-            type="button"
-            className={`${styles.chip} ${active === c.name ? styles.chipOn : ''}`}
-            style={{ '--chip-tint': c.color } as React.CSSProperties}
-            aria-pressed={active === c.name}
-            onClick={() => navigate(explorePathFor({ category: c.name }), true)}
-          >
-            {c.name}
-          </button>
-        ))}
-      </div>
-      <ul className={styles.directory}>
-        {shown.map(f => {
-          const isFollowed = isFollowedFeed(f.url, followed);
-          const tint = categories.find(c => c.name === f.category)?.color;
-          const paywall = accessBadge(f.access);
-          return (
-            <li
-              key={f.url}
-              className={styles.site}
-              style={tint ? { '--tile-tint': tint } as React.CSSProperties : undefined}
-            >
-              {/* The tile opens the site's own page - /s/<domain> - which is the
-                  whole app's answer to "what is this place": its newest stories,
-                  what you already have from it, and the follow decision sitting
-                  in the header. Following should follow from having read
-                  something, and a page you can come back to, open in a tab and
-                  send to somebody beats a dialog that ends when it closes. A
-                  button rather than a click-handler on the card, so it stays
-                  reachable by keyboard like every other way into content here -
-                  and the Follow button remains its own sibling, never nested
-                  inside one. */}
-              <button
-                type="button"
-                className={styles.siteOpen}
-                onClick={() => navigate(sitePathFor(f.site))}
-                aria-label={`Open ${f.name}'s site page`}
-              >
-                <div className={styles.siteHead}>
-                  <img className={styles.siteIcon} src={faviconUrl(f.site)} alt="" onError={hideBroken} />
-                  <div className={styles.siteNames}>
-                    <span className={styles.siteName}>{f.name}</span>
-                    <span className={styles.siteHost}>{hostOf(f.site)}</span>
-                  </div>
-                </div>
-                <p className={styles.blurb}>{f.blurb}</p>
-              </button>
-              <div className={styles.siteFoot}>
-                <span className={styles.siteCategory}>
-                  {f.category}
-                  {paywall && <span title={paywall.title}> · {paywall.label}</span>}
-                </span>
-                {isFollowed
-                  ? <span className={styles.followingTag}>Following</span>
-                  : (
-                    <button type="button" className={styles.followBtn} onClick={() => onFollowSite(f.url)}>
-                      Follow
-                    </button>
-                  )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
   );
 }
 

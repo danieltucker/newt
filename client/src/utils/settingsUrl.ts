@@ -62,10 +62,13 @@ export interface SettingsGroupDef {
 }
 
 export const SETTINGS_GROUPS: readonly SettingsGroupDef[] = [
+  // In the board's order (v2.7.0): how you look to others, how the app looks to
+  // you, then how it reads, searches and thinks. Search had been second, a
+  // leftover from when it was a section of the new-tab page.
   { id: 'account',    label: 'Account',    sections: ['account'] },
-  { id: 'search',     label: 'Search',     sections: ['search'] },
   { id: 'appearance', label: 'Appearance', sections: ['appearance'] },
   { id: 'reading',    label: 'Reading',    sections: ['reading'] },
+  { id: 'search',     label: 'Search',     sections: ['search'] },
   { id: 'ai',         label: 'AI',         sections: ['ai'] },
   { id: 'advanced',   label: 'Advanced',   sections: ['advanced'] },
 ];

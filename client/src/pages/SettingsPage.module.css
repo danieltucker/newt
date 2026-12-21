@@ -1,38 +1,124 @@
 /* Settings is a page in the shell, not a panel over one: it scrolls with the
    document, the shell bar stays above it, and every section has an address.
 
-   Its chrome - the console card, the sticky nav, the wordmark eyebrow, the
-   section pills and their travelling lozenge - is not in this file. It lives in
-   styles/pageConsole.module.css and is shared with the admin console and the
-   posts list, because all three are the same kind of screen and had spent long
-   enough being three near-copies of one design. What is left here is Settings'
-   own furniture: the setting blocks, the label-and-control rows, and the
-   controls inside them. */
+   v2.7.0 drew it the board's way: a serif title, a quiet side list of the six
+   sections, the section itself as ruled blocks on the page's own ground (no
+   cards inside a card), and a preview column beside the two sections that have
+   something to preview. It stopped composing styles/pageConsole.module.css,
+   which the admin console and the posts list still share - those are tables
+   and lists of rows, and the pill bar suits them; this is a form. */
 .page {
-  composes: page from '../styles/pageConsole.module.css';
-  /* Narrower than the admin console, which is the one width the three screens
-     do not share. Settings is rows of label-and-control rather than tables, and
-     much past this the label and the switch it belongs to end up at opposite
-     ends of a very long line. */
-  --console-max: 980px;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 26px 0 64px;
 }
 
-.console { composes: console from '../styles/pageConsole.module.css'; }
-.nav { composes: nav from '../styles/pageConsole.module.css'; }
-.navBare { composes: navBare from '../styles/pageConsole.module.css'; }
-.navRow { composes: navRow from '../styles/pageConsole.module.css'; }
-.wordmark { composes: wordmark from '../styles/pageConsole.module.css'; }
-.wordmarkIcon { composes: wordmarkIcon from '../styles/pageConsole.module.css'; }
-.sectionRow { composes: sectionRow from '../styles/pageConsole.module.css'; }
-.lozenge { composes: lozenge from '../styles/pageConsole.module.css'; }
-.lozengeOn { composes: lozengeOn from '../styles/pageConsole.module.css'; }
-.sectionItem { composes: sectionItem from '../styles/pageConsole.module.css'; }
-.sectionActive { composes: sectionActive from '../styles/pageConsole.module.css'; }
-.sectionIcon { composes: sectionIcon from '../styles/pageConsole.module.css'; }
-.subRow { composes: subRow from '../styles/pageConsole.module.css'; }
-.subItem { composes: subItem from '../styles/pageConsole.module.css'; }
-.subActive { composes: subActive from '../styles/pageConsole.module.css'; }
-.content { composes: content from '../styles/pageConsole.module.css'; }
+.title {
+  margin: 0 0 20px;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+/* Nav · section · preview. The section takes the slack up to a reading
+   measure; the preview is a fixed card width, and drops below 1080px of page,
+   where three columns would leave the form too narrow for its two-up names. */
+.layout {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 560px);
+  gap: 0 28px;
+  align-items: start;
+}
+
+.layoutPreview { grid-template-columns: 150px minmax(0, 560px) 200px; }
+
+.sideNav {
+  position: sticky;
+  top: 80px; /* under the shell bar */
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s, color 0.12s;
+}
+
+.navItem:hover { color: var(--text); background: color-mix(in oklab, var(--surface2) 60%, transparent); }
+
+.navItemOn,
+.navItemOn:hover {
+  background: var(--surface2);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.navIcon { display: inline-flex; flex: none; }
+
+.main { min-width: 0; }
+
+.preview {
+  position: sticky;
+  top: 80px; /* under the shell bar */
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.previewLabel {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.previewNote {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+@media (max-width: 1080px) {
+  .page { padding-left: 0; padding-right: 0; }
+  .layoutPreview { grid-template-columns: 150px minmax(0, 560px); }
+  .preview { display: none; }
+}
+
+/* A phone: the side list becomes a row that scrolls under the title. */
+@media (max-width: 720px) {
+  .page { padding-top: 18px; }
+  .title { font-size: 26px; margin-bottom: 12px; }
+  .layout, .layoutPreview { grid-template-columns: minmax(0, 1fr); }
+  .sideNav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 0 4px;
+    padding: 0 0 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sideNav::-webkit-scrollbar { display: none; }
+  .navItem { flex: none; }
+}
 
 /* Where a deep link lands: a ring that fades, so you can see which of a dozen
    near-identical rows you were sent to. An outline rather than a border or a
@@ -58,27 +144,36 @@
    makes a deep link scroll into place on arrival and what puts one scrollbar
    on screen instead of two. */
 .contentBody {
-  padding: 18px 0 22px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
 }
 
-/* ── Shared section blocks ── */
+/* ── Shared section blocks ──
+   Ruled, not boxed: a block is a serif heading and its controls, with a
+   hairline under it. The tinted cards these used to be sat inside a card of
+   their own, two surfaces deep for every switch. */
 .sectionBlock {
-  background: var(--surface2);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 20px;
+  padding: 0 0 24px;
+  border-bottom: 1px solid var(--border);
 }
+
+.sectionBlock:last-child { border-bottom: 0; }
 
 .blockTitle {
-  font-size: 12px;
+  margin: 0 0 12px;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 19px;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.blockHint {
+  margin: -6px 0 14px;
+  font-size: 12.5px;
   color: var(--muted);
-  margin-bottom: 14px;
+  line-height: 1.45;
 }
 
 /* ── Row (label + toggle) ── */
@@ -238,14 +333,18 @@
 .favTagAddBtn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .favTagAddBtn:disabled { opacity: 0.45; cursor: default; }
 
-/* ── Toggle switch ── */
+/* ── Toggle switch ──
+   The board's switch: an ember track with a dark knob when on, a pale track
+   when off. Ember because a switch is a thing you act on - the same reason the
+   app's one primary button is ember. */
 .toggle {
   flex-shrink: 0;
-  width: 44px;
-  height: 24px;
-  border-radius: 12px;
+  width: 40px;
+  height: 22px;
+  border-radius: 11px;
   border: none;
-  background: var(--border);
+  background: var(--surface2);
+  box-shadow: inset 0 0 0 1px var(--border);
   cursor: pointer;
   position: relative;
   transition: background 0.2s;
@@ -256,21 +355,24 @@
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.3);
-  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  background: var(--muted);
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s;
 }
 
 .toggleOn {
-  background: var(--accent);
+  background: var(--ember);
+  box-shadow: none;
 }
 
 .toggleOn::after {
-  transform: translateX(20px);
+  transform: translateX(18px);
+  background: var(--ember-ink);
 }
+
+.toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ── Search engine grid ── */
 .engineGrid {
@@ -329,37 +431,339 @@
 }
 
 
-/* ── Theme picker ── */
-.themePicker {
+/* ── Theme ──
+   Three cards, each holding a sample drawn in that theme's own tokens (the
+   sample carries data-theme), so they are a picture of the page rather than
+   two greys picked to look like one. */
+.themeCards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.themeCard {
   display: flex;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.themeOption {
-  background: var(--surface2);
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 6px 12px;
-  font-family: 'Inter', sans-serif;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--muted);
-  cursor: pointer;
-  transition: color 0.12s, border-color 0.12s, background 0.12s;
-  white-space: nowrap;
-}
-
-.themeOption:hover {
+  border-radius: 12px;
+  background: var(--surface);
   color: var(--text);
-  border-color: var(--accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s;
 }
 
-.themeOptionActive {
-  background: color-mix(in oklab, var(--accent) 14%, var(--surface2));
-  border-color: var(--accent);
-  color: var(--accent);
+.themeCard:hover { border-color: color-mix(in oklab, var(--accent) 50%, var(--border)); }
+
+.themeCardOn,
+.themeCardOn:hover { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+.themeSample {
+  display: flex;
+  height: 64px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
 }
+
+.themeHalf,
+.themeWhole {
+  display: block;
+  flex: 1;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.themeHalf + .themeHalf .sketch { margin-left: -40px; }
+
+.sketch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+}
+
+.sketchBar {
+  display: block;
+  width: 44%;
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--text) 25%, var(--bg));
+}
+
+.sketchBlock {
+  display: block;
+  height: 26px;
+  border-radius: 5px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.themeName {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.themeName svg { color: var(--accent); }
+
+/* A label and a control on one line: Accent, Density, Text size. */
+.inlineRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.inlineLabel {
+  font-size: 13px;
+  color: var(--muted);
+  min-width: 52px;
+}
+
+.pillGroup { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.accentPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.accentPillOn { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+
+.accentDot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* The dots show each accent as it would be in the theme on screen. */
+.accentDot[data-accent-dot='fern'] { background: var(--fern-fill); }
+.accentDot[data-accent-dot='ember'] { background: var(--ember); }
+.accentDot[data-accent-dot='mono'] { background: color-mix(in oklab, var(--text) 45%, var(--bg)); }
+:global([data-accent]) .accentDot[data-accent-dot='fern'] { background: #7FB241; }
+
+/* ── Feed view ── */
+.viewCards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.viewCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.viewCard:hover { border-color: color-mix(in oklab, var(--accent) 50%, var(--border)); }
+.viewCardOn, .viewCardOn:hover { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+.viewIcon { display: inline-flex; color: var(--muted); }
+.viewCardOn .viewIcon { color: var(--accent); }
+
+.dialsRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 20px;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.segment {
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.segmentShort { padding: 0; width: 28px; }
+.segmentOn { background: var(--surface2); color: var(--text); font-weight: 600; }
+
+.detailList .row {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.detailList .row:first-child { padding-top: 0; }
+.detailList .row:last-child { border-bottom: 0; padding-bottom: 0; }
+.detailList .row + .row { margin-top: 0; }
+
+/* ── The Today preview ──
+   A card drawn inside its own data-theme and data-accent (see the TSX), so
+   every token here resolves the way the chosen page would. Font sizes ride on
+   --today-text, set on the card, like the real views. */
+.todayCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.todayCompact { gap: 6px; padding: 10px; }
+
+.todayHead {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: calc(16px * var(--today-text, 1));
+  font-weight: 600;
+}
+
+.pvCards, .pvRows { display: flex; flex-direction: column; gap: 8px; }
+.todayCompact .pvCards, .todayCompact .pvRows { gap: 4px; }
+
+.pvCard {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.pvCardBody { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px 10px; }
+.todayCompact .pvCardBody { padding: 6px 8px 7px; }
+
+.pvImage {
+  display: block;
+  height: 46px;
+  background: color-mix(in oklab, var(--accent) 16%, var(--surface2));
+}
+
+.pvTitle {
+  display: block;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: calc(12.5px * var(--today-text, 1));
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.pvTitleSm {
+  display: block;
+  font-size: calc(11.5px * var(--today-text, 1));
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.pvMeta {
+  display: block;
+  margin-top: 2px;
+  font-size: calc(10px * var(--today-text, 1));
+  color: var(--muted);
+}
+
+.pvDim { opacity: var(--dim-read, 0.6); }
+
+.pvRow {
+  display: flex;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.pvRow:last-child { border-bottom: 0; }
+.pvThumb { flex: none; width: 30px; height: 30px; border-radius: 6px; background: color-mix(in oklab, var(--accent) 16%, var(--surface2)); }
+
+.pvReader { display: grid; grid-template-columns: 70px 1fr; gap: 8px; }
+.pvList { display: flex; flex-direction: column; gap: 4px; }
+.pvListItem {
+  font-size: calc(9.5px * var(--today-text, 1));
+  line-height: 1.25;
+  padding: 4px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+.pvListOn { background: var(--surface2); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+.pvStory { display: flex; flex-direction: column; gap: 5px; padding: 8px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); }
+.pvStory .pvImage { height: 34px; border-radius: 5px; }
+.pvLine { display: block; height: 4px; border-radius: 2px; background: var(--surface2); }
+
+.pvPaper { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.pvMasthead {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: calc(10px * var(--today-text, 1));
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--text);
+}
+.pvColumns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
+
+/* ── Buttons ──
+   The board's two: a soft bordered button for a step (Change photo, Upload
+   picture, Add) and plain words for the way back (Remove, Discard). */
+.softBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.softBtn:hover:not(:disabled) { border-color: color-mix(in oklab, var(--text) 35%, var(--border)); }
+.softBtn:disabled { opacity: 0.55; cursor: default; }
+
+.textBtn {
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 6px 4px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.textBtn:hover:not(:disabled) { color: var(--text); }
+
+.btnRow { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
 
 /* ── Security / TOTP ── */
 .enableBtn {
@@ -538,53 +942,6 @@
   border-radius: 8px;
 }
 
-/* ── Gradient picker ── */
-.gradientGrid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-}
-
-.gradientOption {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 8px;
-  border-radius: 10px;
-  border: 1.5px solid var(--border);
-  background: none;
-  cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
-}
-
-.gradientOption:hover {
-  border-color: var(--accent);
-  background: color-mix(in oklab, var(--accent) 6%, var(--surface2));
-}
-
-.gradientActive {
-  border-color: var(--accent);
-  background: color-mix(in oklab, var(--accent) 10%, var(--surface2));
-}
-
-.gradientSwatch {
-  width: 100%;
-  height: 72px;
-  border-radius: 8px;
-  border: 1px solid rgba(255,255,255,0.06);
-}
-
-.gradientLabel {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--muted);
-}
-
-.gradientActive .gradientLabel {
-  color: var(--accent);
-}
-
 /* ── Open mode picker ── */
 .openModeList {
   display: flex;
@@ -690,15 +1047,10 @@
      rest of the chrome. Only this screen's own furniture is below. */
 
   .contentBody {
-    padding-top: 16px;
     padding-bottom: calc(22px + env(safe-area-inset-bottom));
-    gap: 14px;
+    gap: 20px;
   }
 
-
-  .sectionBlock {
-    padding: 16px;
-  }
 
   .engineGrid {
     grid-template-columns: 1fr;
@@ -708,50 +1060,45 @@
     gap: 12px;
   }
 
-  .themePicker {
-    flex-wrap: wrap;
-  }
+  .themeCards { gap: 8px; }
+  .viewCards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nameGrid { grid-template-columns: 1fr; }
 
   .totpRow {
     flex-wrap: wrap;
   }
 }
 
-/* ── Account tab ── */
+/* ── Account ── */
 .avatarRow {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   margin-bottom: 18px;
 }
 
-.avatarPreview {
-  width: 64px;
-  height: 64px;
+.avatarPreview,
+.avatarFallback {
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
-  object-fit: cover;
-  border: 1px solid var(--border);
+  flex: none;
 }
 
+.avatarPreview { object-fit: cover; border: 1px solid var(--border); }
+
 .avatarFallback {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
   background: color-mix(in oklab, var(--accent) 16%, var(--surface2));
   color: var(--accent);
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: 'Fraunces', Georgia, serif;
-  font-size: 26px;
+  font-size: 23px;
   font-weight: 600;
 }
 
-.avatarActions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
+.avatarRow .softBtn { margin-left: 4px; }
 
 .nameGrid {
   display: grid;
@@ -760,21 +1107,23 @@
   margin-bottom: 12px;
 }
 
+.field { display: block; }
+
 .fieldLabel {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--muted);
   margin-bottom: 6px;
 }
 
 .textInput {
   width: 100%;
-  background: var(--surface2);
+  height: 40px;
+  background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 9px;
-  padding: 10px 12px;
+  border-radius: 10px;
+  padding: 0 12px;
   font-family: 'Inter', sans-serif;
   font-size: 14px;
   color: var(--text);
@@ -782,13 +1131,9 @@
   transition: border-color 0.15s;
 }
 
-.textInput:focus {
-  border-color: var(--accent);
-}
-
-.textInput::placeholder {
-  color: var(--muted);
-}
+.textInput:focus { border-color: var(--accent); }
+.textInput::placeholder { color: var(--muted); }
+.textInput:disabled { opacity: 0.6; }
 
 .pwForm {
   display: flex;
@@ -807,112 +1152,78 @@
 
 .successMsg {
   font-size: 13px;
-  color: #1DB954;
+  color: var(--accent);
 }
 
-/* ── Profile cover ──
-   The picker previews the real thing: the banner at the profile's own
-   proportions with the avatar standing on it, because "does my face read
-   against this" is the only question the swatches can't answer. */
-.coverPreview {
-  position: relative;
-  height: 132px;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  overflow: hidden;
-  display: flex;
-  align-items: flex-end;
-  padding: 0 16px 12px;
-}
+/* ── Cover: a row of round swatches ── */
+.coverDots { display: flex; flex-wrap: wrap; gap: 10px; }
 
-.coverPreviewScrim {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    color-mix(in oklab, #000 6%, transparent) 0%,
-    transparent 34%,
-    color-mix(in oklab, #000 22%, transparent) 100%
-  );
-}
-
-.coverPreviewAvatar {
-  position: relative;
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  object-fit: cover;
-  border: 3px solid var(--surface);
-  background: var(--surface);
-  display: block;
-}
-
-.coverPreviewInitial {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: color-mix(in oklab, var(--accent) 22%, var(--surface2));
-  color: var(--text);
-  font-family: 'Fraunces', Georgia, serif;
-  font-size: 28px;
-  font-weight: 700;
-}
-
-.coverSwatches {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 8px;
-  margin: 14px 0;
-}
-
-.coverSwatch {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 7px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: none;
-  cursor: pointer;
-  transition: border-color 0.12s;
-}
-.coverSwatch:hover:not(:disabled) { border-color: var(--text); }
-.coverSwatch:disabled { opacity: 0.6; cursor: default; }
-
-.coverSwatchActive { border-color: var(--accent); }
-
-.coverSwatchChip {
-  display: block;
+.coverDot {
+  width: 30px;
   height: 30px;
-  border-radius: 6px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, #000 12%, transparent);
 }
 
-.coverSwatchLabel {
-  font-family: 'Inter', sans-serif;
-  font-size: 11.5px;
-  color: var(--muted);
-  text-align: left;
-}
-.coverSwatchActive .coverSwatchLabel { color: var(--text); }
+.coverDot:disabled { opacity: 0.6; cursor: default; }
+.coverDotOn { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+.coverDot:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 /* ── Profile links ── */
 .linkList {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-bottom: 12px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
 }
 
 .linkRow {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
+  min-height: 48px;
+  padding: 6px 8px 6px 4px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--surface2);
+  background: var(--surface);
 }
+
+.linkRowDragging { opacity: 0.55; border-style: dashed; }
+
+.dragHandle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 30px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  cursor: grab;
+}
+
+.dragHandle:focus-visible { outline: 2px solid var(--accent); }
+
+.linkRemove {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.linkRemove:hover { color: var(--text); background: var(--surface2); }
 
 .linkFavicon {
   width: 18px;
@@ -963,16 +1274,139 @@
   flex-wrap: wrap;
 }
 /* The URL field takes the slack; the picker and the button keep their size */
-.linkAdd .textInput { flex: 1; min-width: 180px; }
+.linkAdd .textInput { flex: 1; min-width: 160px; }
+.linkAdd .softBtn { height: 40px; }
 
 .linkSelect {
   flex-shrink: 0;
-  padding: 8px 10px;
+  height: 40px;
+  padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface2);
+  border-radius: 10px;
+  background: var(--surface);
   color: var(--text);
   font-family: 'Inter', sans-serif;
   font-size: 13px;
   cursor: pointer;
+}
+
+/* ── Profile preview ── */
+.profileCard {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.profileCover { height: 62px; background-size: cover; background-position: center; }
+
+.profileBody { padding: 0 12px 12px; }
+
+.profileAvatar {
+  display: block;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid var(--surface);
+  background: var(--surface);
+}
+
+.profileInitial {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in oklab, var(--accent) 18%, var(--surface2));
+  color: var(--accent);
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.profileName {
+  margin-top: 6px;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.profileHandle { font-size: 12px; color: var(--muted); }
+
+.profileLinks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+.profileLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* ── The save bar ──
+   Sticky to the window's foot while the page scrolls under it, within the
+   page's own width. On a phone it rides above the tab bar, whose height is
+   PondTabBar's --dock-h (64px; that property is set on the bar, not the root,
+   so it is restated here). */
+.saveBar {
+  position: sticky;
+  bottom: 12px;
+  z-index: var(--z-sticky, 40);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 28px;
+  padding: 10px 12px 10px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 8px 28px -12px color-mix(in oklab, #000 35%, transparent);
+}
+
+.saveState {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.saveDot { width: 7px; height: 7px; border-radius: 50%; background: var(--ember); flex: none; }
+.saveError { color: var(--danger); }
+
+.saveBtn {
+  flex: none;
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ember);
+  color: var(--ember-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.saveBtn:disabled { opacity: 0.6; cursor: default; }
+
+/* Clear of the newt button, which floats in one bottom corner (utils/newtDock
+   names which) - Save changes would otherwise sit under it. A phone has no newt
+   button. */
+@media (min-width: 621px) {
+  :global(html[data-newt-dock='right']) .saveBar { margin-right: 64px; }
+  :global(html[data-newt-dock='left']) .saveBar { margin-left: 64px; }
+}
+
+@media (max-width: 720px) {
+  .saveBar { bottom: calc(64px + 10px + env(safe-area-inset-bottom, 0px)); }
 }

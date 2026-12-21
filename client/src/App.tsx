@@ -41,7 +41,7 @@ import { parseBlogPath, parseBlogEditPath } from './utils/blogUrl';
 import { isAboutPath, isSelfHostPath, parseFeaturePath } from './utils/marketingUrl';
 import { parseTagPath, isRecentPath } from './utils/hubUrl';
 import { isAskPath, parseAskPath, legacyAskPath, parseAskRefs } from './utils/askUrl';
-import { isExplorePath, parseExploreQuery, parseExploreCategory } from './utils/exploreUrl';
+import { isExplorePath, parseExploreQuery, parseExploreCategory, parseExploreTab } from './utils/exploreUrl';
 import { parseSharedExplorePath } from './utils/exploreShareUrl';
 import { isSettingsPath, parseSettingsSection } from './utils/settingsUrl';
 import { isSourcePath } from './utils/sourcePath';
@@ -402,6 +402,7 @@ export default function App() {
         kind: 'explore',
         query: parseExploreQuery(search),
         category: parseExploreCategory(search),
+        tab: parseExploreTab(search),
       }
     // Settings is signed-in only and has no public counterpart - it is one
     // account's own preferences. A signed-out visitor asking for /settings

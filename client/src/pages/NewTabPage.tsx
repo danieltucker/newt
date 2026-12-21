@@ -11,6 +11,7 @@ import NewFolderModal from '../components/NewFolderModal';
 import EditSiteModal from '../components/EditSiteModal';
 import EditFolderModal from '../components/EditFolderModal';
 import type { UserProfile } from './SettingsPage';
+import type { ExploreTab } from '../utils/exploreUrl';
 import { SETTINGS_PATH, settingsPathFor, type SettingsSection } from '../utils/settingsUrl';
 import { searchPathFor, type SearchFilter } from '../utils/searchUrl';
 import { ADMIN_PATH, adminPathFor, type AdminTab } from '../utils/adminUrl';
@@ -97,6 +98,7 @@ import { useReadingList } from '../hooks/useReadingList';
 import { useMyPosts } from '../hooks/useBlog';
 import { useReadingFolders, nextShelfColor } from '../hooks/useReadingFolders';
 import { useSettings, NoteDoc, NoteFolder } from '../hooks/useSettings';
+import { applyAppearance, cacheAppearance, prefersReducedMotion, resolveAppearance } from '../utils/appearance';
 import { markdownToHtml } from '../utils/markdown';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useLlm } from '../hooks/useLlm';
@@ -163,7 +165,7 @@ export type ShellView =
       seedRefs?: string[];
     }
   // Discovery: a search over the instance, or the directory by category.
-  | { kind: 'explore'; query: string; category: string | null };
+  | { kind: 'explore'; query: string; category: string | null; tab: ExploreTab };
 
 interface Props {
   accessToken: string;
@@ -199,6 +201,15 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     if (!settingsLoaded) return;
     if (settings.theme !== themeSetting) onSetTheme(settings.theme);
   }, [settingsLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Accent, Today's text size and reduce motion, applied to the document once
+  // the account's settings land, and cached for the next first paint.
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    const a = resolveAppearance(settings);
+    applyAppearance(document.documentElement, a);
+    cacheAppearance(localStorage, a);
+  }, [settingsLoaded, settings.accent, settings.textSize, settings.reduceMotion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function handleSetTheme(t: ThemeSetting) {
     onSetTheme(t);
@@ -1100,7 +1111,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // (transforms are compositor-only, so the per-frame cost is negligible).
   useEffect(() => {
     if (!bgKey) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (prefersReducedMotion()) return;
 
     let rafId = -1;
     let px = 0, py = 0;       // pointer target, -0.5..0.5 of viewport
@@ -1376,12 +1387,15 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 <ExplorePage
                   query={view.query}
                   category={view.category}
+                  tab={view.tab}
                   navigate={navigate}
                   subscriptions={subscriptions}
                   // The same dialog as everywhere else, filled in, so filing
                   // and favoriting a site found here work the way they do
                   // for one typed in.
                   onFollowSite={url => openAddSite(url, 'explore')}
+                  onFollowMany={feeds => addFeeds(feeds, 'explore')}
+                  onSitesChanged={reloadFeeds}
                   onOpenArticle={openSearchResult}
                 />
               </Suspense>

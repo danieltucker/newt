@@ -4,9 +4,13 @@
 }
 .block:last-child { border-bottom: none; }
 
+/* Set like Settings' own block titles (SettingsPage.module.css .blockTitle),
+   since this panel is one of its sections. */
 .blockTitle {
-  font-size: 13px;
-  font-weight: 700;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.25;
   color: var(--text);
   margin-bottom: 8px;
 }
