@@ -19,9 +19,9 @@ export interface VisMeta {
 }
 
 export const VIS_META: Record<CommentVisibility, VisMeta> = {
-  public:  { label: 'Public',        tag: 'Public',        hint: 'Anyone using this app can read this comment',        icon: <GlobeIcon /> },
-  friends: { label: 'Friends',       tag: 'Friends',       hint: 'Only your accepted friends can read this comment',    icon: <FriendsIcon /> },
-  private: { label: 'Personal Note', tag: 'Personal Note', hint: 'Only you can read this - a private note to yourself', icon: <LockIcon /> },
+  public:  { label: 'Public',        tag: 'Public',        hint: 'Anyone can read it',  icon: <GlobeIcon /> },
+  friends: { label: 'Friends',       tag: 'Friends',       hint: 'Only your friends',   icon: <FriendsIcon /> },
+  private: { label: 'Personal note', tag: 'Personal note', hint: 'Only you',            icon: <LockIcon /> },
 };
 
 // Blog posts reuse the same tiers but read differently: they're published

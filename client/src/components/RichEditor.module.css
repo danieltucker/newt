@@ -498,7 +498,8 @@
 }
 
 .editor:global(.note-empty)::before {
-  content: 'Type / for commands, or just start writing…';
+  /* The host's sentence, set on the element (see the placeholder prop). */
+  content: attr(data-placeholder);
   position: absolute;
   color: var(--paper-ghost);
   pointer-events: none;
@@ -1859,6 +1860,22 @@
 /* The embedding surface's controls, at the bar's right end. Pushed away from
    the formatting buttons so the two read as one row with a gap between, and
    allowed to wrap under on a phone rather than squeeze the tools. */
+/* The compact bar's second tier: a full-width row of its own, drawn above the
+   first by flex order, with a hairline between the two. */
+.tbMoreRow {
+  order: -1;
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding-bottom: 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--paper-line);
+}
+
+.tbMoreEnd { margin-left: auto; }
+
 .tbTrailing {
   margin-left: auto;
   display: inline-flex;

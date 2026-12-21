@@ -1005,7 +1005,7 @@ export default function SettingsPage({
                     {([
                       { value: 'public',  label: 'Public',        hint: 'Anyone using this app can read it' },
                       { value: 'friends', label: 'Friends',       hint: 'Only your accepted friends can read it' },
-                      { value: 'private', label: 'Personal Note', hint: 'Only you can read it - a private note' },
+                      { value: 'private', label: 'Personal note', hint: 'Only you can read it - a private note' },
                     ] as const).map(opt => {
                       const cur = settings.commentsDefaultVisibility
                         ?? (settings.commentsDefaultPublic ? 'public' : 'private');
