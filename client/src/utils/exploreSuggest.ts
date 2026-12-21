@@ -1,5 +1,4 @@
 import type { SuggestedFeed } from '../types';
-import { canonicalFeedUrl } from './feedKey';
 
 /**
  * Explore's "Suggested for you": directory sites from the shelves you already
@@ -24,10 +23,10 @@ export interface Suggestions {
 
 export function suggestFor(
   directory: SuggestedFeed[],
-  followed: Set<string>,
+  /** Whether a directory site is followed - see utils/directoryFollow. */
+  isFollowed: (f: SuggestedFeed) => boolean,
   limit = 6,
 ): Suggestions {
-  const isFollowed = (f: SuggestedFeed) => !!f.subscribed || followed.has(canonicalFeedUrl(f.url));
   const weight = new Map<string, number>();
   const followedIn = new Map<string, string[]>();
   for (const f of directory) {

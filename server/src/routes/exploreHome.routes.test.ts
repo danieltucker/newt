@@ -31,7 +31,6 @@ beforeEach(() => {
   });
   prismaMock.feed.findMany.mockResolvedValue([]);
   prismaMock.feedItem.groupBy.mockResolvedValue([]);
-  prismaMock.feedSubscription.groupBy.mockResolvedValue([]);
   prismaMock.feedSubscription.findMany.mockResolvedValue([]);
   prismaMock.blogPost.groupBy.mockResolvedValue([]);
   prismaMock.blogPost.findMany.mockResolvedValue([]);
@@ -63,22 +62,38 @@ describe('GET /api/v1/discover/home', () => {
     expect(res.body.packs.length).toBeGreaterThan(0);
   });
 
+  const subs = (url: string, users: string[]) => users.map(userId => ({ userId, url }));
+
   it('ranks directory sites by new followers, and lists none below the floor', async () => {
-    prismaMock.feedSubscription.groupBy.mockResolvedValue([
-      { url: VERGE.url, _count: { _all: 5 } },
-      { url: ARS.url, _count: { _all: 1 } },
-    ]);
+    prismaMock.feedSubscription.findMany.mockImplementation((args: { where: { createdAt?: unknown } }) =>
+      Promise.resolve(args.where.createdAt
+        ? [...subs(VERGE.url, ['a', 'b', 'c', 'd', 'e']), ...subs(ARS.url, ['a'])]
+        : []));
     const res = await request(app).get('/api/v1/discover/home').set(auth);
     expect(res.body.popular).toEqual([{ feed: VERGE, newFollowers: 5 }]);
     // Banned accounts and personas are not counted.
-    const where = prismaMock.feedSubscription.groupBy.mock.calls[0][0].where;
-    expect(where.user).toEqual({ bannedAt: null, isPersona: false });
+    const call = prismaMock.feedSubscription.findMany.mock.calls.find(c => c[0].where.createdAt)!;
+    expect(call[0].where.user).toEqual({ bannedAt: null, isPersona: false });
+  });
+
+  it('counts a follow of another feed on a directory site, once per person', async () => {
+    prismaMock.feedSubscription.findMany.mockImplementation((args: { where: { createdAt?: unknown } }) =>
+      Promise.resolve(args.where.createdAt
+        ? [
+          ...subs(ARS.url, ['a']),
+          ...subs('https://arstechnica.com/feed', ['a', 'b']),
+          // One person on two Verge feeds is still one person: under the floor.
+          ...subs(VERGE.url, ['z']), ...subs('https://www.theverge.com/tech/rss', ['z']),
+        ]
+        : []));
+    const res = await request(app).get('/api/v1/discover/home').set(auth);
+    expect(res.body.popular).toEqual([{ feed: ARS, newFollowers: 2 }]);
   });
 
   it('never ranks a URL outside the directory, which may be a private feed', async () => {
-    prismaMock.feedSubscription.groupBy.mockResolvedValue([
-      { url: personalFeedUrlFor('secret-token'), _count: { _all: 9 } },
-      { url: 'https://someones-blog.test/feed', _count: { _all: 9 } },
+    prismaMock.feedSubscription.findMany.mockResolvedValue([
+      ...['a', 'b', 'c'].map(userId => ({ userId, url: personalFeedUrlFor('secret-token') })),
+      ...['a', 'b', 'c'].map(userId => ({ userId, url: 'https://someones-blog.test/feed' })),
     ]);
     const res = await request(app).get('/api/v1/discover/home').set(auth);
     expect(res.body.popular).toEqual([]);

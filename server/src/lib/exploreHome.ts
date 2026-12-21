@@ -1,5 +1,5 @@
 import prisma from './prisma';
-import { SUGGESTED_FEEDS, type SuggestedFeed } from './suggestedFeeds';
+import { SUGGESTED_FEEDS, directoryEntryFor, type SuggestedFeed } from './suggestedFeeds';
 import { canonicalFeedKey } from './feedUtils';
 import { eligibleAuthorIds } from './recent';
 import { blockWallOf } from './blocks';
@@ -130,18 +130,24 @@ export const POPULAR_WINDOW_DAYS = 7;
  */
 export async function popularThisWeek(limit = 4, now: Date = new Date()): Promise<{ feed: SuggestedFeed; newFollowers: number }[]> {
   const since = new Date(now.getTime() - POPULAR_WINDOW_DAYS * 86_400_000);
-  // (userId, url) is unique, so a row count per URL is a count of people.
-  const grouped = await prisma.feedSubscription.groupBy({
-    by: ['url'],
+  // People, not rows: matching by site (see directoryFollowCheck - someone who
+  // followed arstechnica.com/feed followed Ars Technica) means one person can
+  // hold two subscriptions to one site, and counting rows would let a single
+  // account clear the two-follower floor on its own. A week of new follows is
+  // small enough to read as rows.
+  const rows = await prisma.feedSubscription.findMany({
     where: { createdAt: { gte: since }, user: { bannedAt: null, isPersona: false } },
-    _count: { _all: true },
+    select: { userId: true, url: true },
   });
-  const byKey = new Map(SUGGESTED_FEEDS.map(f => [canonicalFeedKey(f.url), f]));
-  const totals = new Map<SuggestedFeed, number>();
-  for (const g of grouped) {
-    const feed = byKey.get(canonicalFeedKey(g.url));
-    if (feed) totals.set(feed, (totals.get(feed) ?? 0) + g._count._all);
+  const people = new Map<SuggestedFeed, Set<string>>();
+  for (const r of rows) {
+    const feed = directoryEntryFor(r.url, canonicalFeedKey);
+    if (!feed) continue;
+    const set = people.get(feed) ?? new Set<string>();
+    set.add(r.userId);
+    people.set(feed, set);
   }
+  const totals = new Map([...people].map(([f, ids]) => [f, ids.size] as const));
   return [...totals]
     .filter(([, n]) => n >= SHARED_FEED_MIN_FOLLOWERS)
     .sort((a, b) => b[1] - a[1] || a[0].name.localeCompare(b[0].name))

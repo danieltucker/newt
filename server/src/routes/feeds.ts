@@ -10,7 +10,7 @@ import {
 import { blockedRuleFor, blockedMessage } from '../lib/feedBlocklist';
 import { perUserLimiter } from '../lib/rateLimit';
 import { searchArticles } from '../lib/articleSearch';
-import { SUGGESTED_FEEDS, SUGGESTED_CATEGORIES } from '../lib/suggestedFeeds';
+import { SUGGESTED_FEEDS, SUGGESTED_CATEGORIES, directoryFollowCheck } from '../lib/suggestedFeeds';
 import {
   SUBSCRIPTION_SELECT, FEED_FOLDER_SELECT,
   MAX_FEEDS_PER_USER, MAX_FEED_FOLDERS, MAX_FEED_URL, MAX_FEED_NAME,
@@ -137,14 +137,14 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
 router.get('/suggested', async (req: AuthRequest, res: Response): Promise<void> => {
   const subs = await prisma.feedSubscription.findMany({
     where: { userId: req.userId! },
-    select: { url: true },
+    select: { url: true, siteDomain: true },
   });
-  const subscribed = new Set(subs.map(s => canonicalFeedKey(s.url)));
+  // By feed or by site - see directoryFollowCheck for the Ars Technica whose
+  // other feed address left it offered to someone who already followed it.
+  const followed = directoryFollowCheck(subs, canonicalFeedKey);
   res.json({
     categories: SUGGESTED_CATEGORIES,
-    feeds: SUGGESTED_FEEDS.map(f => (
-      subscribed.has(canonicalFeedKey(f.url)) ? { ...f, subscribed: true } : f
-    )),
+    feeds: SUGGESTED_FEEDS.map(f => (followed(f) ? { ...f, subscribed: true } : f)),
   });
 });
 

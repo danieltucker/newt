@@ -16,6 +16,7 @@ import FollowBlogButton from '../components/FollowBlogButton';
 import {
   suggestFor, becauseLine, rateLabel, packRate, searchDirectory,
 } from '../utils/exploreSuggest';
+import { directoryFollowCheck } from '../utils/directoryFollow';
 
 // Explore: discovery for every account. When nothing is typed it is a front
 // page for following things (v2.7.0, the board's): starter packs, suggestions
@@ -109,6 +110,15 @@ export default function ExplorePage({
     return () => { cancelled = true; };
   }, []);
 
+  // Read off the live subscription list rather than the directory's own
+  // `subscribed` flag, which is as old as the page: following or unfollowing
+  // from the sidebar shows here at once. And by site as well as by feed - see
+  // utils/directoryFollow for the Ars Technica that was never recognised.
+  const isFollowedSite = useMemo(
+    () => directoryFollowCheck(directory, subscriptions),
+    [directory, subscriptions],
+  );
+
   const rates = home?.rates ?? {};
   const tintOf = (name: string) => categories.find(c => c.name === name)?.color;
 
@@ -132,7 +142,7 @@ export default function ExplorePage({
     <SiteCard
       key={f.url}
       feed={f}
-      following={isFollowedFeed(f.url, followed, f.subscribed)}
+      following={isFollowedSite(f)}
       rate={rateLabel(rates[f.url])}
       tint={tintOf(f.category)}
       navigate={navigate}
@@ -251,7 +261,7 @@ export default function ExplorePage({
                 : (
                   <FrontPage
                     directory={directory}
-                    followed={followed}
+                    isFollowed={isFollowedSite}
                     home={home}
                     card={card}
                     navigate={navigate}
@@ -267,20 +277,19 @@ export default function ExplorePage({
 
 // ── The front page ──
 
-function FrontPage({ directory, followed, home, card, navigate, onFollowMany, onSitesChanged }: {
+function FrontPage({ directory, isFollowed, home, card, navigate, onFollowMany, onSitesChanged }: {
   directory: SuggestedFeed[];
-  followed: Set<string>;
+  isFollowed: (f: SuggestedFeed) => boolean;
   home: Home | null;
   card: (f: SuggestedFeed) => React.ReactNode;
   navigate: Props['navigate'];
   onFollowMany: Props['onFollowMany'];
   onSitesChanged: Props['onSitesChanged'];
 }) {
-  const suggestions = useMemo(() => suggestFor(directory, followed), [directory, followed]);
+  const suggestions = useMemo(() => suggestFor(directory, isFollowed), [directory, isFollowed]);
   const packs = home?.packs ?? [];
   const popular = home?.popular ?? [];
   const writers = home?.writers ?? [];
-  const followedFeed = (f: SuggestedFeed) => isFollowedFeed(f.url, followed, f.subscribed);
 
   return (
     // Three parts rather than two columns: beside the main column on a wide
@@ -300,7 +309,7 @@ function FrontPage({ directory, followed, home, card, navigate, onFollowMany, on
                   key={p.id}
                   pack={p}
                   rate={packRate(p.feeds, home?.rates ?? {})}
-                  isFollowed={followedFeed}
+                  isFollowed={isFollowed}
                   onFollowMany={onFollowMany}
                 />
               ))}
