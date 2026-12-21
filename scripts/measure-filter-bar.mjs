@@ -1,6 +1,10 @@
-// Sweeps the feed's control bar across viewport widths and reports, at each
-// one, the bar's own width, how tall it came out, and whether its contents
-// overflow it.
+// Sweeps the filter bar (FeedFilterBar) across viewport widths and reports, at
+// each one, the bar's own width, how tall it came out, and whether its
+// contents overflow it.
+//
+// The bar lives on the search page. It was Today's control bar until v2.5.0,
+// when Today's filters became the welcome's favorite chips and All / Unread /
+// Favorites; the search results kept it, so that is where this measures it.
 //
 //   node scripts/measure-filter-bar.mjs                 # the default sweep
 //   node scripts/measure-filter-bar.mjs 320 360 900     # just those widths
@@ -53,6 +57,9 @@ if (res.status() === 429) {
 }
 if (!res.ok()) throw new Error(`sign-in failed: HTTP ${res.status()}`);
 await page.getByRole('button', { name: 'Today' }).first().waitFor({ timeout: 45000 });
+// A broad query, so the results carry sites and topics for the bar to offer.
+await page.goto(`${BASE}/search?q=${encodeURIComponent(process.env.BAR_QUERY || 'the')}`, { waitUntil: 'domcontentloaded' });
+await page.locator('[class*="_frame_"]').first().waitFor({ timeout: 45000 });
 await page.waitForTimeout(3000);
 
 

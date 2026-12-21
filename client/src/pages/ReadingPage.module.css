@@ -7,25 +7,38 @@
 /* No top padding of its own: the shell's content column and body grid already
    put 48px between the bar and the first thing on the page, and the board
    sits the two chips just under the bar. */
+/* A grid rather than two flex columns so the head - the chips, the question,
+   the windows and the queue line - can sit over the main column alone, and
+   the rail start on the second row, level with the first card. */
 .page {
-  display: flex;
-  gap: 24px;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-areas:
+    "head ."
+    "main rail";
+  column-gap: 24px;
+  align-items: start;
   padding: 0 0 48px;
 }
 
-.main { flex: 1 1 auto; min-width: 0; }
+.head { grid-area: head; min-width: 0; }
+.main { grid-area: main; min-width: 0; }
 
 .rail {
-  flex: 0 0 300px;
+  grid-area: rail;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
 @media (max-width: 1000px) {
-  .page { flex-direction: column; }
-  .rail { flex: 1 1 auto; width: 100%; }
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "head" "main" "rail";
+  }
+  /* The head already ends in the gap to the card; only the rail, stacked
+     under everything, needs space of its own. */
+  .rail { margin-top: 16px; }
 }
 
 /* ── The two chips: what is waiting, what is finished ──
@@ -143,14 +156,11 @@
   font: inherit;
 }
 
-button.rowMain { cursor: pointer; }
-
-.rowTitleBtn {
-  border: none;
-  background: none;
-  padding: 0;
-  text-align: left;
-  font: inherit;
+/* Row titles are links to the publisher, drawn as headings until hovered. */
+a.rowMain,
+.rowTitleLink {
+  color: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -162,8 +172,8 @@ button.rowMain { cursor: pointer; }
   line-height: 1.3;
 }
 
-.rowTitleBtn:hover .rowTitle,
-button.rowMain:hover .rowTitle { text-decoration: underline; }
+.rowTitleLink:hover .rowTitle,
+a.rowMain:hover .rowTitle { text-decoration: underline; }
 
 .rowMeta { font-size: 11.5px; color: var(--muted); }
 
@@ -298,6 +308,10 @@ button.rowMain:hover .rowTitle { text-decoration: underline; }
 
 /* ── The finished side ── */
 .doneSub { margin: -10px 0 18px; color: var(--muted); font-size: 13px; }
+
+/* The finish and the empty notes open the main row, where the card would
+   be; the head above already ends in its own spacing. */
+.main > .empty:first-child { margin-top: 8px; }
 
 .doneGroup { margin-top: 22px; }
 

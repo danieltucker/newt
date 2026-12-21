@@ -404,7 +404,7 @@ export default function ArticleDetailModal({
               </div>
             ) : (
               <div className={styles.noContent}>
-                {(article?.snippet || '') && <p className={styles.snippet}>{article?.snippet}</p>}
+                {(article?.snippet || snippet) && <p className={styles.snippet}>{article?.snippet || snippet}</p>}
                 <p className={styles.noContentHint}>
                   This feed doesn’t include the full article text.
                 </p>

@@ -4,10 +4,18 @@ A visual RSS reader (formerly a new-tab / bookmark dashboard). npm-workspaces
 monorepo: `client/` (React 18 + Vite + CSS Modules) and `server/` (Express 4 +
 Prisma 7 + PostgreSQL 17). Hosted at newt.page, self-hostable via Docker Compose.
 
-**v2.4.0 shipped**: the reading list is a page at `/reading` and the queue is a
+**v2.5.0 shipped**: Today has four views - Mosaic, Reader, Headlines, Paper -
+the same on every screen, switched under the greeting (`utils/feedStyle.ts` maps
+every retired name onto them). The views live in `components/TodayViews.tsx`
+and draw from one `TodayKit` FeedPanel hands them; Mosaic's sizing is
+`utils/mosaicLayout.ts`, Paper's `utils/edition.ts`. Today opens on a welcome
+(greeting, favorite chips that filter the page, one lead and three picks from
+`utils/todayHighlights.ts`, held for the page's life, and the reading list's
+rail), and one All / Unread / Favorites toolbar replaced the filter bar. Before
+that, **v2.4.0**: the reading list is a page at `/reading` and the queue is a
 sitting - pick a window, it freezes, counts up ("1 of 4 done") and ends with a
-finish; the card is the way in and the flick is right-done, left-remove; Done
-opens Newt's own reader with reading-list chrome (crumb, Keep reading, a dock
+finish; the card opens the publisher in a new tab and the flick is right-done,
+left-remove; Comment opens Newt's own reader with reading-list chrome (crumb, Keep reading, a dock
 with Done and "mark as done when I send"), never an iframe; and marking done is
 its own endpoint that stamps opened and marks the feed copies read, so the
 profile's activity counts it. `utils/readingSession.ts` is the arithmetic. Before
@@ -53,7 +61,7 @@ npm test                        # client then server (vitest)
 npm run test --workspace=client # or --workspace=server
 npm run check:html              # server-rendered pages parse and keep their shape
 node scripts/check-css.mjs      # orphaned custom properties, contrast
-node scripts/measure-filter-bar.mjs [--filtered]  # feed control bar across 18 widths (needs dev server)
+node scripts/measure-filter-bar.mjs [--filtered]  # the search page's filter bar across widths (needs dev server)
 node scripts/check-security.mjs    # mechanical security-model invariants (the CI `policy` job)
 node scripts/check-versions.mjs    # the release version agrees in all five places
 node scripts/perf-smoke.mjs        # typing budgets on a built client (needs `npm run build --workspace=client`)

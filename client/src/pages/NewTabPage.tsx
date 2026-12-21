@@ -15,7 +15,6 @@ import { SETTINGS_PATH, settingsPathFor, type SettingsSection } from '../utils/s
 import { searchPathFor, type SearchFilter } from '../utils/searchUrl';
 import { ADMIN_PATH, adminPathFor, type AdminTab } from '../utils/adminUrl';
 import ImportOpmlModal from '../components/ImportOpmlModal';
-import ArticleModal from '../components/ArticleModal';
 import Console from '../components/Console';
 import FeedPanel, { type FeedAppearance } from '../components/FeedPanel';
 import { resolveFeedStyle } from '../utils/feedStyle';
@@ -32,7 +31,6 @@ import ArticleDetailModal from '../components/ArticleDetailModal';
 import NewtButton from '../components/NewtButton';
 import PondTabBar, { type PondTabId } from '../components/PondTabBar';
 import { READING_PATH } from '../utils/readingUrl';
-import FeedMasthead from '../components/FeedMasthead';
 import ProfilePage from './ProfilePage';
 import BlogPostPage from './BlogPostPage';
 import MyBlogPage from './MyBlogPage';
@@ -106,7 +104,7 @@ import { apiGet } from '../services/api';
 import { siteAddress, siteName } from '../utils/site';
 import { isJustSignedUp, clearJustSignedUp, followIntents, clearFollowIntents } from '../utils/welcome';
 import { track, Surface } from '../utils/analytics';
-import { FeedFolder, FeedSubscription, CommentPrefs } from '../types';
+import { FeedFolder, FeedSubscription, CommentPrefs, ArticleMeta } from '../types';
 import { ThemeSetting, ResolvedTheme } from '../App';
 
 // Background depth - max px each blob leans as the cursor crosses the viewport.
@@ -265,18 +263,17 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // includes every notes autosave landing (see the note on favoriteTags above).
   // A memoized child only skips when every prop is referentially equal.
   const handleManageFeeds = useCallback(() => setShowFeedManager(true), []);
-  // The river's chosen shape, resolved once: the picker's keys when a reader
-  // has picked, the legacy rssLayout translated until then (see utils/
-  // feedStyle). One bundle so the panel and the sheet can't disagree about
-  // what is on.
+  // Today's view, resolved once: the v2 key when a reader has picked, the
+  // legacy rssLayout translated until then, every retired name mapped onto one
+  // of the four (see utils/feedStyle). One bundle so the top bar's switcher
+  // and the panel can't disagree about what is on.
   const feedAppearance = useMemo<FeedAppearance>(() => ({
     style: resolveFeedStyle({ feedStyle: settings.feedStyle, rssLayout: settings.rssLayout }),
     density: settings.feedDensity ?? 'comfortable',
     showImages: settings.feedShowImages !== false,
     dimRead: settings.feedDimRead !== false,
-    groupSource: settings.feedGroupSource === true,
     onChange: patch => { void updateSetting(patch); },
-  }), [settings.feedStyle, settings.rssLayout, settings.feedDensity, settings.feedShowImages, settings.feedDimRead, settings.feedGroupSource, updateSetting]);
+  }), [settings.feedStyle, settings.rssLayout, settings.feedDensity, settings.feedShowImages, settings.feedDimRead, updateSetting]);
   const handleReadingLayoutChange = useCallback(
     (l: 'list' | 'cards' | 'magazine') => { void updateSetting({ readingListLayout: l }); },
     [updateSetting],
@@ -341,6 +338,18 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
       cleanupCount: staleCandidates(pileItems).length,
     };
   }, [pileItems]);
+  // The rail beside Today's welcome, built once per change of the pile: the
+  // panel is memoized, and a fresh element every shell render would defeat it.
+  const todayRail = useMemo(() => (
+    <TodayPileRail
+      count={pileCount}
+      minutesLabel={pileRail.minutesLabel}
+      underFive={pileRail.underFive}
+      upNext={pileRail.upNext}
+      cleanupCount={pileRail.cleanupCount}
+      onOpenRoom={() => navigate(READING_PATH)}
+    />
+  ), [pileCount, pileRail, navigate]);
   // Shelves, so an article filed from the reading list can be dropped straight
   // onto one without a detour through the Library.
   const { folders: readingFolders, createFolder: createReadingFolder, upsertFolder: upsertReadingFolder, reloadFolders } = useReadingFolders(accessToken);
@@ -416,13 +425,17 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // state instead of routing - ArticleDetailModal owns the reader history entry
   // while it is up, and putting it in the router as well would leave two things
   // pushing the same URL.
-  const [thread, setThread] = useState<{ url: string; commentId?: string } | null>(() => {
+  const [thread, setThread] = useState<{ url: string; commentId?: string; meta?: ArticleMeta } | null>(() => {
     const url = parseArticlePath(window.location.pathname);
     if (!url) return null;
     const c = new URLSearchParams(window.location.search).get('c');
     return { url, commentId: c ?? undefined };
   });
   const openThread = useCallback((url: string, commentId?: string) => setThread({ url, commentId }), []);
+  // The same reader, opened from a row that already knows the article - the
+  // Library's. The reader still resolves by URL; the row's own headline, source
+  // and lead are what it falls back on when the archive has nothing for it.
+  const openSaved = useCallback((url: string, meta?: ArticleMeta) => setThread({ url, meta }), []);
 
   // Where a search result for an article or a post actually goes.
   //
@@ -548,7 +561,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     if (!accessToken) return;
     apiGet<UserProfile>('/api/v1/account').then(setProfile).catch(() => {});
   }, [accessToken]);
-  const [articleUrl, setArticleUrl] = useState<string | null>(null);
 
   /**
    * What "this page" means to a question asked from here.
@@ -566,7 +578,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
    */
   const page = useMemo<{ url?: string; label: string | null }>(() => {
     if (thread?.url) return { url: thread.url, label: 'this article' };
-    if (articleUrl) return { url: articleUrl, label: 'this article' };
     if (view?.kind === 'post') {
       return {
         url: `${window.location.origin}${blogPathFor(view.username, view.slug)}`,
@@ -574,7 +585,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
       };
     }
     return { url: undefined, label: null };
-  }, [thread, articleUrl, view]);
+  }, [thread, view]);
 
   /**
    * The search bar's /ask, which goes straight to Ask.
@@ -859,7 +870,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     setEditingSite(null);
     setEditingFolder(null);
     setSavingArticle(null);
-    setArticleUrl(null);
   }, []);
 
   useEffect(() => { if (showNotes) dismissOtherOverlays('notes'); }, [showNotes, dismissOtherOverlays]);
@@ -1202,7 +1212,12 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 currentUsername={username}
                 navigate={navigate}
                 library={readingListBinding}
-                onOpenArticle={setArticleUrl}
+                // The Library's rows open in Newt's reader, the same door the
+                // feed and the reading list use. They used to go through an
+                // iframe reader that asked the server whether the publisher
+                // allowed framing - most do not - and fell back to a popup
+                // the browser was free to block.
+                onOpenArticle={openSaved}
                 onOpenThread={openThread}
                 initialTab={view.tab}
                 initialTag={view.tag}
@@ -1408,14 +1423,11 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 the whole account's, and the panel handles its own empty state
                 (which is the one that offers to fix it). */}
             {rssOn && (
-              <div className={styles.feedWithRail}>
-              <div className={styles.feedCol}>
-                {/* The feed's face: date, greeting, and the progress rule that
-                    stays pinned under the shell bar while the river scrolls. */}
-                <FeedMasthead name={profile?.firstName ?? null} />
+                // The welcome (greeting, favorite chips, highlights and the
+                // reading list's rail beside them) is the panel's own top: its
+                // chips filter the river the panel owns.
                 <FeedPanel
-                  onAsk={openAsk}
-                feedFolders={feedFolders}
+                onAsk={openAsk}
                 subscriptions={subscriptions}
                 onManageFeeds={handleManageFeeds}
                 savedKeys={savedArticleKeys}
@@ -1432,27 +1444,12 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onUnreadCountsChange={applyUnreadCounts}
                 commentPrefs={commentPrefs}
                 onViewProfile={onViewProfile}
-                onOpenSite={goSite}
                 favoriteTags={favoriteTags}
-                onToggleFavoriteTag={handleToggleFavoriteTag}
-                onToggleFavoriteSite={setFavorite}
-                onOpenNotes={openNotes}
-                  onOpenReadingList={() => navigate(READING_PATH)}
-                  readingCount={pileCount}
+                onOpenReadingList={() => navigate(READING_PATH)}
+                readingCount={pileCount}
+                greetingName={profile?.firstName ?? null}
+                welcomeAside={todayRail}
               />
-              </div>
-
-              {/* §4.1's right rail: the pile at a glance beside the river.
-                  Hidden by the grid below 1000px; every press opens the room. */}
-              <TodayPileRail
-                count={pileCount}
-                minutesLabel={pileRail.minutesLabel}
-                underFive={pileRail.underFive}
-                upNext={pileRail.upNext}
-                cleanupCount={pileRail.cleanupCount}
-                onOpenRoom={() => navigate(READING_PATH)}
-              />
-              </div>
             )}
           </div>
         )}
@@ -1609,13 +1606,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
         />
       )}
 
-      {articleUrl && (
-        <ArticleModal
-          url={articleUrl}
-          onClose={() => setArticleUrl(null)}
-        />
-      )}
-
       {showNotifications && (
         <NotificationsModal
           accessToken={accessToken}
@@ -1640,7 +1630,11 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
       {thread && (
         <ArticleDetailModal
           url={thread.url}
-          title=""
+          title={thread.meta?.title ?? ''}
+          source={thread.meta?.source}
+          imageUrl={thread.meta?.imageUrl || null}
+          readTime={thread.meta?.readTime}
+          snippet={thread.meta?.snippet}
           prefs={commentPrefs}
           focusCommentId={thread.commentId}
           onClose={() => setThread(null)}

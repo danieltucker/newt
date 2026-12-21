@@ -88,13 +88,17 @@ interface Props<T extends string> {
   options: LayoutOption<T>[];
   onChange: (value: T) => void;
   label?: string;
+  /** Print each option's name beside its icon - Today's switcher under the
+      greeting. The names hide again on a phone (see the stylesheet), leaving
+      the icons and their tooltips. */
+  labeled?: boolean;
 }
 
-export default function LayoutSwitch<T extends string>({ value, options, onChange, label = 'Layout' }: Props<T>) {
+export default function LayoutSwitch<T extends string>({ value, options, onChange, label = 'Layout', labeled = false }: Props<T>) {
   const { trackRef, setItem, thumbProps } = useSlidingThumb(value);
 
   return (
-    <div className={styles.switch} role="group" aria-label={label} ref={trackRef}>
+    <div className={`${styles.switch} ${labeled ? styles.labeled : ''}`} role="group" aria-label={label} ref={trackRef}>
       {/* The selection itself, as one box that moves between the segments
           rather than a fill that jumps from one to the next. */}
       <span className={styles.thumb} {...thumbProps} />
@@ -109,6 +113,7 @@ export default function LayoutSwitch<T extends string>({ value, options, onChang
           onClick={() => onChange(o.value)}
         >
           {o.icon}
+          {labeled && <span className={styles.lbl}>{o.title}</span>}
         </button>
       ))}
     </div>

@@ -502,8 +502,7 @@ export default function SettingsPage({
   // Every successful save lands here. Besides the local state and the shell's
   // top-bar avatar, it announces on the window - the profile page is one Back
   // away and would otherwise come back showing the old photo, cover and links
-  // off whatever it had already fetched. ArticleModal signals the same way when
-  // its reader closes.
+  // off whatever it had already fetched.
   const applyProfile = useCallback((p: UserProfile) => {
     setProfile(p);
     onProfileChange?.(p);
@@ -877,6 +876,36 @@ export default function SettingsPage({
                         </button>
                       ))}
                     </div>
+                  </div>
+                </div>
+
+                {/* Today's two drawing switches. They lived in the feed's "How
+                    should it read?" sheet until v2.5.0 settled Today on four
+                    views and the sheet went; they are about how things look,
+                    so they live here now. */}
+                <div className={styles.sectionBlock} data-setting="feed-images">
+                  <div className={styles.row}>
+                    <div>
+                      <div className={styles.rowLabel}>Show images</div>
+                      <div className={styles.rowHint}>Draw the stories' pictures on Today. Off keeps every view to words.</div>
+                    </div>
+                    <Toggle
+                      checked={settings.feedShowImages !== false}
+                      onChange={v => onUpdate({ feedShowImages: v })}
+                    />
+                  </div>
+                </div>
+
+                <div className={styles.sectionBlock} data-setting="feed-dim-read">
+                  <div className={styles.row}>
+                    <div>
+                      <div className={styles.rowLabel}>Dim read articles</div>
+                      <div className={styles.rowHint}>Fade what you have already read, so the new stands out.</div>
+                    </div>
+                    <Toggle
+                      checked={settings.feedDimRead !== false}
+                      onChange={v => onUpdate({ feedDimRead: v })}
+                    />
                   </div>
                 </div>
 

@@ -48,12 +48,15 @@ export interface UserSettings {
   bookmarkOpenMode?: 'same-tab' | 'new-tab';
   backgroundGradient?: 'none' | 'default';
   rssLayout?: 'list' | 'cards' | 'magazine';
-  // ── Pond feed styles ── see server routes/settings for the shape of this
-  // block and why feedStyle may be absent (the legacy rssLayout resolves).
+  // ── Today's view ── see server routes/settings for the shape of this block
+  // and why feedStyle may be absent (the legacy rssLayout resolves). Only the
+  // four current views are written; 'cards' and 'timeline' are retired names
+  // older clients stored, which utils/feedStyle maps onto the four.
   feedStyle?: 'cards' | 'headlines' | 'mosaic' | 'timeline' | 'reader' | 'paper';
   feedDensity?: 'comfortable' | 'compact';
   feedShowImages?: boolean;
   feedDimRead?: boolean;
+  /** Retired with the style sheet in v2.5.0; nothing reads it any more. */
   feedGroupSource?: boolean;
   readingListLayout?: 'list' | 'cards' | 'magazine';
   /** How a publisher's page (/s/<domain>) draws its articles. Separate from

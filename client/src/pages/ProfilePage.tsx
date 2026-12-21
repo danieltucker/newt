@@ -3,7 +3,7 @@ import styles from './ProfilePage.module.css';
 import { apiFetch, apiGet, apiPost } from '../services/api';
 import {
   ProfileUser, ProfileComment, FriendRelation, ProfileLink,
-  BlogPost, BlogPostSummary, ProfileActivityItem,
+  BlogPost, BlogPostSummary, ProfileActivityItem, ArticleMeta,
 } from '../types';
 import { linkIcon, linkLabel } from '../utils/profileLinks';
 import { relTime } from '../utils/notifications';
@@ -38,7 +38,7 @@ interface Props {
   // this is absent and the Library tab provisions its own.
   library?: ReadingListBinding;
   /** Open an article the way the shell does. Standalone falls back to a tab. */
-  onOpenArticle?: (url: string) => void;
+  onOpenArticle?: (url: string, meta?: ArticleMeta) => void;
   /**
    * Open an article's comment thread in the shell's reader, landing on one
    * comment. Supplied only when embedded: the shell owns that reader and, more
@@ -486,7 +486,7 @@ function ProfileTabs({ tabs, active, onSelect }: {
 function LibraryTab({ accessToken, binding, onOpenArticle }: {
   accessToken: string | null;
   binding?: ReadingListBinding;
-  onOpenArticle: (url: string) => void;
+  onOpenArticle: (url: string, meta?: ArticleMeta) => void;
 }) {
   // Hooks can't be called conditionally, so the fallback always runs - passing
   // a null token when a binding exists keeps it from firing a duplicate fetch.

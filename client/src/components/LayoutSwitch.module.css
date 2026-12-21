@@ -85,3 +85,32 @@
 .active:hover {
   color: var(--text);
 }
+
+/* ── Labeled: Today's switcher, under the greeting ──
+   Icon and name per segment, the board's control. The selection is the fern
+   wash the board draws rather than the raised white thumb, because on the
+   page's paper a white box reads as an input. On a phone the four names do
+   not fit beside each other, so they step out and the icons (with their
+   tooltips) are the control again. */
+.labeled { background: var(--surface); }
+
+.labeled .btn {
+  width: auto;
+  gap: 6px;
+  padding: 0 11px;
+  font-family: 'Inter', sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.labeled .btn svg { width: 14px; height: 14px; }
+
+.labeled .thumb {
+  background: var(--chip-bg);
+  box-shadow: none;
+}
+
+@media (max-width: 420px) {
+  .labeled .lbl { display: none; }
+  .labeled .btn { padding: 0 9px; }
+}

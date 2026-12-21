@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback, useMemo, useRef, memo, Fragment, type ReactNode, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from 'react';
-import { apiFetch, apiGet } from '../services/api';
+import { useState, useEffect, useCallback, useMemo, useRef, memo, type ReactNode } from 'react';
+import { apiFetch } from '../services/api';
 import { canonicalArticleKey } from '../utils/articleKey';
-import { FeedArticle, CommentPrefs, ReadingFolder, FeedFolder, FeedSubscription } from '../types';
+import { FeedArticle, CommentPrefs, ReadingFolder, FeedSubscription } from '../types';
 import { faviconUrl } from '../utils/color';
 import { blogAuthorOfUrl } from '../utils/blogUrl';
 import { profilePathFor } from '../utils/profileUrl';
@@ -13,8 +13,7 @@ import { articleEmbed } from '../utils/noteEmbed';
 import { startRepost } from '../utils/composerSeed';
 import { CommentBar } from './CommentsPanel';
 import ArticleDetailModal from './ArticleDetailModal';
-import LayoutSwitch, { type LayoutOption, ListIcon, CardsIcon, MagazineIcon, MosaicIcon, TimelineIcon, ReaderIcon, PaperIcon } from './LayoutSwitch';
-import FeedFilterBar, { FilterGroup } from './FeedFilterBar';
+import LayoutSwitch, { type LayoutOption, ListIcon, CardsIcon, MagazineIcon, MosaicIcon, ReaderIcon, PaperIcon } from './LayoutSwitch';
 import TagChip from './TagChip';
 import SaveButton from './SaveButton';
 // The Save menu's destinations, out in utils since the search results offer the
@@ -22,33 +21,29 @@ import SaveButton from './SaveButton';
 import { destinationsFor, READING_LIST_DEST } from '../utils/saveDestinations';
 import { prepareFavorites, favoritesFor, coveringFavorites } from '../utils/favoriteTags';
 import { favoriteSites, siteName } from '../utils/site';
-import { encodeFavorites, decodeFavorites, currentFavorites, favoritesOptions } from '../utils/favoritesFilter';
+import { encodeFavorites, decodeFavorites, currentFavorites } from '../utils/favoritesFilter';
 import { hideWithoutMovingThePage } from '../utils/scrollAnchor';
 import { saveCountLabel } from '../utils/saveCount';
 import { track, hostOf } from '../utils/analytics';
-import { groupByDay, timeBandOf, TIME_BAND_LABEL, type TimeBand } from '../utils/feedDay';
-import { clusterAdjacentRuns, type ClusterRun } from '../utils/feedCluster';
-import { sortEntries, nextSort, type HeadlineSortKey, type SortDir } from '../utils/feedSort';
-import { buildEdition } from '../utils/edition';
+import { pickHighlights } from '../utils/todayHighlights';
 import { isTypingTarget } from '../utils/isTypingTarget';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { FEED_STYLES, FEED_STYLE_META, type FeedStyle } from '../utils/feedStyle';
 import NewtMark from './NewtMark';
-import FeedStyleSheet from './FeedStyleSheet';
+import { TodayWelcome, MosaicView, ReaderView, HeadlinesView, PaperView, type TodayKit, type WelcomeChip } from './TodayViews';
+import viewStyles from './TodayViews.module.css';
 import styles from './FeedPanel.module.css';
 
 export type RssLayout = 'list' | 'cards' | 'magazine';
 
-/** The settings a patch to the feed's appearance can carry. Mirrors the keys
-    in utils/feedStyle plus the picker's three switches - kept here rather than
-    imported from the hook so this component stays free of settings plumbing
-    and the shell decides what a write means. */
+/** The settings a patch to the feed's appearance can carry - the view, and
+    Headlines' density toggle. Kept here rather than imported from the hook so
+    this component stays free of settings plumbing and the shell decides what
+    a write means. Show images and Dim read articles are Settings > Appearance
+    switches; the panel only reads them. */
 export interface FeedAppearancePatch {
   feedStyle?: FeedStyle;
   feedDensity?: 'comfortable' | 'compact';
-  feedShowImages?: boolean;
-  feedDimRead?: boolean;
-  feedGroupSource?: boolean;
 }
 
 export interface FeedAppearance {
@@ -56,7 +51,6 @@ export interface FeedAppearance {
   density: 'comfortable' | 'compact';
   showImages: boolean;
   dimRead: boolean;
-  groupSource: boolean;
   onChange: (patch: FeedAppearancePatch) => void;
 }
 
@@ -66,24 +60,21 @@ export const LAYOUT_OPTIONS = [
   { value: 'magazine' as const, title: 'Magazine', icon: <MagazineIcon /> },
 ];
 
-// The Pond switcher's options: the board's four styles, in the board's order,
-// wearing the board's icons. Names come from FEED_STYLE_META so the switcher,
-// the picker sheet and any tooltip all say the same word for the same shape.
+// Today's switcher: the four views, in the board's order, wearing the board's
+// icons. Names come from FEED_STYLE_META so the switcher and any tooltip say
+// the same word for the same shape. It sits under the greeting, not in the
+// shell's top bar: the bar is the same chrome on every page, and a switch for
+// Today's views has no business on a profile or a post.
 const STYLE_ICON: Record<FeedStyle, () => ReturnType<typeof ListIcon>> = {
-  cards: CardsIcon,
-  headlines: ListIcon,
   mosaic: MosaicIcon,
-  timeline: TimelineIcon,
   reader: ReaderIcon,
+  headlines: ListIcon,
   paper: PaperIcon,
 };
 export const STYLE_OPTIONS: LayoutOption<FeedStyle>[] = FEED_STYLES.map(s => {
   const Icon = STYLE_ICON[s];
   return { value: s, title: FEED_STYLE_META[s].name, icon: <Icon /> };
 });
-
-// Past this many options a filter list grows a search box.
-const SEARCHABLE_AT = 8;
 
 // How long to sit on newly-read ids before sending them up, so a fast scroll
 // through a screenful costs one request instead of a dozen
@@ -117,8 +108,6 @@ const PAGE_STALE_MS = 15 * 60 * 1000;
 // that, not for anyone.
 
 interface Props {
-  /** The reader's own categories, offered as one of the filters. */
-  feedFolders: FeedFolder[];
   /** Every feed followed, in the reader's own order.
    *
    *  The list, not a count, because the Site filter is built from it: the sites
@@ -173,21 +162,15 @@ interface Props {
   onViewProfile?: (username: string) => void;
   /** Start an Explore thread about an article. Absent when no model is connected. */
   onAsk?: (url: string, title: string) => void;
-  /** Open a publisher's page (/s/<domain>) from a card's byline. Absent means
-   *  the byline stays a plain link out to the site, which is what it was. */
-  onOpenSite?: (domain: string) => void;
-  /** Tags worth flagging, as the user typed them. See utils/favoriteTags. */
+  /** Tags worth flagging, as the user typed them. See utils/favoriteTags.
+      Starring them happens in Settings and on a site's page; Today reads
+      them, for the welcome's chips and the Mosaic's wide cards. */
   favoriteTags?: string[];
-  /** Favorite or unfavorite the site an article came from (the byline's star). */
-  onToggleFavoriteSite?: (subscriptionId: string, favorite: boolean) => Promise<void>;
-  /** Star/unstar one tag - from a tag chip on a card, or from the star beside
-      a topic in the filter bar. The feed has no whole-list editor of its own
-      any more; the Topic list is where you curate favourites now. */
-  onToggleFavoriteTag?: (tag: string) => void;
-  /** Opens the Notes console. The phone tab bar has no Notes door of its own
-      (the board gives it five slots and none is notes), so the filter strip's
-      tail carries one - see .notesTrigger in the stylesheet. */
-  onOpenNotes?: () => void;
+  /** The reader's first name, for the welcome's greeting. */
+  greetingName?: string | null;
+  /** What sits beside the welcome on a wide screen - the reading list's rail.
+      The shell owns that data; the panel only gives it a place. */
+  welcomeAside?: ReactNode;
   /** Opens the reading-list room from the end-of-feed card. Absent off the
       signed-in shell (the public front page has no pile to open). */
   onOpenReadingList?: () => void;
@@ -238,14 +221,6 @@ const CheckIcon = () => (
   </svg>
 );
 
-const CheckAllIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <polyline points="1 13 5 17 13 6" />
-    <polyline points="10 15 12 17 22 6" />
-  </svg>
-);
-
 const RefreshIcon = () => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -261,173 +236,6 @@ const ArrowUpIcon = () => (
     <polyline points="5 12 12 5 19 12" />
   </svg>
 );
-
-const SlidersIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3" />
-    <path d="M1 14h6M9 8h6M17 16h6" />
-  </svg>
-);
-
-// The picker's own glyph: a serif A, because what it opens is the question of
-// how the words read - distinct from Manage feeds' sliders right beside it.
-const TypeIcon = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d="M5 20L11 4l6 16M7.4 14.5h7.2" />
-  </svg>
-);
-
-/**
- * ── A headline row you can flick sideways to save ──
- *
- * The board's Headlines style keeps the river to rows and gives the row one
- * hidden gesture: swipe right and an ember Save comes out from under it. The
- * mechanics follow the sheet's own warning - the row shifts with a transform
- * (an offset), never by re-laying-out or clipping, so no word in the row ever
- * loses a pixel to the motion.
- *
- * The axis lock is the part that had to be right: vertical movement belongs
- * to the page (the stylesheet says pan-y and the browser scrolls natively),
- * so once a drag proves itself horizontal the row takes it, and once it
- * proves itself vertical the row lets go entirely. A release past the
- * threshold saves; anything shorter springs back. The click that would
- * otherwise land when a drag ends on top of a link is swallowed - a gesture
- * is not a press.
- */
-const SWIPE_COMMIT = 72;   // how far right a flick must travel to mean "save"
-const SWIPE_MAX = 96;      // and how far it travels at most, however hard
-
-function SwipeSaveRow({ onSave, children }: { onSave: () => void; children: ReactNode }) {
-  const [dx, setDx] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const drag = useRef<{ id: number; x: number; y: number; axis: 'none' | 'x' | 'y' } | null>(null);
-  const moved = useRef(false);
-
-  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    try { (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId); } catch { /* older engines */ }
-    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: 'none' };
-    moved.current = false;
-  };
-  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    const mx = e.clientX - d.x;
-    const my = e.clientY - d.y;
-    if (d.axis === 'none') {
-      if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my)) { d.axis = 'x'; setDragging(true); }
-      else if (Math.abs(my) > 10) { drag.current = null; return; }  // the page keeps the scroll
-    }
-    if (d.axis === 'x') {
-      moved.current = true;
-      setDx(Math.min(SWIPE_MAX, Math.max(0, mx)));
-    }
-  };
-  const finish = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    drag.current = null;
-    setDragging(false);
-    if (!d || d.id !== e.pointerId || d.axis !== 'x') { setDx(0); return; }
-    if (dx >= SWIPE_COMMIT) onSave();
-    setDx(0);
-  };
-  const onClickCapture = (e: ReactMouseEvent<HTMLDivElement>) => {
-    if (moved.current) {
-      e.preventDefault();
-      e.stopPropagation();
-      moved.current = false;
-    }
-  };
-
-  return (
-    <div
-      className={styles.swipeWrap}
-      style={{ touchAction: 'pan-y' }}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={finish}
-      onPointerCancel={finish}
-      onClickCapture={onClickCapture}
-    >
-      {/* Under the row: what the flick uncovers. Decorative - the press that
-          matters happened on the row, and keyboard readers get saving from the
-          card's own controls exactly as before. */}
-      <div className={styles.swipeUnder} aria-hidden>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M6 4h12v17l-6-4-6 4z" />
-        </svg>
-        Save
-      </div>
-      <div
-        className={styles.swipeBody}
-        style={{
-          transform: dx ? `translateX(${dx}px)` : undefined,
-          transition: dragging ? 'none' : undefined,
-        }}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
-/**
- * ── One picture tile of the Mosaic ──
- *
- * Image first, words second: the tile is a thumbnail of the story wearing its
- * headline underneath. No image (or images switched off in the picker) falls
- * back to the source's initial on the dotted-ground tint the board uses for
- * empty art slots, which keeps the grid even when half the river is text.
- * Tapping anywhere on it does what tapping the headline did: open, marked
- * read on the way out.
- */
-function MosaicTile({ article, showImages, isNew, dimmed, onOpen }: {
-  article: FeedArticle;
-  showImages: boolean;
-  isNew?: boolean;
-  dimmed?: boolean;
-  onOpen: () => void;
-}) {
-  const initial = (article.source ?? '').trim().charAt(0).toUpperCase() || '?';
-  // The same bargain every card's links make: the href navigates natively
-  // (middle-click included), and the click's only job is to say so - marking
-  // read and reporting. Never prevented: a tile whose picture refuses to open
-  // is a poster, not a door.
-  const open = () => onOpen();
-  return (
-    <figure className={`${styles.tile} ${dimmed ? styles.tileDim : ''}`}>
-      {showImages && article.imageUrl ? (
-        <a className={styles.tileFig} href={article.link} target="_blank" rel="noopener noreferrer" onClick={open} tabIndex={-1} aria-hidden>
-          <img
-            className={styles.tileImg}
-            src={article.imageUrl}
-            alt=""
-            loading="lazy"
-            // A broken image hides its frame, not just the <img>: the figure
-            // keeps its proportions and the fallback shows through instead.
-            onError={e => { e.currentTarget.parentElement!.style.display = 'none'; }}
-          />
-          {isNew && <span className={styles.tileDot} role="img" aria-label="Unread" />}
-        </a>
-      ) : (
-        <div className={styles.tileFigFallback} aria-hidden>
-          <span>{initial}</span>
-          {isNew && <span className={styles.tileDot} role="img" aria-label="Unread" />}
-        </div>
-      )}
-      <figcaption>
-        <a className={styles.tileTitle} href={article.link} target="_blank" rel="noopener noreferrer" onClick={open}>
-          {article.title}
-        </a>
-        <div className={styles.tileMeta}>
-          {[article.source, article.pubDate ? relativeDate(article.pubDate) : null].filter(Boolean).join(' · ')}
-        </div>
-      </figcaption>
-    </figure>
-  );
-}
 
 function domainOf(url: string): string {
   try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
@@ -493,278 +301,8 @@ export function magazineVariants(articles: FeedArticle[]): MagVariant[] {
 // on this set, and a fresh empty one every render would re-run it every render.
 const NO_SAVED_KEYS: Set<string> = new Set();
 
-/**
- * ── Headlines as a real table ──
- *
- * The board drew the desktop Headlines view as a table and §6 of the handoff
- * holds the line: tabular data gets <table>, <thead> and scoped heads - not a
- * grid of divs wearing table clothes. One table per day section (see the
- * render branch), columns the board named - Source, Headline, Topic, Length,
- * Age - plus a quiet save at the row's end.
- *
- * The heads are honestly steerable: clicking cycles a column through
- * ascending, descending and back to the river's own order (nextSort in
- * utils/feedSort), within this day only. aria-sort tells assistive tech which
- * way the room is facing; the sort never crosses days or pages, because the
- * river's order belongs to the server's ranking and to nobody else.
- */
-function HeadlineTable({ items, isNew, isRead, dimRead, isSaved, onSave, onUnsave, onOpen }: {
-  items: FeedArticle[];
-  isNew: (a: FeedArticle) => boolean;
-  isRead: (a: FeedArticle) => boolean;
-  dimRead: boolean;
-  isSaved: (link: string) => boolean;
-  onSave: (a: FeedArticle) => void;
-  onUnsave?: (a: FeedArticle) => void;
-  /** Mark-and-report on follow-through; the anchor navigates natively. */
-  onOpen: (a: FeedArticle) => void;
-}) {
-  const [sort, setSort] = useState<{ key: HeadlineSortKey | null; dir: SortDir }>({ key: null, dir: 'asc' });
-  const rows = sortEntries(items, sort.key, sort.dir);
 
-  const head = (label: string, key: HeadlineSortKey | null, className?: string) => (
-    <th scope="col" className={className} aria-sort={sort.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : (key ? 'none' : undefined)}>
-      {key ? (
-        <button type="button" className={styles.thBtn} onClick={() => setSort(s => nextSort(key, s.key, s.dir))}>
-          {label}
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ opacity: sort.key === key ? 1 : 0.35 }}>
-            <path d="m6 9 6-6 6 6" />
-          </svg>
-        </button>
-      ) : label}
-    </th>
-  );
-
-  return (
-    <div className={styles.hTableScroll}>
-      <table className={styles.hTable}>
-        <thead>
-          <tr>
-            {head('Source', 'source')}
-            {head('Headline', null)}
-            {head('Topic', null, styles.colTopic)}
-            {head('Length', 'length', styles.colLength)}
-            {head('Age', 'age')}
-            <th scope="col"><span className={styles.srOnly}>Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(a => {
-            const read = isRead(a);
-            const saved = isSaved(a.link);
-            return (
-              <tr key={a.id} className={dimRead && read ? styles.hRowDim : ''}>
-                <td>
-                  <span className={styles.hSource}>
-                    {isNew(a) ? <span className={styles.hDot} aria-label="Unread" role="img" /> : null}
-                    <img className={styles.hFav} src={faviconUrl(a.link)} alt="" loading="lazy"
-                      onError={e => { e.currentTarget.style.visibility = 'hidden'; }} />
-                    {a.source}
-                  </span>
-                </td>
-                <td className={styles.hHeadline}>
-                  <a href={a.link} target="_blank" rel="noopener noreferrer"
-                    onClick={() => onOpen(a)}>{a.title}</a>
-                </td>
-                <td className={styles.colTopic}>{(a.categories ?? [])[0] ?? <span aria-hidden>—</span>}</td>
-                <td className={styles.colLength}>{a.readTime != null ? `${a.readTime} min` : '—'}</td>
-                <td>{a.pubDate ? relativeDate(a.pubDate) : '—'}</td>
-                <td className={styles.hAct}>
-                  <button
-                    type="button"
-                    className={styles.hSave}
-                    aria-label={saved ? `Remove ${a.title} from your list` : `Save ${a.title} for later`}
-                    title={saved ? 'Saved' : 'Save'}
-                    onClick={() => { if (saved && onUnsave) onUnsave(a); else onSave(a); }}
-                  >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill={saved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                      <path d="M6 4h12v17l-6-4-6 4z" />
-                    </svg>
-                  </button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/**
- * ── The reading pane ──
- *
- * Half of the Reader style: the story beside the list. It fetches what the
- * modal fetches - /api/v1/articles by canonical URL, content sanitized
- * server-side under the same rules everywhere user HTML enters this app - and
- * shows the full text when there is one. When there isn't (paywalled hosts,
- * feeds that ship only leads), the pane says so plainly and offers the
- * original rather than pretending emptiness is an error.
- *
- * Results are cached per link for the life of the mount: j/k through a page
- * of stories must not fire a page of refetches.
- */
-function ReaderPane({ article, saved, onToggleSave, onOpenOriginal, onDiscuss }: {
-  article: FeedArticle | null;
-  saved: boolean;
-  onToggleSave: () => void;
-  onOpenOriginal: () => void;
-  onDiscuss: () => void;
-}) {
-  const cache = useRef(new Map<string, { content: string | null; snippet: string | null; categories: string[] }>());
-  const [detail, setDetail] = useState<{ content: string | null; snippet: string | null; categories: string[] } | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    if (!article) { setDetail(null); return; }
-    const hit = cache.current.get(article.link);
-    if (hit) { setDetail(hit); return; }
-    let live = true;
-    setLoading(true);
-    apiGet<{ article: { content: string | null; snippet: string | null; categories: string[] } | null }>(
-      `/api/v1/articles?url=${encodeURIComponent(article.link)}`,
-    ).then(res => {
-      const got = res.article
-        ? { content: res.article.content, snippet: res.article.snippet, categories: res.article.categories ?? [] }
-        : { content: null, snippet: article.snippet, categories: article.categories ?? [] };
-      cache.current.set(article.link, got);
-      if (live) setDetail(got);
-    }).catch(() => {
-      if (live) setDetail({ content: null, snippet: article.snippet, categories: article.categories ?? [] });
-    }).finally(() => { if (live) setLoading(false); });
-    return () => { live = false; };
-  }, [article]);
-
-  if (!article) {
-    return (
-      <div className={styles.rdPaneEmpty}>
-        Pick a story and it opens here.
-      </div>
-    );
-  }
-
-  return (
-    <div className={styles.rdPane}>
-      {(detail?.categories ?? []).slice(0, 3).map(c => (
-        <span key={c} className={styles.paneChip}>{c}</span>
-      ))}
-      <h1 className={styles.paneTitle}>{article.title}</h1>
-      <div className={styles.paneMeta}>
-        <img className={styles.hFav} src={faviconUrl(article.link)} alt=""
-          onError={e => { e.currentTarget.style.visibility = 'hidden'; }} />
-        {[article.source, article.pubDate ? relativeDate(article.pubDate) : null,
-          article.readTime != null ? `${article.readTime === 1 ? '1 min' : `${article.readTime} min`} read` : null]
-          .filter(Boolean).join(' · ')}
-      </div>
-      <div className={styles.paneActions}>
-        <button type="button" className={styles.panePrimary} onClick={onOpenOriginal}>Open original</button>
-        <button type="button" className={styles.paneGhost} onClick={onToggleSave}>
-          {saved ? 'Saved' : 'Save'}
-        </button>
-        <button type="button" className={styles.paneGhost} onClick={onDiscuss}>Discuss</button>
-      </div>
-      <div className={styles.paneBody}>
-        {loading && <div className={styles.paneLoading}>Fetching the full text…</div>}
-        {!loading && detail?.content ? (
-          // Sanitized server-side (sanitize-html, see the security model) - the
-          // same trust the article reader places in this markup.
-          <div className={styles.readerProse} dangerouslySetInnerHTML={{ __html: detail.content }} />
-        ) : !loading && (
-          <p className={styles.paneSnippet}>
-            {detail?.snippet || 'No full text stored for this one - the original is one press away above.'}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * ── The front page ──
- *
- * "The newt evening edition" - one paper cut out of the loaded river: a lead
- * with art when the river brought any, a Latest column, and numbered Quick
- * reads for the shortest things on the page (all three decisions live in
- * utils/edition, tested). The board's comic box is absent on purpose: no
- * comic source exists in this app, and the handoff's rule for unsourced
- * sample content is removal, not a placeholder.
- *
- * Below ~1000px the FeedPanel does not draw this at all - Paper falls back to
- * Cards there, because a front page needs the width its columns assume.
- */
-function PaperEdition({ articles, onOpen, isRead, dimRead }: {
-  articles: FeedArticle[];
-  onOpen: (a: FeedArticle) => void;
-  isRead: (a: FeedArticle) => boolean;
-  dimRead: boolean;
-}) {
-  // One clock per mount: the edition is named when the page was drawn.
-  const [now] = useState(() => new Date());
-  const ed = buildEdition(articles, now);
-  if (!ed.lead) return null;
-
-  const eyebrow = (() => {
-    const wd = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][now.getDay()];
-    const mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][now.getMonth()];
-    return `${wd}, ${now.getDate()} ${mo.toUpperCase()}`;
-  })();
-
-  const meta = (a: FeedArticle) =>
-    [a.source, a.pubDate ? relativeDate(a.pubDate) : null].filter(Boolean).join(' · ');
-
-  return (
-    <div className={styles.paper}>
-      <header className={styles.paperMasthead}>
-        <div className={styles.paperEyebrow}>{eyebrow.toUpperCase()}</div>
-        <h2 className={styles.paperName}>The newt {ed.word} edition</h2>
-      </header>
-      <div className={styles.paperGrid}>
-        <article className={`${styles.paperLead} ${dimRead && isRead(ed.lead) ? styles.hRowDim : ''}`}>
-          {ed.lead.imageUrl && (
-            <a href={ed.lead.link} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(ed.lead!)} tabIndex={-1} aria-hidden className={styles.paperLeadFig}>
-              <img src={ed.lead.imageUrl} alt="" loading="lazy"
-                onError={e => { e.currentTarget.parentElement!.style.display = 'none'; }} />
-            </a>
-          )}
-          <a className={styles.paperLeadTitle} href={ed.lead.link} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(ed.lead!)}>
-            {ed.lead.title}
-          </a>
-          <div className={styles.paperLeadMeta}>{meta(ed.lead)}</div>
-        </article>
-        <section className={styles.paperCol}>
-          <div className={styles.tlBandLabel}>Latest</div>
-          <ul className={styles.paperList}>
-            {ed.latest.map(a => (
-              <li key={a.id} className={dimRead && isRead(a) ? styles.hRowDim : ''}>
-                <a href={a.link} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(a)} className={styles.paperItem}>
-                  {a.title}
-                </a>
-                <div className={styles.tileMeta}>{meta(a)}</div>
-              </li>
-            ))}
-          </ul>
-        </section>
-        {ed.quick.length > 0 && (
-          <section className={styles.paperColNarrow}>
-            <div className={styles.tlBandLabel}>Quick reads</div>
-            <ol className={styles.paperQuick}>
-              {ed.quick.map(a => (
-                <li key={a.id}>
-                  <a href={a.link} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(a)} className={styles.paperQuickItem}>
-                    {a.title}
-                  </a>
-                  <span className={styles.paperQuickMeta}>{a.readTime} min</span>
-                </li>
-              ))}
-            </ol>
-          </section>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, feedsFailed = false, onRetryFeeds, appearance, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, onOpenSite, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite, onOpenNotes, onOpenReadingList, readingCount }: Props) {
+function FeedPanel({ subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, feedsFailed = false, onRetryFeeds, appearance, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, favoriteTags = [], onOpenReadingList, readingCount, greetingName, welcomeAside }: Props) {
   const [readIds, setReadIds]           = useState<Set<string>>(new Set());
   const [articles, setArticles]         = useState<FeedArticle[]>([]);
   const [total, setTotal]               = useState(0);
@@ -780,19 +318,16 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   // A subscription id, not a source name. Site joined Category on the server
   // in v1.25.0; see the scope note on `load` below for why it had to.
   const [activeFeedId, setActiveFeedId] = useState<string | null>(null);
-  // Category and site are the two filters that go to the server; topic still
-  // sifts what has already been fetched. The difference is that the first two
-  // narrow the query itself, because `total` and `unread` are counted against
-  // that query and paging measures against `total`. A topic is a property of an
-  // article rather than of a subscription, so there is no subscription set that
-  // expresses it and nothing for the scope to be narrowed to.
-  const [activeFeedFolder, setActiveFeedFolder] = useState<string | null>(null);
-  // The picker sheet ("How should it read?") and the runs the reader has
-  // unfolded under "group by source". Both are session state on purpose: the
-  // sheet's answers live in settings (see appearance.onChange), and which
-  // piles are open is a this-scroll decision, not a preference.
-  const [showStylePicker, setShowStylePicker] = useState(false);
-  const [expandedClusters, setExpandedClusters] = useState<ReadonlySet<string>>(new Set());
+  // Site and the favorite-sites scope go to the server; a topic still sifts
+  // what has already been fetched. The difference is that the server-side
+  // ones narrow the query itself, because `total` and `unread` are counted
+  // against that query and paging measures against `total`. A topic is a
+  // property of an article rather than of a subscription, so there is no
+  // subscription set that expresses it and nothing for the scope to narrow to.
+  //
+  // The folder filter went with the old filter bar in v2.5.0: Today's filters
+  // are the welcome's favorite chips and All / Unread / Favorites, and a
+  // folder is one press away in the rail, where its sites are listed.
   // Reader mode's chosen story and the width it needs its pane at. The
   // keyboard listener lives up here - before every early return below, where a
   // hook may not go - and reaches the renders' current state through the refs
@@ -806,10 +341,20 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     toggleSave: () => undefined,
     openOriginal: () => undefined,
   });
+  // Whether Newt's reader is up over the page. The keys stand down while it
+  // is: J under a dialog walking the list behind it is a press that lands
+  // somewhere the reader cannot see.
+  const dialogOpenRef = useRef(false);
+  // The Reader's automatic selection, once made. See where it is used.
+  const autoSelRef = useRef<string | null>(null);
+  // The welcome's picks, held per river - see where they are chosen.
+  const highlightsRef = useRef<{ key: string; lead: string | null; more: string[] }>({ key: '', lead: null, more: [] });
 
-  // Reader mode's keys, per the board's own hint line ("J and K move through
-  // the list, S saves, O opens"): j/k walks the loaded river, s toggles the
-  // selected story's save, o or Enter takes it to the original. Everything
+  // Reader mode's keys, per the board's own hint line: j/k walks the loaded
+  // river, e marks the story read and moves on (the feed's "archive" - there
+  // is nowhere else for a feed story to go), s toggles the selected story's
+  // save, o or Enter takes it to the original. Enter only from the page
+  // itself: on a focused button or link it is that control's press. Everything
   // mutable rides the refs above - assigned during every render - so this one
   // listener, registered per style-and-width pair, can never act on a stale
   // page. Plain letters only, modifiers pass through, and nowhere near a text
@@ -833,12 +378,26 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     const current = () => readerEntriesRef.current.find(a => a.id === selIdRef.current) ?? null;
     function onKey(e: KeyboardEvent) {
       if (isTypingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (dialogOpenRef.current) return;
+      const onControl = e.target instanceof Element && !!e.target.closest('button, a, [role="button"]');
       switch (e.key.toLowerCase()) {
         case 'j': move(1); break;
         case 'k': move(-1); break;
+        case 'e': {
+          const list = readerEntriesRef.current;
+          const cur = list.findIndex(a => a.id === selIdRef.current);
+          if (cur === -1) { move(1); break; }
+          markRead([list[cur].id]);
+          // Past the last one there is nothing to move to; the mark is the press.
+          if (cur < list.length - 1) pick(list[cur + 1].id);
+          break;
+        }
         case 's': { const a = current(); if (a) readerActionsRef.current.toggleSave(a); break; }
         case 'o': { const a = current(); if (a) readerActionsRef.current.openOriginal(a); break; }
-        case 'enter': { const a = current(); if (a) readerActionsRef.current.openOriginal(a); break; }
+        case 'enter': {
+          if (onControl) return;
+          const a = current(); if (a) readerActionsRef.current.openOriginal(a); break;
+        }
         default: return;
       }
       e.preventDefault();
@@ -855,13 +414,6 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     const el = document.querySelector(`[data-rd="${CSS.escape(readerSelId)}"]`);
     el?.scrollIntoView({ block: 'nearest' });
   }, [readerSelId]);
-  const toggleCluster = useCallback((key: string) => {
-    setExpandedClusters(prev => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key); else next.add(key);
-      return next;
-    });
-  }, []);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   // Favorite sites only. Goes to the server with folder and site, for the same
   // reason they do: counts and paging have to be measured against it.
@@ -934,63 +486,18 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     return m;
   }, [articles, favorites]);
 
-  const allCategories = useMemo(
-    () => Array.from(new Set(articles.flatMap(a => a.categories))).sort(),
-    [articles]
-  );
-
-  /**
-   * The sites offered by the Site filter: every feed followed, in the scope the
-   * category filter has set — not the sites the loaded page happens to contain.
-   *
-   * This is the whole of the fix. The list used to be `articles.map(a => a.source)`,
-   * which meant a publisher only appeared in the filter once it had already put
-   * an article in front of you: to narrow down to one that had been quiet for a
-   * few pages you had to page the river until it turned up, at which point you
-   * no longer needed the filter. Reading it off the subscriptions instead means
-   * a site is filterable because you follow it, which is the only thing that
-   * should ever have decided it.
-   *
-   * Narrowed by the active category, because that is the scope the request is
-   * already made in: offering a site from Local while Tech is selected would be
-   * offering a filter that resolves to nothing.
-   *
-   * The label matches what the cards say, and has to be derived the same way the
-   * server derives it (see the `source` field in routes/feeds.ts): the
-   * subscription's own name wins, then the publisher's title, then the host.
-   */
-  const siteOptions = useMemo(() => {
-    const inScope = activeFeedFolder
-      ? subscriptions.filter(sb => sb.feedFolderId === activeFeedFolder)
-      : subscriptions;
-    return inScope
-      .map(sb => ({
-        value: sb.id,
-        label: sb.name || sb.title || domainOf(sb.url) || sb.url,
-        hint: domainOf(sb.url),
-      }))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  }, [subscriptions, activeFeedFolder]);
-
-  // Favourites that nothing on screen is tagged with any more.
-  //
-  // The Topic list is the only place the feed lets you curate favourites now,
-  // and it can only offer a star against a topic it is showing - so a favourite
-  // that has stopped matching would have no star to switch off, on the very
-  // page it is affecting. These get listed at the foot of that list instead.
-  // `coveringFavorites([f], c)` asks the question the star asks: does this one
-  // favourite cover this one topic, broad matches included.
-  const orphanFavorites = useMemo(
-    () => favoriteTags.filter(f => !allCategories.some(c => coveringFavorites([f], c).length > 0)),
-    [favoriteTags, allCategories]
-  );
+  // The topic chip matches the way a favorite tag does - "AI" catches
+  // "Artificial intelligence" and "AI policy" alike - because the welcome's tag
+  // chips are favorites, and a chip that showed fewer stories than the star
+  // flags would be two answers to one question.
+  const topicMatch = useMemo(() => (activeCategory ? prepareFavorites([activeCategory]) : null), [activeCategory]);
 
   // No site test here any more: when one is picked the request was scoped to it,
   // so every article loaded is already from it. Testing `a.source` on top of that
   // would also be wrong rather than merely redundant — two subscriptions are
   // allowed to share a name, and the string cannot tell them apart.
   const displayed = articles.filter(a =>
-    (!activeCategory || a.categories.includes(activeCategory)) &&
+    (!topicMatch || favoritesFor(a.categories, topicMatch).length > 0) &&
     (!favoritesOnly || favHits.has(a.id)) &&
     (!unreadOnly || unreadPinned.has(a.id))
   );
@@ -1002,7 +509,8 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   }, [favoritesOnly, favorites.length]);
 
   /**
-   * The category and site the river is being asked for, as query params.
+   * The site and the favorites scope the river is being asked for, as query
+   * params.
    *
    * Both narrow the query rather than the response. A client-side site filter
    * could only ever hide cards that had already been fetched, which is why the
@@ -1016,7 +524,6 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
    * left to load rather than what is left before filtering.
    */
   const scope =
-    (activeFeedFolder ? `&folder=${encodeURIComponent(activeFeedFolder)}` : '') +
     (activeFeedId ? `&feed=${encodeURIComponent(activeFeedId)}` : '') +
     (favoritesScope ? '&favorites=1' : '');
 
@@ -1033,9 +540,14 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
    * Scaled rather than overridden, so the setting still means what it says
    * relative to itself - 5 is still the smallest bite and 50 still the largest,
    * and someone who set it low to keep requests small still gets a small page.
-   * Only the list is dense enough to need it; cards and magazine are unchanged.
+   *
+   * From v2.5.0 every Today view scales, not only the list: the welcome takes
+   * four stories off the top of the first page, and Mosaic's columns and
+   * Reader's list eat a page of ten in half a screen. Headlines and Paper take
+   * three times the setting (Paper composes one front page from what is
+   * loaded, so it wants the most), Mosaic and Reader twice.
    */
-  const effectivePageSize = appearance.style === 'headlines' ? pageSize * 3 : pageSize;
+  const effectivePageSize = appearance.style === 'headlines' || appearance.style === 'paper' ? pageSize * 3 : pageSize * 2;
   // For the analytics in `load`, without making the style one of its deps:
   // a new `load` reloads the river, and switching cards to mosaic shouldn't.
   // (The event field keeps its historical name - dashboards read `layout`.)
@@ -1119,26 +631,8 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     }
   }, [scope, effectivePageSize]);
 
-  /**
-   * Switching category. Clears the narrower filters, because they were chosen
-   * against a list that no longer exists: a site in Tech usually isn't in Local
-   * at all, and a topic that was all over one category can be absent from the
-   * next.
-   *
-   * Done here rather than in the reload effect below, which is where it used to
-   * live. That effect now also fires when the *site* changes, and clearing the
-   * site from inside an effect the site triggers would either undo the pick or
-   * cost a second round trip to settle.
-   */
-  function changeCategory(v: string | null) {
-    setActiveFeedFolder(v);
-    setActiveFeedId(null);
-    setActiveCategory(null);
-  }
-
-  // Switching site. The topic goes for the same reason - it was picked off the
-  // topics the whole river was showing, and one publisher rarely carries them
-  // all. The category stays: a site is inside a category, not beside it.
+  // Switching site. The topic goes with it - it was picked off the topics the
+  // whole river was showing, and one publisher rarely carries them all.
   function changeSite(v: string | null) {
     setActiveFeedId(v);
     setActiveCategory(null);
@@ -1147,11 +641,15 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   // A new scope is a different list, so nothing measured against the old one
   // survives it: not the articles, not the read set the sweep compares against,
   // not the unread snapshot, not the arrivals count.
+  //
+  // The Unread filter itself survives: it composes with Favorites and with a
+  // favorite site's chip, so turning one of those on must not quietly turn it
+  // off. The snapshot it judges against is rebuilt as the new pages land (see
+  // the pinning effect below), which is all a new scope needs.
   useEffect(() => {
     setArticles([]);
     setTotal(0);
     setReadIds(new Set());
-    setUnreadOnly(false);
     setUnreadPinned(new Set());
     unreadJudged.current = new Set();
     // Cleared here rather than in its own effect so it happens before the read
@@ -1169,7 +667,7 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     // Every server-side filter is listed here. favoritesScope was missing when it
     // arrived in v2, so picking "All favorite sites" changed the chip and left
     // the list as it was.
-  }, [activeFeedFolder, activeFeedId, favoritesScope, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeFeedId, favoritesScope, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Arrivals: counted here, inserted only when asked for ────────────────
 
@@ -1289,7 +787,7 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     try {
       await apiFetch('/api/v1/feeds/refresh', {
         method: 'POST',
-        body: JSON.stringify({ folder: activeFeedFolder ?? 'all', feed: activeFeedId ?? 'all', favorites: favoritesScope }),
+        body: JSON.stringify({ folder: 'all', feed: activeFeedId ?? 'all', favorites: favoritesScope }),
       });
     } catch {
       // Even a failed fetch is worth reloading after: the background refresher
@@ -1454,7 +952,7 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   }, []);
 
 
-  const observeCard = useCallback((el: HTMLDivElement | null, id: string) => {
+  const observeCard = useCallback((el: HTMLElement | null, id: string) => {
     if (el) cardEls.current.set(id, el);
     else cardEls.current.delete(id);
   }, []);
@@ -1502,6 +1000,14 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
 
   async function handleMarkAllRead() {
     if (markingAll) return;
+    // A topic is sifted on this side, so the server has no scope that says it:
+    // "all" there would be every story in the site or the whole feed, not the
+    // ones this filter is showing. Under a topic the press marks what is on
+    // screen and no more - the honest reading of "all" with a filter on.
+    if (topicMatch || favoritesOnly) {
+      markRead(displayed.map(a => a.id));
+      return;
+    }
     setMarkingAll(true);
     // Anything already queued would otherwise land after the bulk write
     pendingRef.current.clear();
@@ -1509,7 +1015,9 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     try {
       const r = await apiFetch('/api/v1/feeds/articles/read-all', {
         method: 'POST',
-        body: JSON.stringify({ folder: activeFeedFolder ?? 'all', feed: activeFeedId ?? 'all' }),
+        // The favorites scope rides along: without it, "Mark all read" under
+        // Favorites marked the whole feed.
+        body: JSON.stringify({ folder: 'all', feed: activeFeedId ?? 'all', favorites: favoritesScope }),
       });
       if (r.ok) {
         const data: { itemIds: string[]; sites?: { id: string; unreadCount: number }[] } = await r.json();
@@ -1636,40 +1144,13 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     setUnreadOnly(true);
   }
 
-  // Category, site and topic are one control. They used to be two chips sitting
-  // beside a row of every topic in the feed, which made the tags the loudest
-  // thing on the page and left the controls scattered across it.
-  //
-  // Favourites folded into Topic in v1.25.0 and stopped being a chip of its own.
-  // It was never a fourth axis - it selects topics, by star instead of by name -
-  // and it is the same list you star from, so the filter and the thing it
-  // filters on now live in one panel: Favorites at the head, then every topic
-  // with its star beside it, then the favourites this feed has stopped
-  // publishing. The two compose, so Favorites *and* one topic is still sayable.
-  //
-  // Built here, above the early returns, because the control bar below is drawn
-  // in every state - including the ones with no articles, where these groups
-  // come out empty and FeedFilterBar folds them away on its own.
-  // The byline star. The parent's site list is the one record of what's a
-  // favorite (it updates at once and puts itself back on failure), and every
-  // card reads from it, so favoriting here, in the sidebar or on a site page
-  // all show up on every card from that site straight away. Stable identity
-  // for the memoized card - a fresh wrapper per render defeated its compare.
-  const toggleFavoriteSite = useMemo(() => onToggleFavoriteSite
-    ? (subscriptionId: string, favorite: boolean) => {
-        onToggleFavoriteSite(subscriptionId, favorite).catch(() => { /* rolled back by the parent */ });
-      }
-    : undefined, [onToggleFavoriteSite]);
-
-  // ── Favorites, sites and tags in one place (v2) ──
-  // Everything starred, in one group at the head of the bar: favorite sites,
-  // then favorite tags (decision log, 2026-12-04). It owns no state of its own.
-  // Each choice drives a filter that already exists, so the Site and Topic
-  // groups show the same selection and clearing either clears it here too:
-  //   sites      favorite sites only, scoped on the server (favoritesScope)
-  //   site:<id>  that one site, via the Site filter
-  //   tags       articles matching any favorite tag, via favoritesOnly
-  //   tag:<t>    that one tag, via the Topic filter
+  // ── The favorites, as the welcome's chips ──
+  // Everything starred, drawn as chips at the top of Today: All, then the
+  // favorite sites (with what is unread on each), then the favorite tags
+  // (decision log, 2026-12-04). The chips own no state of their own. Each one
+  // sets a filter that already exists - a site narrows the server query, a tag
+  // sifts the loaded page - so the toolbar's Favorites and the chips can never
+  // disagree about what is showing.
   const favSites = favoriteSites(subscriptions);
   const favSiteIds = new Set(favSites.map(s => s.id));
   const topicIsFavorite = !!activeCategory && coveringFavorites(favoriteTags, activeCategory).length > 0;
@@ -1678,205 +1159,97 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     favoriteTagsOnly: favoritesOnly, topic: activeCategory, topicIsFavorite,
   }));
   function changeFavorites(v: string | null) {
-    // Clear whatever the group currently has selected, then apply the pick.
+    // Clear whatever is currently selected, then apply the pick.
     if (favoritesScope) setFavoritesScope(false);
-    if (activeFeedId && favSiteIds.has(activeFeedId)) changeSite(null);
+    if (activeFeedId) changeSite(null);
     if (favoritesOnly) setFavoritesOnly(false);
-    if (topicIsFavorite) setActiveCategory(null);
+    if (activeCategory) setActiveCategory(null);
     const pick = decodeFavorites(v);
     if (pick?.kind === 'sites') { setActiveFeedId(null); setFavoritesScope(true); }
     else if (pick?.kind === 'site') changeSite(pick.id);
     else if (pick?.kind === 'tags') setFavoritesOnly(true);
     else if (pick?.kind === 'tag') setActiveCategory(pick.tag);
   }
-  const favoritesGroup: FilterGroup | null = favSites.length === 0 && favoriteTags.length === 0 ? null : {
-    id: 'favorites',
-    label: '★ Favorites',
-    allLabel: 'Everything',
-    value: favoritesValue,
-    onChange: changeFavorites,
-    options: favoritesOptions(favSites.map(s => ({ id: s.id, name: siteName(s) })), favoriteTags, favHits.size),
-  };
-
-  const filterGroups: FilterGroup[] = [
-    ...(favoritesGroup ? [favoritesGroup] : []),
-    {
-      id: 'category',
-      label: 'Folder',
-      allLabel: 'All feeds',
-      value: activeFeedFolder,
-      onChange: changeCategory,
-      searchable: feedFolders.length > SEARCHABLE_AT,
-      options: feedFolders.map(f => ({ value: f.id, label: f.name, color: f.color })),
-    },
-    {
-      id: 'site',
-      label: 'Site',
-      allLabel: 'All sites',
-      value: activeFeedId,
-      onChange: changeSite,
-      searchable: siteOptions.length > SEARCHABLE_AT,
-      options: siteOptions,
-    },
-    {
-      id: 'topic',
-      label: 'Topic',
-      allLabel: 'All topics',
-      value: activeCategory,
-      onChange: setActiveCategory,
-      // Searchable at any length once it's starrable: the box is also how you
-      // favourite a tag this feed hasn't published yet, which is what the
-      // Favorites chip's own text field used to be for.
-      searchable: allCategories.length > SEARCHABLE_AT || !!onToggleFavoriteTag,
-      onToggleStar: onToggleFavoriteTag,
-      orphanStars: onToggleFavoriteTag ? orphanFavorites : undefined,
-      // The "all favorite tags" toggle that used to head this list moved to the
-      // Favorites group in v2. Starring stays here, beside the tags themselves.
-      options: allCategories.map(c => {
-        const covering = onToggleFavoriteTag ? coveringFavorites(favoriteTags, c) : [];
-        const starred = covering.length > 0;
-        return {
-          value: c,
-          label: c,
-          starred,
-          starTitle: starred
-            ? (covering[0].toLowerCase() !== c.toLowerCase()
-                ? `Matched by your favorite “${covering[0]}” - click to remove it`
-                : `Remove “${c}” from favorites`)
-            : `Favorite “${c}” - articles tagged this way get flagged`,
-        };
-      }),
-    },
+  const welcomeChips: WelcomeChip[] = [
+    { value: null, label: 'All' },
+    ...favSites.map(s => ({
+      value: encodeFavorites({ kind: 'site', id: s.id }),
+      label: siteName(s),
+      count: s.unreadCount ?? 0,
+    })),
+    ...favoriteTags.map(t => ({ value: encodeFavorites({ kind: 'tag', tag: t }), label: t })),
   ];
+  // The toolbar's Favorites is the whole set: every favorite site when there
+  // are any (a server scope, so the counts and paging stay honest), else
+  // every story matching a favorite tag.
+  const favoritesAllValue = favSites.length > 0 ? 'sites' : favoriteTags.length > 0 ? 'tags' : null;
+  const favoritesOn = favoritesValue !== null;
 
-  // ── One bar, and it comes with you ──
-  // Everything that operates on the feed, in a single strip that sticks under
-  // the shell bar for as long as the feed is on screen.
-  //
-  // It was two bands before - actions above, filters in a box below - and both
-  // of them scrolled away the moment you started reading. Which is the moment
-  // they start being wanted: you notice a category is flooding the list, or that
-  // you've read everything worth reading, some way down the page, and the only
-  // route back to any of it was scrolling to the top.
-  //
-  // "Mark all read" is not one of the actions at the far end. It writes to every
-  // article you have, and it was sitting between "Manage feeds" and the layout
-  // switch - two controls that set the feed up and change how it is drawn, and
-  // neither of which touches a single article. It belongs to the Unread chip
-  // instead, on the same axis: one shows you what is unread, the other makes
-  // none of it unread. So it hangs off that chip's caret, the way the shell's
-  // avatar menu hangs off the avatar.
-  //
-  // That also took the widest control out of the row, which is most of what the
-  // row was short of - see the overlap note in FeedFilterBar's stylesheet.
-  //
-  // `menu` is undefined rather than an empty fragment when there is nothing to
-  // offer: FeedFilterBar draws no caret at all then, instead of one that opens
-  // on nothing.
-  const markAllRead = markReadOnScroll && articles.length > 0 ? (
-    <button
-      className={styles.actionBtnMain}
-      onClick={handleMarkAllRead}
-      disabled={markingAll || !unreadShowing}
-      title={activeFeedId
-        ? 'Mark every article from this site as read'
-        : activeFeedFolder
-          ? 'Mark every article in this folder as read'
-          : 'Mark every article in your feed as read'}
-    >
-      <CheckAllIcon />
-      {markingAll ? 'Marking…' : 'Mark all read'}
-    </button>
-  ) : undefined;
-
-  // ── One bar, and it comes with you ──
-  // Everything that operates on the feed, in a single strip that sticks under
-  // the shell bar for as long as the feed is on screen.
-  //
-  // It was two bands before - actions above, filters in a box below - and both
-  // of them scrolled away the moment you started reading. Which is the moment
-  // they start being wanted: you notice a category is flooding the list, or that
-  // you've read everything worth reading, some way down the page, and the only
-  // route back to any of it was scrolling to the top.
-  //
-  // Drawn in every state, including the ones that render nothing else: "Manage
-  // feeds" has to be reachable precisely when the feed is empty, which is when
-  // it is hardest to find. FeedFilterBar returns null on an empty bar unless it
-  // has actions, which is what keeps that true.
-  // Manage feeds and the layout switch, built once: the bar puts them at the
-  // far end of its row and the phone sheet puts them in its foot, so the two
-  // surfaces cannot drift apart about what they do. Icon and a tooltip at
-  // every width in the bar - this is the rarest control there, you set your
-  // feeds up once - with the words back in the accessibility tree.
-  const manageBtnNode = (
-    <button
-      className={styles.manageBtn}
-      onClick={onManageFeeds}
-      title="Manage feeds"
-      aria-label="Manage feeds"
-    >
-      <SlidersIcon />
-      <span className={styles.actionLabel}>Manage feeds</span>
-    </button>
+  // ── The switcher, and the toolbar over the view ──
+  // The switcher rides in the welcome, under the greeting. The toolbar is All,
+  // Unread and Favorites, then Mark all read and Headlines' density. Both are
+  // drawn in every state, including the ones with nothing else on screen: the
+  // switcher has to be reachable precisely when a view is empty.
+  const styleNode = (
+    <LayoutSwitch value={appearance.style} options={STYLE_OPTIONS} onChange={s => appearance.onChange({ feedStyle: s })} label="View" labeled />
   );
-  const styleNode = articles.length > 0 ? (
-    <LayoutSwitch value={appearance.style} options={STYLE_OPTIONS} onChange={s => appearance.onChange({ feedStyle: s })} label="Feed style" />
-  ) : undefined;
-  // The picker sits beside the switcher, not behind it: the four icons change
-  // one thing at a time, the sheet changes how the whole river reads - density
-  // and the three switches included. Same rule as Manage feeds: reachable even
-  // with an empty feed, where choosing a shape is exactly what helps.
-  const pickerBtn = (
-    <button
-      className={styles.manageBtn}
-      onClick={() => setShowStylePicker(true)}
-      title="How should it read?"
-      aria-label="How should it read?"
-    >
-      <TypeIcon />
-      <span className={styles.actionLabel}>Reading style</span>
-    </button>
-  );
-
-  const filterBar = (
-    <FeedFilterBar
-      sticky
-      groups={filterGroups}
-      // Read state is only tracked when read-on-scroll is on, so without it
-      // there is no such thing as unread here to filter to - and nothing to
-      // mark as read either, which is why both halves of the chip are gated
-      // on the same setting.
-      unread={markReadOnScroll
-        ? { count: unreadTotal, active: unreadOnly, onToggle: toggleUnreadOnly, menu: markAllRead }
-        : undefined}
-      actions={
-        <>
-          {manageBtnNode}
-          {pickerBtn}
-          {styleNode}
-          {/* Phone-only by stylesheet: on wide screens the corner newt button
-              owns this door, and a second one would be two controls for one
-              place. See the prop's note. */}
-          {onOpenNotes && (
-            <button type="button" className={styles.notesTrigger} onClick={onOpenNotes} aria-label="Notes">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <path d="M14 2v6h6M9 13h6M9 17h4" />
-              </svg>
-            </button>
-          )}
-        </>
-      }
-    />
-  );
-
-  // The bar at the top of the feed, at every width. It hid on phones for a
-  // while and handed its contents to the dock's sheet; the Pond tab bar has no
-  // sheet, so the strip - built to fold and glyph down to narrow widths - is
-  // the phone's filter surface again until phase 3's source-chip row replaces
-  // it outright.
-  const controlBar = (
-    <div className={styles.topFilters}>{filterBar}</div>
+  const toolbar = (
+    <div className={viewStyles.toolbar}>
+      <div className={viewStyles.chipRow} role="group" aria-label="Show" style={{ margin: 0 }}>
+        <button
+          type="button"
+          className={`${viewStyles.chip} ${!unreadOnly && !favoritesOn ? viewStyles.chipOn : ''}`}
+          aria-pressed={!unreadOnly && !favoritesOn}
+          onClick={() => { if (unreadOnly) setUnreadOnly(false); if (favoritesOn) changeFavorites(null); }}
+        >
+          All
+        </button>
+        {markReadOnScroll && (
+          <button
+            type="button"
+            className={`${viewStyles.chip} ${unreadOnly ? viewStyles.chipOn : ''}`}
+            aria-pressed={unreadOnly}
+            onClick={toggleUnreadOnly}
+          >
+            Unread
+            {unreadTotal > 0 && <span className={viewStyles.chipCount}>{unreadTotal > 999 ? '999+' : unreadTotal}</span>}
+          </button>
+        )}
+        {favoritesAllValue && (
+          <button
+            type="button"
+            className={`${viewStyles.chip} ${favoritesOn ? viewStyles.chipOn : ''}`}
+            aria-pressed={favoritesOn}
+            onClick={() => changeFavorites(favoritesOn ? null : favoritesAllValue)}
+          >
+            Favorites
+          </button>
+        )}
+      </div>
+      <div className={viewStyles.toolbarEnd}>
+        {markReadOnScroll && articles.length > 0 && (
+          <button
+            type="button"
+            className={viewStyles.textBtn}
+            onClick={handleMarkAllRead}
+            disabled={markingAll || !unreadShowing}
+            title={activeFeedId ? 'Mark every story from this site as read' : 'Mark everything showing as read'}
+          >
+            {markingAll ? 'Marking…' : 'Mark all read'}
+          </button>
+        )}
+        {appearance.style === 'headlines' && (
+          <button
+            type="button"
+            className={`${viewStyles.textBtn} ${appearance.density === 'compact' ? viewStyles.textBtnOn : ''}`}
+            aria-pressed={appearance.density === 'compact'}
+            onClick={() => appearance.onChange({ feedDensity: appearance.density === 'compact' ? 'comfortable' : 'compact' })}
+          >
+            Compact density
+          </button>
+        )}
+      </div>
+    </div>
   );
 
   // What has landed since this page was drawn, and the only thing that puts it
@@ -1896,10 +1269,7 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
   //
   // Held back while the pill is up, because at that point they are two buttons
   // competing to be pressed and the pill is the better one: it already knows
-  // there is something to show, whereas this would go and look again first. The
-  // two are complementary rather than alternatives - the pill can only report
-  // what the background refresher has already collected, and this is what goes
-  // and asks the publishers when it has collected nothing.
+  // there is something to show, whereas this would go and look again first.
   const floatingRefresh = stale && newCount === 0 ? (
     <button
       className={styles.floatingRefresh}
@@ -1912,82 +1282,98 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     </button>
   ) : null;
 
-  if (loading) return (
-    <div className={styles.wrap}>
-      {controlBar}
-      <div className={styles.status}><span className={styles.spinner} /> Fetching feeds…</div>
-    </div>
+  // Favorite-ness from the site list, not the flag the article arrived with,
+  // which goes stale the moment a site is favorited after the page loaded.
+  const withFavorites = displayed.map(a =>
+    a.subscriptionId && favSiteIds.has(a.subscriptionId) !== (a.favorite === true)
+      ? { ...a, favorite: favSiteIds.has(a.subscriptionId) }
+      : a);
+
+  // The one kit every view draws with - see TodayViews. Rebuilt per render on
+  // purpose: the views are plain components over this render's truth, not
+  // memoized cards, and the facts here change with every read and save.
+  const kit: TodayKit = {
+    isNew: a => markReadOnScroll && !readIds.has(a.id),
+    isRead: a => readIds.has(a.id),
+    dimRead: appearance.dimRead,
+    showImages: appearance.showImages,
+    isSaved,
+    toggleSave: a => {
+      if (isSaved(a.link)) { if (onUnsaveArticle) handleUnsave(a); }
+      else handleSave(a);
+    },
+    onFollow: openLinkMarkRead,
+    openReader,
+    markRead: a => markRead([a.id]),
+    commentCount: link => commentCounts[link] ?? 0,
+    interest: a => ((a.favorite ? 1 : 0) + (favHits.has(a.id) ? 1 : 0)) as 0 | 1 | 2,
+    observe: markReadOnScroll ? observeCard : undefined,
+  };
+
+  // ── The welcome's picks ──
+  // One lead and three to follow, chosen off this page (utils/todayHighlights).
+  // The view below skips them, so nothing is drawn twice. Plain computation
+  // rather than a memo: this sits below no early return yet, but the rule for
+  // this file is that render arithmetic stays out of hooks.
+  //
+  // Chosen once per river and then held. Picking prefers unread stories, and
+  // scrolling past the welcome marks its stories read - so a fresh pick every
+  // render swapped the highlights out from under the reader, and dropped the
+  // old lead into the view below, as they scrolled. The picks stand until the
+  // river itself changes: a reload, a new scope, a filter. Only the ids are
+  // held, so the cards still draw this render's read and saved state.
+  const pickKey = [loadedAt, scope, activeCategory, favoritesOnly, unreadOnly].join('|');
+  if (highlightsRef.current.key !== pickKey || highlightsRef.current.lead === null) {
+    const h = pickHighlights(withFavorites, {
+      isFavorite: a => kit.interest(a) > 0,
+      isRead: a => readIds.has(a.id),
+    });
+    highlightsRef.current = { key: pickKey, lead: h.lead?.id ?? null, more: h.more.map(a => a.id) };
+  }
+  const byId = new Map(withFavorites.map(a => [a.id, a]));
+  const highlights = {
+    lead: highlightsRef.current.lead ? byId.get(highlightsRef.current.lead) ?? null : null,
+    more: highlightsRef.current.more.map(id => byId.get(id)).filter((a): a is FeedArticle => !!a),
+  };
+  const picked = new Set([highlights.lead, ...highlights.more].filter(Boolean).map(a => a!.id));
+  const river = withFavorites.filter(a => !picked.has(a.id));
+
+  const welcome = (
+    <TodayWelcome
+      name={greetingName}
+      chips={welcomeChips}
+      chip={favoritesValue}
+      onChip={changeFavorites}
+      lead={highlights.lead}
+      more={highlights.more}
+      kit={kit}
+      aside={welcomeAside}
+      switcher={styleNode}
+    />
   );
 
-  if (error) return (
-    <div className={styles.wrap}>
-      {controlBar}
-      <div className={styles.statusError}>{error}</div>
-    </div>
-  );
+  // Reader mode reads the river flat beside the pane, and the refs above see
+  // this render's truth.
+  savedKeysRef.current = savedKeys;
+  selIdRef.current = readerSelId;
+  dialogOpenRef.current = reading !== null;
+  const readerFlat = appearance.style === 'reader' ? river : [];
+  readerEntriesRef.current = readerFlat;
+  // The selection lands on the first unread when nothing was chosen - which
+  // is every arrival - and stays where the reader put it after that.
+  //
+  // The automatic pick is held once made. Recomputed every render, "the first
+  // unread" moved the moment that story became read - opening Discuss on it,
+  // or E - so the pane jumped to the next story under the reader's hands.
+  let effReaderSelId: string | null;
+  if (readerFlat.some(a => a.id === readerSelId)) effReaderSelId = readerSelId;
+  else if (readerFlat.some(a => a.id === autoSelRef.current)) effReaderSelId = autoSelRef.current;
+  else effReaderSelId = readerFlat.find(a => !readIds.has(a.id))?.id ?? readerFlat[0]?.id ?? null;
+  autoSelRef.current = effReaderSelId;
+  selIdRef.current = effReaderSelId;
 
-  // Following nothing and following feeds that haven't published are different
-  // problems: only the first one has an answer the user can act on. A fetch
-  // that failed is a third problem again - the pitch below would be telling
-  // someone with thirty sites that they follow none, and "Add feeds" is not
-  // the way out of it; trying again is.
-  if (subscriptions.length === 0) return (
-    <div className={styles.wrap}>
-      {controlBar}
-      <div className={styles.emptyPitch}>
-        {feedsFailed ? (
-          <>
-            <div className={styles.emptyTitle}>Your feeds didn't load</div>
-            <div className={styles.emptyText}>
-              The list of sites you follow couldn't be fetched. That's this
-              connection or this server — not your feeds going missing.
-            </div>
-            <button className={styles.emptyBtn} onClick={onRetryFeeds}>Try again</button>
-          </>
-        ) : (
-          <>
-            <div className={styles.emptyTitle}>Your feed is empty</div>
-            <div className={styles.emptyText}>
-              Follow a few sites and their new articles land here — no need to go
-              looking for them.
-            </div>
-            <button className={styles.emptyBtn} onClick={onManageFeeds}>Add feeds</button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-
-  if (articles.length === 0) return (
-    <div className={styles.wrap}>
-      {controlBar}
-      {/* Worth showing here above all: "nothing yet" plus a count of what has
-          since arrived is the one empty state with an answer in it. */}
-      {newBanner}
-      {floatingRefresh}
-      {activeFeedId ? (
-        <div className={styles.status} style={{ opacity: 0.45 }}>
-          Nothing from {siteOptions.find(o => o.value === activeFeedId)?.label ?? 'this site'} yet.{' '}
-          <button className={styles.inlineBtn} onClick={() => changeSite(null)}>Show all sites</button>
-        </div>
-      ) : activeFeedFolder ? (
-        <div className={styles.status} style={{ opacity: 0.45 }}>
-          Nothing in this category yet.{' '}
-          <button className={styles.inlineBtn} onClick={() => changeCategory(null)}>Show all feeds</button>
-        </div>
-      ) : (
-        <div className={styles.status} style={{ opacity: 0.45 }}>No articles yet - feeds refresh every 30 minutes.</div>
-      )}
-    </div>
-  );
-
-  const gridClass = appearance.style === 'headlines' ? styles.gridList
-    : appearance.style === 'mosaic' ? styles.gridMosaic
-    : styles.grid;
-
-  // In the page's flow, below the grid, exactly where it has always been:
-  // the sentinel and the manual button sit under the last card and the
-  // observer watches them against the window.
+  // In the page's flow, below the view: the sentinel and the manual button sit
+  // under the last card and the observer watches them against the window.
   const loadMoreBlock = hasMore ? (
     <>
       <div ref={sentinelRef} aria-hidden />
@@ -2009,317 +1395,90 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
     </>
   ) : null;
 
-  // Favorite-ness from the site list, not the flag the article arrived with,
-  // which goes stale the moment a site is favorited after the page loaded.
-  const withFavorites = displayed.map(a =>
-    a.subscriptionId && favSiteIds.has(a.subscriptionId) !== (a.favorite === true)
-      ? { ...a, favorite: favSiteIds.has(a.subscriptionId) }
-      : a);
-
-  // The edition's lead: one favorite's piece, given the full width at the head
-  // of the river the way the board's home leads with a single favorite rather
-  // than a band of them. The river below skips it, so it leads rather than
-  // repeats. Plain computation, not a memo: this sits below an early return, so
-  // a hook here would change the hook count between renders.
-  const heroArticle = withFavorites.find(a => a.favorite === true && !!a.imageUrl)
-    ?? withFavorites.find(a => !!a.imageUrl)
-    ?? withFavorites[0]
-    ?? null;
-  const riverFavorites = heroArticle ? withFavorites.filter(a => a.id !== heroArticle.id) : withFavorites;
-  // A couple of other pieces given the same full width further down the river,
-  // so the edition has more than one wide moment instead of a single hero and
-  // then rows. Plain computation, below the early return, for the same reason
-  // the hero is.
-  const featureIds = new Set(
-    riverFavorites
-      .filter(a => a.id !== heroArticle?.id && !!a.imageUrl)
-      .slice(0, 2)
-      .map(a => a.id),
+  const shell = (body: ReactNode) => (
+    <div className={styles.wrap}>
+      {welcome}
+      {toolbar}
+      {newBanner}
+      {floatingRefresh}
+      {body}
+    </div>
   );
 
-  // Reader mode reads the river flat - the pane wants one list beside it, not
-  // a day-divided grid - so the same entries feed both worlds and the refs
-  // above see this render's truth.
-  savedKeysRef.current = savedKeys;
-  selIdRef.current = readerSelId;
-  const readerFlat = appearance.style === 'reader' ? withFavorites : [];
-  readerEntriesRef.current = readerFlat;
-  // The selection lands on the first unread when nothing was chosen - which
-  // is every arrival - and stays where the reader put it after that.
-  const effReaderSelId = readerFlat.some(a => a.id === readerSelId)
-    ? readerSelId
-    : (readerFlat.find(a => markReadOnScroll && !readIds.has(a.id))?.id ?? readerFlat[0]?.id ?? null);
-  const selArticle = readerFlat.find(a => a.id === effReaderSelId) ?? null;
-
-  // The river cut into days. Each day is its own section with its own divider
-  // and its own grid, because dividers cannot live inside the grids: the cards
-  // layout flows through CSS columns, where an interleaved element would join
-  // whichever column happened to be shortest mid-list. Section-per-day keeps
-  // every layout intact - and reads better than it costs, because a day is a
-  // coherent block of the river anyway. The index rides along so the magazine
-  // variants keep their global rhythm rather than restarting per day.
-  const dayGroups = groupByDay(
-    riverFavorites.map((article, index) => ({ article, index })),
-    entry => entry.article.pubDate,
+  if (loading) return shell(
+    <div className={styles.status}><span className={styles.spinner} /> Fetching feeds…</div>,
   );
 
-  // ── Drawing the river in the chosen shape ──
-  // One factory for a full card wherever a full card belongs, one mapper that
-  // turns an entry into whatever this style puts in its place, and - under
-  // "group by source" - the runs of same-source stories that fold behind
-  // "N more from …". The Timeline style ignores all three: it draws bare rows
-  // on a rail, which is what makes it the calmest way through the day.
-  interface Entry { article: FeedArticle; index: number }
+  if (error) return shell(<div className={styles.statusError}>{error}</div>);
 
-  const cardNode = (a: FeedArticle, variant?: MagVariant) => (
-    <ArticleCard
-      article={a}
-      variant={variant}
-      isNew={markReadOnScroll && !readIds.has(a.id)}
-      read={readIds.has(a.id)}
-      images={appearance.showImages}
-      dimRead={appearance.dimRead}
-      saved={isSaved(a.link)}
-      cardRef={markReadOnScroll ? observeCard : undefined}
-      onSave={handleSave}
-      onUnsave={onUnsaveArticle ? handleUnsave : undefined}
-      readingFolders={readingFolders}
-      onCreateFolder={onCreateFolder}
-      commentCount={commentCounts[a.link] ?? 0}
-      saveCount={saveCounts[a.link] ?? 0}
-      onOpenReader={openReader}
-      onOpenLink={openLinkMarkRead}
-      onViewProfile={onViewProfile}
-      onOpenSite={onOpenSite}
-      onAsk={onAsk}
-      favHits={favHits.get(a.id)}
-      favoriteTags={favoriteTags}
-      onToggleFavoriteTag={onToggleFavoriteTag}
-      onToggleFavoriteSite={toggleFavoriteSite}
-    />
+  // Following nothing and following feeds that haven't published are different
+  // problems: only the first one has an answer the user can act on. A fetch
+  // that failed is a third problem again - the pitch below would be telling
+  // someone with thirty sites that they follow none, and "Add feeds" is not
+  // the way out of it; trying again is.
+  if (subscriptions.length === 0) return shell(
+    <div className={styles.emptyPitch}>
+      {feedsFailed ? (
+        <>
+          <div className={styles.emptyTitle}>Your feeds didn't load</div>
+          <div className={styles.emptyText}>
+            The list of sites you follow couldn't be fetched. That's this
+            connection or this server — not your feeds going missing.
+          </div>
+          <button className={styles.emptyBtn} onClick={onRetryFeeds}>Try again</button>
+        </>
+      ) : (
+        <>
+          <div className={styles.emptyTitle}>Your feed is empty</div>
+          <div className={styles.emptyText}>
+            Follow a few sites and their new articles land here — no need to go
+            looking for them.
+          </div>
+          <button className={styles.emptyBtn} onClick={onManageFeeds}>Add feeds</button>
+        </>
+      )}
+    </div>,
   );
 
-  const entryNode = (e: Entry) => {
-    if (appearance.style === 'mosaic') {
-      return (
-        <MosaicTile
-          key={e.article.id}
-          article={e.article}
-          showImages={appearance.showImages}
-          isNew={markReadOnScroll && !readIds.has(e.article.id)}
-          dimmed={appearance.dimRead && readIds.has(e.article.id)}
-          onOpen={() => openLinkMarkRead(e.article)}
-        />
-      );
-    }
-    if (appearance.style === 'headlines') {
-      return (
-        <SwipeSaveRow key={e.article.id} onSave={() => handleSave(e.article)}>
-          {cardNode(e.article)}
-        </SwipeSaveRow>
-      );
-    }
-    return <Fragment key={e.article.id}>{cardNode(e.article, featureIds.has(e.article.id) ? 'feature' : undefined)}</Fragment>;
-  };
-
-  // A day's entries as nodes, folding same-source runs when asked to.
-  const runNodes = (entries: Entry[]) => {
-    if (!appearance.groupSource) return entries.map(entryNode);
-    return clusterAdjacentRuns(entries, e => e.article.subscriptionId ?? null, e => e.article.id)
-      .flatMap(run => {
-        const [head, ...rest] = run.items;
-        if (!run.foldable) return run.items.map(entryNode);
-        const expanded = expandedClusters.has(run.key);
-        const name = head.article.source || 'this source';
-        return [
-          entryNode(head),
-          <button
-            key={`cluster-${run.key}`}
-            type="button"
-            className={`${styles.clusterBar} ${expanded ? styles.clusterOpen : ''}`}
-            aria-expanded={expanded}
-            onClick={() => toggleCluster(run.key)}
-          >
-            <span>{rest.length} more from {name}</span>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </button>,
-          ...(expanded ? rest.map(entryNode) : []),
-        ];
-      });
-  };
-
-  // The Timeline's inside of a day: bands in the order the river first meets
-  // them (newest-first means evening surfaces before morning within any day),
-  // each band a quiet label over its rows on the rail.
-  const timelineBands = (entries: Entry[]) => {
-    const order: TimeBand[] = [];
-    const buckets = new Map<TimeBand, Entry[]>();
-    const later: Entry[] = [];
-    for (const e of entries) {
-      const band = timeBandOf(e.article.pubDate);
-      if (!band) { later.push(e); continue; }
-      let bucket = buckets.get(band);
-      if (!bucket) { bucket = []; buckets.set(band, bucket); order.push(band); }
-      bucket.push(e);
-    }
-    const bands = order.map(band => (
-      <div key={band} className={styles.tlBand}>
-        <div className={styles.tlBandLabel}>{TIME_BAND_LABEL[band]}</div>
-        <ul className={styles.tlList}>
-          {buckets.get(band)!.map(e => {
-            const a = e.article;
-            const read = readIds.has(a.id);
-            return (
-              <li key={a.id} className={`${styles.tlItem} ${appearance.dimRead && read ? styles.tlDim : ''}`}>
-                <span className={styles.tlDot} aria-hidden />
-                <div className={styles.tlBody}>
-                  <a
-                    className={styles.tlTitle}
-                    href={a.link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => openLinkMarkRead(a)}
-                  >
-                    {a.title}
-                  </a>
-                  <div className={styles.tlMeta}>
-                    {[
-                      a.source,
-                      a.pubDate ? relativeDate(a.pubDate) : null,
-                      a.readTime != null ? `${a.readTime === 1 ? '1 min' : `${a.readTime} min`} read` : null,
-                    ].filter(Boolean).join(' · ')}
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+  if (articles.length === 0) return shell(
+    activeFeedId ? (
+      <div className={styles.status} style={{ opacity: 0.45 }}>
+        Nothing from {(() => { const sub = subscriptions.find(s => s.id === activeFeedId); return sub ? siteName(sub) : 'this site'; })()} yet.{' '}
+        <button className={styles.inlineBtn} onClick={() => changeFavorites(null)}>Show everything</button>
       </div>
-    ));
-    if (later.length > 0) {
-      bands.push(
-        <div key="undated" className={styles.tlBand}>
-          <div className={styles.tlBandLabel}>Earlier</div>
-          <ul className={styles.tlList}>
-            {later.map(e => (
-              <li key={e.article.id} className={styles.tlItem}>
-                <span className={styles.tlDot} aria-hidden />
-                <div className={styles.tlBody}>
-                  <a
-                    className={styles.tlTitle}
-                    href={e.article.link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => openLinkMarkRead(e.article)}
-                  >
-                    {e.article.title}
-                  </a>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>,
-      );
-    }
-    return bands;
-  };
+    ) : (
+      <div className={styles.status} style={{ opacity: 0.45 }}>No articles yet - feeds refresh every 30 minutes.</div>
+    ),
+  );
 
   return (
-    <div className={`${styles.wrap} ${appearance.density === 'compact' ? styles.dense : ''}`}>
-      {controlBar}
+    <div className={styles.wrap}>
+      {welcome}
+      {toolbar}
       {newBanner}
       {floatingRefresh}
 
-      {/* The edition's lead: one favorite's piece at full width above the
-          river. Mosaic and reader have their own shapes for the top of a page,
-          so the lead stands down there. */}
-      {heroArticle && appearance.style !== 'reader' && appearance.style !== 'mosaic' && (
-        <div className={styles.heroLead}>
-          {cardNode(heroArticle, 'feature')}
-        </div>
-      )}
-
-      {displayed.length === 0 && (
+      {displayed.length === 0 ? (
         <div className={styles.status} style={{ opacity: 0.45 }}>
           {unreadOnly ? 'Nothing unread here - everything on this page has been read.'
             : 'No articles match these filters.'}
         </div>
-      )}
-      {appearance.style === 'reader' ? (
-        wideLayout ? (
-          <div className={styles.rdGrid}>
-            <div className={styles.rdList}>
-              {readerFlat.map(a => {
-                const read = readIds.has(a.id);
-                const on = a.id === effReaderSelId;
-                return (
-                  <button
-                    key={a.id}
-                    type="button"
-                    data-rd={a.id}
-                    aria-current={on ? 'true' : undefined}
-                    className={`${styles.rdRow} ${on ? styles.rdRowOn : ''} ${appearance.dimRead && read ? styles.tlDim : ''}`}
-                    onClick={() => { setReaderSelId(a.id); markRead([a.id]); }}
-                  >
-                    <span className={styles.rdMetaLine}>
-                      <span className={styles.hSource}>
-                        <img className={styles.hFav} src={faviconUrl(a.link)} alt="" loading="lazy"
-                          onError={e => { e.currentTarget.style.visibility = 'hidden'; }} />
-                        {a.source}
-                      </span>
-                      <span>{a.pubDate ? relativeDate(a.pubDate) : ''}</span>
-                    </span>
-                    <span className={styles.rdTitle}>{a.title}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <ReaderPane
-              article={selArticle}
-              saved={selArticle ? isSaved(selArticle.link) : false}
-              onToggleSave={() => { if (selArticle) readerActionsRef.current.toggleSave(selArticle); }}
-              onOpenOriginal={() => { if (selArticle) readerActionsRef.current.openOriginal(selArticle); }}
-              onDiscuss={() => { if (selArticle) openReader(selArticle); }}
-            />
-          </div>
+      ) : river.length > 0 && (
+        appearance.style === 'reader' ? (
+          <ReaderView
+            items={readerFlat}
+            kit={kit}
+            wide={wideLayout}
+            selectedId={effReaderSelId}
+            onSelect={a => { setReaderSelId(a.id); markRead([a.id]); }}
+          />
+        ) : appearance.style === 'headlines' ? (
+          <HeadlinesView items={river} kit={kit} wide={wideLayout} compact={appearance.density === 'compact'} />
+        ) : appearance.style === 'paper' ? (
+          <PaperView items={river} kit={kit} />
         ) : (
-          // No pane to deserve: the same river as bare rows on the rail, which
-          // is what Reader degrades to on a narrow screen.
-          <div className={styles.timeline}>
-            {timelineBands(withFavorites.map((article, index) => ({ article, index })))}
-          </div>
+          <MosaicView items={river} kit={kit} />
         )
-      ) : appearance.style === 'paper' && wideLayout ? (
-        <PaperEdition
-          articles={withFavorites}
-          onOpen={openLinkMarkRead}
-          isRead={a => readIds.has(a.id)}
-          dimRead={appearance.dimRead}
-        />
-      ) : (
-        dayGroups.map(group => (
-          <section key={group.key} className={styles.daySection}>
-            <h2 className={styles.dayLabel}>{group.label}</h2>
-            {appearance.style === 'timeline' ? (
-              <div className={styles.timeline}>{timelineBands(group.items)}</div>
-            ) : appearance.style === 'headlines' && wideLayout ? (
-              <HeadlineTable
-                items={group.items.map(e => e.article)}
-                isNew={a => markReadOnScroll && !readIds.has(a.id)}
-                isRead={a => readIds.has(a.id)}
-                dimRead={appearance.dimRead}
-                isSaved={isSaved}
-                onSave={handleSave}
-                onUnsave={onUnsaveArticle ? handleUnsave : undefined}
-                onOpen={openLinkMarkRead}
-              />
-            ) : (
-              <div className={gridClass}>{runNodes(group.items)}</div>
-            )}
-          </section>
-        ))
       )}
       {loadMoreBlock}
 
@@ -2338,17 +1497,6 @@ function FeedPanel({ feedFolders, subscriptions, onManageFeeds, onSaveArticle, s
           )}
         </div>
       )}
-
-      <FeedStyleSheet
-        open={showStylePicker}
-        onClose={() => setShowStylePicker(false)}
-        style={appearance.style}
-        density={appearance.density}
-        showImages={appearance.showImages}
-        dimRead={appearance.dimRead}
-        groupSource={appearance.groupSource}
-        onChange={appearance.onChange}
-      />
 
       {reading && (
         <ArticleDetailModal

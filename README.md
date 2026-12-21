@@ -13,7 +13,7 @@ README is for running your own instance.
 
 ![Newt signed in: favorite sites as tiles with unread counts and folders in the sidebar, the reading list banner, "New from your favorites", and the feed as cards below its filter bar](client/public/shots/hero.png)
 
-Current release: **v2.4.0**. [CHANGELOG.md](CHANGELOG.md) has the release notes,
+Current release: **v2.5.0**. [CHANGELOG.md](CHANGELOG.md) has the release notes,
 newest first, and is where the reasoning behind each change lives.
 
 ## Features
@@ -41,45 +41,50 @@ again whenever you want to leave.
 ### Favorites
 
 Star the sites that matter and they become tiles across the top of the
-sidebar. **Today** opens with **New from your favorites**, their latest in a
-band of large cards, and in the feed their articles get more room and a gold
-byline. The filter bar's **★ Favorites** group narrows the feed to one favorite
-site or to all of them, and holds your favorite tags beneath them: star a tag
-to have matching articles flagged in the feed and the reading list. Tags match
-by whole word, so "Apple" catches "Apple News" and "apple-tv" but not
-"Snapple".
+sidebar. On **Today** they are the chips under the greeting, each with its
+unread count, beside your favorite tags: press one to narrow the whole page to
+that site or tag. Star a tag (Settings → Reading) to have matching articles
+flagged and given more room. Tags match by whole word, so "Apple" catches
+"Apple News" and "apple-tv" but not "Snapple".
 
-### The feed
+### Today
 
 One combined river of everything you follow, newest first, never ranked.
-Filter it by favorites, folder, site or topic.
 
-Duplicates are folded, so one story that reaches you through two subscriptions
-is one card. Nothing is inserted into the page while you are reading it: new
-arrivals show up as a pill you can take or ignore.
+**It opens on a welcome**: the date, a greeting, your favorites as chips, one
+story to lead (a favorite with a picture when there is one) and three to follow
+it, with your reading list's rail beside them on a wide screen - how much is
+saved, what is up next, what cleanup would name. The picks hold still while
+you scroll, and the view underneath never repeats them.
 
-**Every control is one bar, and it sticks under the shell bar for as long as the
-feed is on screen**: Unread and the filters at one end, Mark all read, Manage
-sites and the layout switch at the other. It never wraps to a second line: as it
-narrows, the filter chips fold into a Filters menu and the actions into a ⋯ menu,
-labels intact. Favorites, Folder and Site narrow the query itself, so the unread count and
-"Load more · N remaining" are counted against whatever you have narrowed to;
-Topic sifts the page you are holding.
+**Four views, the same on every screen**, switched from the control under the
+greeting:
 
-**Three layouts.** List is a 26px table : title, source, pills and date as real
-columns that line up down the page, about twenty-six articles to a screen. Cards
-is a dense grid, magazine a wider one with feature cards spanning two tracks.
-Both grids draw an article's cover art when it has one. Unread is a 3px accent
-bar in the gutter rather than a tinted card, which is what stays legible at list
-heights. On a phone, where both grids collapse to a single column, magazine
-turns into a pager instead: one card to a screen with the edges of the cards
-above and below peeking past it, and a swipe that advances exactly one card. A
-focused view of the river rather than an endless one - Cards keeps scrolling
-freely for when a column is what you want.
+- **Mosaic** - cards of different sizes packed into columns. Favorite sites and
+  favorite tags get wide cards, two columns or three, so what you are likelier
+  to care about takes more of the page; the rest show their picture or their
+  lead by what they carry. Two columns on a phone.
+- **Reader** - email-style: the list on the left, the story on the right with
+  its full text when Newt has it, Open original, Save and Discuss. J and K move
+  through the list, E marks read and moves on, S saves, O opens the original.
+  On a phone a row opens Newt's reader.
+- **Headlines** - a real table: source, headline, topic, length, age, with an
+  unread dot and a compact density. On a phone, rows you swipe right to save.
+- **Paper** - "The newt evening edition": a lead with art and two stories under
+  it, a Latest column, numbered Quick reads, a comic in the corner when your
+  feeds carry one, and the rest of the page below the fold.
 
-Each card carries a **Save** pill that says how many *people* have kept the
-article, a comment count, and a caret with Ask, Repost and Share behind it.
-Share copies this instance's page for the piece,
+Above every view: **All**, **Unread** and **Favorites**, and Mark all read,
+which marks only what the filter is showing. Every headline opens the
+publisher in a new tab; the comment glyph opens Newt's reader, where the
+conversation is. Show images and Dim read articles are in Settings →
+Appearance. Duplicates are folded, so one story that reaches you through two
+subscriptions is one card, and nothing is inserted into the page while you are
+reading it: new arrivals show up as a pill you can take or ignore.
+
+Newt's reader, behind the comment glyph, has the rest: the **Save** button with
+its shelves, how many *people* have kept the article, the conversation, and Ask,
+Repost and Share. Share copies this instance's page for the piece,
 `newt.page/s/www.example.com/2026/sep/05/the-headline` — which is a link somebody
 can read before opening, and which lands where the conversation is rather than at
 the bare source.
@@ -130,9 +135,9 @@ a page of its own (`/reading`) that asks **how long you have**: pick 5, 15 or
 30 minutes and it packs a queue to fit, then holds that queue still while you
 work through it - "1 of 4 done", a card for the one in front of you (tap to
 read, swipe right for done, left to remove, or press E / X / C / S / Enter on a
-keyboard) and a finish line when the last one lands. Articles open in Newt's
-own reader with the conversation underneath and a Done press at the foot; "Keep
-reading" is a plain link to the publisher, since most sites refuse to be framed.
+keyboard) and a finish line when the last one lands. The card opens the article
+at the publisher in a new tab; Comment opens Newt's own reader, with the
+conversation and a Done press at the foot.
 Finished pieces go to the Library, which is organized with shelves of your own.
 Folders contain, tags describe, and the two are deliberately separate systems.
 
@@ -481,8 +486,8 @@ npm run test --workspace=server
 
 npm run check:html                # server-rendered pages parse and stay in shape
 node scripts/check-css.mjs        # orphaned custom properties and contrast
-node scripts/measure-filter-bar.mjs   # sweeps the feed's control bar across
-                                      # eighteen widths, failing on a wrap or an
+node scripts/measure-filter-bar.mjs   # sweeps the search page's filter bar
+                                      # across widths, failing on a wrap or an
                                       # overflow; --filtered sweeps with two
                                       # active filter pills showing
 ```
