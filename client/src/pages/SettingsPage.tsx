@@ -879,6 +879,36 @@ export default function SettingsPage({
                   </div>
                 </div>
 
+                {/* Today's two drawing switches. They lived in the feed's "How
+                    should it read?" sheet until v2.5.0 settled Today on four
+                    views and the sheet went; they are about how things look,
+                    so they live here now. */}
+                <div className={styles.sectionBlock} data-setting="feed-images">
+                  <div className={styles.row}>
+                    <div>
+                      <div className={styles.rowLabel}>Show images</div>
+                      <div className={styles.rowHint}>Draw the stories' pictures on Today. Off keeps every view to words.</div>
+                    </div>
+                    <Toggle
+                      checked={settings.feedShowImages !== false}
+                      onChange={v => onUpdate({ feedShowImages: v })}
+                    />
+                  </div>
+                </div>
+
+                <div className={styles.sectionBlock} data-setting="feed-dim-read">
+                  <div className={styles.row}>
+                    <div>
+                      <div className={styles.rowLabel}>Dim read articles</div>
+                      <div className={styles.rowHint}>Fade what you have already read, so the new stands out.</div>
+                    </div>
+                    <Toggle
+                      checked={settings.feedDimRead !== false}
+                      onChange={v => onUpdate({ feedDimRead: v })}
+                    />
+                  </div>
+                </div>
+
                 <div className={styles.sectionBlock} data-setting="background">
                   <div className={styles.blockTitle}>Background</div>
                   <div className={styles.gradientGrid}>

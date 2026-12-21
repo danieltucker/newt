@@ -29,15 +29,17 @@ export interface UserSettings {
   backgroundGradient?: 'none' | 'aurora' | 'dusk' | 'ocean' | 'midnight' | 'rose';
   rssLayout?: 'list' | 'cards' | 'magazine';
   // ── Pond feed styles ──
-  // How the Today feed draws itself, per the redesign board: four shapes the
-  // reader picks once and keeps. Absent means the legacy rssLayout above
-  // decides (the client resolves it - see utils/feedStyle); it is written
-  // from then on whenever the style changes.
+  // How the Today feed draws itself: since v2.5.0 one of four views (mosaic,
+  // reader, headlines, paper), picked once and kept. Absent means the legacy
+  // rssLayout above decides (the client resolves it - see utils/feedStyle);
+  // 'cards' and 'timeline' are retired names older clients wrote, which the
+  // client maps onto the four.
   feedStyle?: 'cards' | 'headlines' | 'mosaic' | 'timeline' | 'reader' | 'paper';
   feedDensity?: 'comfortable' | 'compact';
-  // The picker's three switches. Images and read-dimming default on; grouping
-  // a run of one source into "N more from…" defaults off, because collapsing
-  // things is something a reader asks for, not something imposed on them.
+  // Images and read-dimming default on (Settings > Appearance since v2.5.0).
+  // feedGroupSource was the retired style sheet's "group by source"; it is
+  // still accepted so an older client's write does not fail, and read by
+  // nothing.
   feedShowImages?: boolean;
   feedDimRead?: boolean;
   feedGroupSource?: boolean;

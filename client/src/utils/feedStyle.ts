@@ -1,78 +1,71 @@
 /**
- * The feed's four shapes, and how an old preference becomes one of them.
+ * Today's four views, and how any older preference becomes one of them.
  *
- * The redesign board gave Today four styles - Cards, Headlines, Mosaic,
- * Timeline - chosen once per reader and kept. The app had three layouts with
- * different names ('list', 'cards', 'magazine') stored in every account that
- * ever touched the setting. This file is the seam between the two vocabularies:
- * a resolver that maps whatever is stored onto a style, and the catalogue the
- * switcher and the picker draw their options from.
+ * v2.5.0 settled Today on four shapes - Mosaic, Reader, Headlines, Paper - the
+ * same four on every screen. Before that one setting carried six (the phone
+ * board's Cards / Headlines / Mosaic / Timeline beside the desktop board's
+ * Reader and Paper), each device quietly drawing some of them as others, so
+ * the switcher offered six icons whose meaning depended on the width of the
+ * window. Four, everywhere, is the cleanup.
  *
- * It stays pure and separate for the same reason feedDay does: the mapping is
- * a rule with edge cases (what does a saved 'magazine' become?), and rules are
+ * Accounts still hold every value any version ever wrote, under two keys
+ * ('rssLayout' from v1, 'feedStyle' from v2.2). This file is the seam: a
+ * resolver that maps whatever is stored onto one of the four, and the
+ * catalogue the switcher draws its options from. It stays pure for the same
+ * reason feedDay does - the mapping is a rule with edge cases, and rules are
  * what gets tested without a DOM.
  */
 
-export type FeedStyle = 'cards' | 'headlines' | 'mosaic' | 'timeline' | 'reader' | 'paper';
+export type FeedStyle = 'mosaic' | 'reader' | 'headlines' | 'paper';
 
-// The first four are the board's mobile set; Reader and Paper are its desktop
-// set. One setting carries all six - a phone renders Reader as a plain list
-// and Paper as Cards (see FeedPanel's width branches), so a preference never
-// dies on the device that did not choose it.
-export const FEED_STYLES: readonly FeedStyle[] = ['cards', 'headlines', 'mosaic', 'timeline', 'reader', 'paper'];
+/** The switcher's order, which is the board's. */
+export const FEED_STYLES: readonly FeedStyle[] = ['mosaic', 'reader', 'headlines', 'paper'];
 
-/**
- * What each style promises, in the picker's own words - name and caption come
- * straight off the board so the sheet says what the designer said. The two
- * desktop shapes' captions are ours: the board showed them, never described
- * them.
- */
 export const FEED_STYLE_META: Record<FeedStyle, { name: string; caption: string }> = {
-  cards: { name: 'Cards', caption: 'Big, calm, visual' },
-  headlines: { name: 'Headlines', caption: 'Fastest to scan' },
-  mosaic: { name: 'Mosaic', caption: 'Two columns' },
-  timeline: { name: 'Timeline', caption: 'By time of day' },
+  mosaic: { name: 'Mosaic', caption: 'Cards sized by interest' },
   reader: { name: 'Reader', caption: 'List beside the story' },
+  headlines: { name: 'Headlines', caption: 'Fastest to scan' },
   paper: { name: 'Paper', caption: 'One front page' },
 };
 
 /** A setting blob's worth of ambiguity, resolved. */
 export interface FeedStyleInput {
-  /** The new key, if the reader has ever picked a style. */
+  /** The v2 key, if the reader has ever picked a style. */
   feedStyle?: string | null;
-  /** The legacy key, for readers who have not. */
+  /** The v1 key, for readers who have not. */
   rssLayout?: string | null;
 }
 
 /**
- * Resolve to a style. The new key wins whenever it holds a known value - it
- * was written by a deliberate pick. Otherwise the legacy layout translates:
+ * Resolve to one of the four. Every retired value lands on its nearest
+ * survivor, by what the reader was choosing it for:
  *
- *   list     -> headlines  both are rows of text, fastest to scan
- *   cards    -> cards      unchanged in all but name
- *   magazine -> cards      the editorial grid was the calm default the board
- *                          replaced Cards with; mosaicing someone's magazine
- *                          would swap their pictures in unasked
+ *   cards, magazine  -> mosaic     pictures and words, card by card
+ *   list, timeline   -> headlines  rows of text, fastest to scan
  *
- * Anything unrecognised falls back to cards - the default shape, and the one
- * that degrades most gracefully when a story has no image.
+ * The v2 key wins over the v1 key whenever it holds anything recognisable,
+ * retired names included: it was written by a deliberate pick, and the pick
+ * still means something even if its exact shape is gone. Anything else falls
+ * back to Mosaic, the default.
  */
 export function resolveFeedStyle(input: FeedStyleInput): FeedStyle {
-  if (input.feedStyle && (FEED_STYLES as readonly string[]).includes(input.feedStyle)) {
-    return input.feedStyle as FeedStyle;
-  }
-  switch (input.rssLayout) {
-    case 'headlines':
-    case 'list':
-      return 'headlines';
+  return translate(input.feedStyle) ?? translate(input.rssLayout) ?? 'mosaic';
+}
+
+function translate(value: string | null | undefined): FeedStyle | null {
+  switch (value) {
     case 'mosaic':
-    case 'timeline':
-      // Tolerated for half-finished writes from a newer client hitting an
-      // older bundle; they mean themselves.
-      return input.rssLayout;
+    case 'reader':
+    case 'headlines':
+    case 'paper':
+      return value;
     case 'cards':
     case 'magazine':
+      return 'mosaic';
+    case 'list':
+    case 'timeline':
+      return 'headlines';
     default:
-      return 'cards';
+      return null;
   }
 }

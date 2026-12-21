@@ -31,7 +31,6 @@ import ArticleDetailModal from '../components/ArticleDetailModal';
 import NewtButton from '../components/NewtButton';
 import PondTabBar, { type PondTabId } from '../components/PondTabBar';
 import { READING_PATH } from '../utils/readingUrl';
-import FeedMasthead from '../components/FeedMasthead';
 import ProfilePage from './ProfilePage';
 import BlogPostPage from './BlogPostPage';
 import MyBlogPage from './MyBlogPage';
@@ -264,18 +263,17 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // includes every notes autosave landing (see the note on favoriteTags above).
   // A memoized child only skips when every prop is referentially equal.
   const handleManageFeeds = useCallback(() => setShowFeedManager(true), []);
-  // The river's chosen shape, resolved once: the picker's keys when a reader
-  // has picked, the legacy rssLayout translated until then (see utils/
-  // feedStyle). One bundle so the panel and the sheet can't disagree about
-  // what is on.
+  // Today's view, resolved once: the v2 key when a reader has picked, the
+  // legacy rssLayout translated until then, every retired name mapped onto one
+  // of the four (see utils/feedStyle). One bundle so the top bar's switcher
+  // and the panel can't disagree about what is on.
   const feedAppearance = useMemo<FeedAppearance>(() => ({
     style: resolveFeedStyle({ feedStyle: settings.feedStyle, rssLayout: settings.rssLayout }),
     density: settings.feedDensity ?? 'comfortable',
     showImages: settings.feedShowImages !== false,
     dimRead: settings.feedDimRead !== false,
-    groupSource: settings.feedGroupSource === true,
     onChange: patch => { void updateSetting(patch); },
-  }), [settings.feedStyle, settings.rssLayout, settings.feedDensity, settings.feedShowImages, settings.feedDimRead, settings.feedGroupSource, updateSetting]);
+  }), [settings.feedStyle, settings.rssLayout, settings.feedDensity, settings.feedShowImages, settings.feedDimRead, updateSetting]);
   const handleReadingLayoutChange = useCallback(
     (l: 'list' | 'cards' | 'magazine') => { void updateSetting({ readingListLayout: l }); },
     [updateSetting],
@@ -340,6 +338,18 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
       cleanupCount: staleCandidates(pileItems).length,
     };
   }, [pileItems]);
+  // The rail beside Today's welcome, built once per change of the pile: the
+  // panel is memoized, and a fresh element every shell render would defeat it.
+  const todayRail = useMemo(() => (
+    <TodayPileRail
+      count={pileCount}
+      minutesLabel={pileRail.minutesLabel}
+      underFive={pileRail.underFive}
+      upNext={pileRail.upNext}
+      cleanupCount={pileRail.cleanupCount}
+      onOpenRoom={() => navigate(READING_PATH)}
+    />
+  ), [pileCount, pileRail, navigate]);
   // Shelves, so an article filed from the reading list can be dropped straight
   // onto one without a detour through the Library.
   const { folders: readingFolders, createFolder: createReadingFolder, upsertFolder: upsertReadingFolder, reloadFolders } = useReadingFolders(accessToken);
@@ -1413,14 +1423,11 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 the whole account's, and the panel handles its own empty state
                 (which is the one that offers to fix it). */}
             {rssOn && (
-              <div className={styles.feedWithRail}>
-              <div className={styles.feedCol}>
-                {/* The feed's face: date, greeting, and the progress rule that
-                    stays pinned under the shell bar while the river scrolls. */}
-                <FeedMasthead name={profile?.firstName ?? null} />
+                // The welcome (greeting, favorite chips, highlights and the
+                // reading list's rail beside them) is the panel's own top: its
+                // chips filter the river the panel owns.
                 <FeedPanel
-                  onAsk={openAsk}
-                feedFolders={feedFolders}
+                onAsk={openAsk}
                 subscriptions={subscriptions}
                 onManageFeeds={handleManageFeeds}
                 savedKeys={savedArticleKeys}
@@ -1437,27 +1444,12 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 onUnreadCountsChange={applyUnreadCounts}
                 commentPrefs={commentPrefs}
                 onViewProfile={onViewProfile}
-                onOpenSite={goSite}
                 favoriteTags={favoriteTags}
-                onToggleFavoriteTag={handleToggleFavoriteTag}
-                onToggleFavoriteSite={setFavorite}
-                onOpenNotes={openNotes}
-                  onOpenReadingList={() => navigate(READING_PATH)}
-                  readingCount={pileCount}
+                onOpenReadingList={() => navigate(READING_PATH)}
+                readingCount={pileCount}
+                greetingName={profile?.firstName ?? null}
+                welcomeAside={todayRail}
               />
-              </div>
-
-              {/* §4.1's right rail: the pile at a glance beside the river.
-                  Hidden by the grid below 1000px; every press opens the room. */}
-              <TodayPileRail
-                count={pileCount}
-                minutesLabel={pileRail.minutesLabel}
-                underFive={pileRail.underFive}
-                upNext={pileRail.upNext}
-                cleanupCount={pileRail.cleanupCount}
-                onOpenRoom={() => navigate(READING_PATH)}
-              />
-              </div>
             )}
           </div>
         )}

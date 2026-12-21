@@ -215,28 +215,3 @@
     gap: 20px;
   }
 }
-
-/* ── The feed's column and its rail (§4.1) ──
-   The river keeps every pixel it has below 1000px; at desktop widths the board's
-   right-hand column joins it - three cards' worth of pile at a glance, sticky
-   under the shell bar so it stays reachable down the whole feed. */
-.feedWithRail {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-}
-
-.feedCol { min-width: 0; }
-
-@media (min-width: 1000px) {
-  .feedWithRail {
-    grid-template-columns: minmax(0, 1fr) 300px;
-    gap: 32px;
-    align-items: start;
-  }
-
-  .feedWithRail > aside {
-    position: sticky;
-    top: calc(var(--shellbar-h, 56px) + 20px);
-  }
-}

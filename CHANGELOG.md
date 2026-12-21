@@ -2,6 +2,86 @@
 
 Notable changes to Newt, newest first.
 
+## v2.5.0 - Today has four views, a welcome, and nothing that changes shape behind your back
+
+**2026-12-20**
+
+**Four views, the same four everywhere.** Today's switcher had grown to six
+icons - the phone board's Cards, Headlines, Mosaic and Timeline beside the
+desktop board's Reader and Paper - stored in one setting and quietly redrawn as
+one another depending on the width of the window: Reader became a timeline on a
+phone, Paper became Cards, and a "Reading style" sheet beside them changed the
+density, the pictures and the grouping on top. It is four now - Mosaic, Reader,
+Headlines and Paper - on every screen, picked from a labeled switch under the
+greeting (icons alone on a phone). It stays out of the shell's top bar on
+purpose: the bar is the same chrome on every page, and a switch for Today's
+views has no business over a profile or a post. A preference saved by an older version
+lands on its nearest survivor: Cards and the old magazine become Mosaic, List
+and Timeline become Headlines (`utils/feedStyle.ts`, tested).
+
+**Mosaic sizes cards by interest.** Cards of different sizes, packed into two
+to four columns by width. A story from a favorite site or matching a favorite
+tag gets a wide card - two columns, three when it is both - spaced out so a
+favorites-only page is still a mixture rather than a stack of slabs; the rest
+show their picture or their lead by what they carry. The sizing is
+`utils/mosaicLayout.ts`, tested; the packing is a grid of 4px rows each card
+is measured into, which is how a card can both span columns and sit in a
+masonry.
+
+**Reader is email-style.** The list on the left - source, age, headline, an
+ember edge on the one you are reading - and the story on the right: its tags,
+the headline, Open original, Save and Discuss, and the full text when Newt has
+it. J and K walk the list, E marks the story read and moves on, S saves, O
+opens the original; the keys stand down while Newt's reader is open over the
+page, and Enter on a focused button is that button's. The story the view
+opens on (the first unread) holds once picked, rather than jumping to the
+next unread the moment Discuss or E marks it read. On a phone a row opens
+Newt's reader instead.
+
+**Headlines is a table, Paper a front page.** Headlines is one table - unread
+dot, source, headline, topic, length, age, comment and save - with a Compact
+density switch; on a phone it is rows you swipe right to save. Paper is "The
+newt evening edition": a lead with art and two stories under it, a Latest
+column, numbered Quick reads, a comic in the corner when your feeds tag one,
+and everything else below the fold so nothing loaded is out of reach
+(`utils/edition.ts`). In every view the headline is an ordinary link to the
+publisher and the comment glyph opens Newt's reader.
+
+**Today opens on a welcome.** The date, a greeting, your favorite sites (with
+their unread counts) and tags as chips, one story to lead and three to follow,
+and the reading list's rail beside them, starting level with the lead. The
+chips filter the whole page, not just the welcome. The lead prefers a favorite
+with a picture (`utils/todayHighlights.ts`); the three under it prefer unread
+stories but fill from read ones when the unread run short, so a mostly-read
+page still has a welcome rather than a lone card. The picks hold for the life
+of the page: picking prefers unread stories and scrolling past the welcome
+marks them read, so an earlier draft swapped the highlights out mid-scroll and
+dropped the old lead into the view below. The view never repeats a pick.
+
+**Every view loads a bigger page.** The page-size setting was scaled for the
+list only; now Headlines and Paper take three times it and Mosaic and Reader
+twice, because the welcome takes four stories off the top and a page of ten
+filled half a Mosaic.
+
+**One toolbar instead of the filter bar.** All, Unread and Favorites, then
+Mark all read. The folder, site and topic menus went with the bar: the
+favorites are the chips, a folder's sites are in the rail, and a site's page
+is one press away. Unread now survives switching Favorites on or off rather
+than quietly resetting. Mark all read was marking the whole feed while
+Favorites was on - the server took the scope and the client never sent it -
+and under a favorite tag it now marks what the filter shows, since a tag is
+sifted in the browser and the server has no scope that says it.
+
+**Show images and Dim read articles moved to Settings → Appearance** with the
+sheet gone; "group by source" went with it. The old cards, timeline and day
+dividers left Today, and so did their utilities (`feedDay`, `feedCluster`,
+`feedSort`), the style sheet, the separate masthead and two components nothing
+had drawn for a while (`FavoritesBand`, `FavoritesControl`). The Reader pane's
+one HTML sink - server-sanitized article content, the same the reader shows -
+moved from `FeedPanel.tsx` to `TodayViews.tsx`, and `check-security`'s
+allowlist moved with it. `measure-filter-bar.mjs` now measures the bar where it
+still lives, on the search page.
+
 ## v2.4.0 - The reading list asks how long you have, and keeps its word
 
 **2026-12-20**
