@@ -70,6 +70,13 @@ export interface UserSettings {
   aiFeedSearch?: boolean;
   // Show the estimated price of each answer underneath it.
   aiShowCost?: boolean;
+  // ── Appearance (v2.7.0) ──
+  // The accent the app wears in place of fern; Today's text size; and the
+  // app's own reduce-motion switch, which adds to the system's rather than
+  // replacing it (see client utils/appearance).
+  accent?: 'fern' | 'ember' | 'mono';
+  textSize?: 's' | 'm' | 'l';
+  reduceMotion?: boolean;
   rssFeedUrls: string[];
 }
 
@@ -138,14 +145,30 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
 // is not a state worth being able to reach.
 const NOTE_KEYS = ['noteDocs', 'noteFolders', 'noteTreeOrder'] as const;
 
+const APPEARANCE_VALUES: Record<string, (v: unknown) => boolean> = {
+  accent: v => v === 'fern' || v === 'ember' || v === 'mono',
+  textSize: v => v === 's' || v === 'm' || v === 'l',
+  reduceMotion: v => typeof v === 'boolean',
+};
+
 router.patch('/', async (req: AuthRequest, res: Response): Promise<void> => {
-  const allowed = new Set(['searchEngine', 'searchNewTab', 'theme', 'consoleEnabled', 'notes', 'noteDocs', 'noteFolders', 'noteTreeOrder', 'noteSidebarWidth', 'notesRev', 'articleOpenMode', 'readingListOpenMode', 'bookmarkOpenMode', 'backgroundGradient', 'rssFeedUrls', 'rssFeedPageSize', 'rssLayout', 'feedStyle', 'feedDensity', 'feedShowImages', 'feedDimRead', 'feedGroupSource', 'readingListLayout', 'siteLayout', 'searchLayout', 'rssEnabled', 'saveArticleMode', 'markReadOnScroll', 'commentsShowPublic', 'commentsDefaultPublic', 'commentsDefaultVisibility', 'commentsSort', 'commentsAutoExpand', 'favoriteTags', 'feedOnboarded', 'aiDepth', 'aiFeedSearch', 'aiShowCost']);
+  const allowed = new Set(['searchEngine', 'searchNewTab', 'theme', 'consoleEnabled', 'notes', 'noteDocs', 'noteFolders', 'noteTreeOrder', 'noteSidebarWidth', 'notesRev', 'articleOpenMode', 'readingListOpenMode', 'bookmarkOpenMode', 'backgroundGradient', 'rssFeedUrls', 'rssFeedPageSize', 'rssLayout', 'feedStyle', 'feedDensity', 'feedShowImages', 'feedDimRead', 'feedGroupSource', 'readingListLayout', 'siteLayout', 'searchLayout', 'rssEnabled', 'saveArticleMode', 'markReadOnScroll', 'commentsShowPublic', 'commentsDefaultPublic', 'commentsDefaultVisibility', 'commentsSort', 'commentsAutoExpand', 'favoriteTags', 'feedOnboarded', 'aiDepth', 'aiFeedSearch', 'aiShowCost', 'accent', 'textSize', 'reduceMotion']);
   const incoming = req.body as Record<string, unknown>;
 
   // Validate keys
   const invalid = Object.keys(incoming).filter(k => !allowed.has(k));
   if (invalid.length > 0) {
     res.status(400).json({ error: `Unknown settings key(s): ${invalid.join(', ')}` });
+    return;
+  }
+
+  // The appearance keys are applied to the document as attributes on every
+  // page load, so a value outside the set would be written into the root
+  // element's markup. Most keys here are trusted to the client's types; these
+  // are checked because of where they end up.
+  const badValue = Object.entries(APPEARANCE_VALUES).find(([k, ok]) => k in incoming && !ok(incoming[k]));
+  if (badValue) {
+    res.status(400).json({ error: `Invalid value for ${badValue[0]}` });
     return;
   }
 

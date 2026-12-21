@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import styles from './SettingsPage.module.css';
 import { UserSettings } from '../hooks/useSettings';
-import { useRailMarker, useKeepActiveVisible } from '../hooks/useRailMarker';
+import { useKeepActiveVisible } from '../hooks/useRailMarker';
 import { tagKey, hasFavorite } from '../utils/favoriteTags';
 import { apiFetch, apiGet, apiPatch, apiPost } from '../services/api';
 import { COVER_AUTO, COVER_THEMES, coverStyle } from '../utils/coverGradient';
@@ -15,9 +15,15 @@ import AiSettingsPanel, { type LlmBinding } from '../components/AiSettingsPanel'
 import NewtMark from '../components/NewtMark';
 import { REPO_URL } from '../utils/repo';
 import {
-  SETTINGS_SECTIONS, SETTINGS_GROUPS, groupForSection, sectionsInGroup,
+  SETTINGS_SECTIONS, SETTINGS_GROUPS, groupForSection,
   settingsPathFor, type SettingsSection, type SettingsGroup,
 } from '../utils/settingsUrl';
+import {
+  prefersReducedMotion, ACCENTS, TEXT_SIZES, appearanceCaption, resolveAppearance,
+} from '../utils/appearance';
+import { draftOf, profilePatch, isDirty, moveLink, type ProfileDraft } from '../utils/profileDraft';
+import { FEED_STYLES, FEED_STYLE_META, resolveFeedStyle, type FeedStyle } from '../utils/feedStyle';
+import { STYLE_OPTIONS } from '../components/FeedPanel';
 
 export interface UserProfile {
   username: string;
@@ -90,60 +96,39 @@ const ENGINES = [
   { id: 'brave',      label: 'Brave',       url: 'search.brave.com' },
 ] as const;
 
-const BookOpenIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
-    <path d="M8 13.5C6.5 13 4 12.5 2 13V3.5C4 3 6.5 3.5 8 4.5" />
-    <path d="M8 13.5C9.5 13 12 12.5 14 13V3.5C12 3 9.5 3.5 8 4.5" />
-    <line x1="8" y1="4.5" x2="8" y2="13.5" />
-  </svg>
-);
+// The side nav's marks: thin line icons in the board's weight, one per group.
+// Text glyphs (◍ ⌕ ✦) stood in for these while the nav was a row of pills, and
+// rendered at a different size and weight in every font that drew them.
+function NavIcon({ children }: { children: ReactNode }) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+      strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {children}
+    </svg>
+  );
+}
 
-// The mark beside the word. Small enough that the word is still doing the
-// naming - the glyph is only there to be recognised, which is what happens in
-// peripheral vision on the way past.
-//
-// Sliders rather than a cog. A cog at 15px is a circle with short spokes, which
-// is the brightness icon, and Appearance has a pill of its own in this same row
-// - the one place in the app where that confusion has somewhere to land.
-const SlidersIcon = () => (
-  <svg
-    className={styles.wordmarkIcon}
-    width="15" height="15" viewBox="0 0 16 16"
-    fill="none" stroke="currentColor" strokeWidth="1.5"
-    strokeLinecap="round" strokeLinejoin="round" aria-hidden
-  >
-    <path d="M2.5 4.25h11M2.5 11.75h11" />
-    <circle cx="6" cy="4.25" r="1.75" fill="var(--surface)" />
-    <circle cx="10.5" cy="11.75" r="1.75" fill="var(--surface)" />
-  </svg>
-);
+const GROUP_ICONS: Record<SettingsGroup, ReactNode> = {
+  account: <NavIcon><circle cx="8" cy="5.5" r="2.6" /><path d="M2.8 13.5c.7-2.6 2.8-4 5.2-4s4.5 1.4 5.2 4" /></NavIcon>,
+  appearance: <NavIcon><circle cx="8" cy="8" r="5.7" /><path d="M8 2.3v11.4" /><path d="M8 2.3a5.7 5.7 0 0 1 0 11.4Z" fill="currentColor" stroke="none" opacity="0.35" /></NavIcon>,
+  reading: <NavIcon><path d="M8 13.5C6.5 13 4 12.5 2 13V3.5C4 3 6.5 3.5 8 4.5" /><path d="M8 13.5C9.5 13 12 12.5 14 13V3.5C12 3 9.5 3.5 8 4.5" /><path d="M8 4.5v9" /></NavIcon>,
+  search: <NavIcon><circle cx="7" cy="7" r="4.3" /><path d="m13.5 13.5-3.4-3.4" /></NavIcon>,
+  ai: <NavIcon><path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l1.6 1.6M10.4 10.4 12 12M12 4l-1.6 1.6M5.6 10.4 4 12" /></NavIcon>,
+  advanced: <NavIcon><circle cx="8" cy="8" r="2.2" /><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1" /></NavIcon>,
+};
 
 // What each section is called, in a document title and anywhere else the app
-// has to name one. A group holds one section each today, so the pill names the
-// same thing the section does - the label is still derived from here rather
-// than copied into SETTINGS_GROUPS, so renaming happens once.
-const SECTION_CHROME: Record<Section, { label: string; icon: ReactNode }> = {
-  account:      { label: 'Account',      icon: '◍' },
-  search:       { label: 'Search',       icon: '⌕' },
-  appearance:   { label: 'Appearance',   icon: '◑' },
-  reading:      { label: 'Reading',      icon: <BookOpenIcon /> },
-  ai:           { label: 'AI',           icon: '✦' },
-  advanced:     { label: 'Advanced',     icon: '⚙' },
+// has to name one.
+const SECTION_LABEL: Record<Section, string> = {
+  account: 'Account',
+  search: 'Search',
+  appearance: 'Appearance',
+  reading: 'Reading',
+  ai: 'AI',
+  advanced: 'Advanced',
 };
 
-const sectionLabel = (id: Section) => SECTION_CHROME[id]?.label ?? '';
-
-// The pills. Labels come from the URL helper, which is where the grouping is
-// decided; only the glyph is chosen here, because it is presentation and the
-// helper has no business knowing about it.
-const GROUP_ICONS: Record<SettingsGroup, ReactNode> = {
-  account:    '◍',
-  search:     '⌕',
-  appearance: '◑',
-  reading:    <BookOpenIcon />,
-  ai:         '✦',
-  advanced:   '⚙',
-};
+const sectionLabel = (id: Section) => SECTION_LABEL[id] ?? '';
 
 // The `data-setting` attributes on the blocks below outlived the search field
 // that used to read them, and deliberately: the #anchor is a *URL* feature, not
@@ -375,14 +360,112 @@ function LinkFavicon({ link }: { link: ProfileLink }) {
   return <img className={styles.linkFavicon} src={icon} alt="" onError={() => setFailed(true)} />;
 }
 
-function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
   return (
     <button
       role="switch"
       aria-checked={checked}
+      aria-label={label}
       className={`${styles.toggle} ${checked ? styles.toggleOn : ''}`}
       onClick={() => onChange(!checked)}
     />
+  );
+}
+
+const CheckMark = () => (
+  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m3.5 8.5 3 3 6-7" /></svg>
+);
+const ImageGlyph = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <rect x="2" y="3" width="12" height="10" rx="1.5" /><circle cx="5.8" cy="6.5" r="1.1" /><path d="m3 12 3.5-3.5 2.5 2.5 2-2 2 2" />
+  </svg>
+);
+const DragGlyph = () => (
+  <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden>
+    {[2, 7, 12].flatMap(y => [<circle key={`a${y}`} cx="3" cy={y} r="1.1" />, <circle key={`b${y}`} cx="7" cy={y} r="1.1" />])}
+  </svg>
+);
+const LinkGlyph = () => (
+  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M6.5 9.5a3 3 0 0 0 4.2 0l2.2-2.2a3 3 0 0 0-4.2-4.2l-.9.9" /><path d="M9.5 6.5a3 3 0 0 0-4.2 0L3.1 8.7a3 3 0 0 0 4.2 4.2l.9-.9" />
+  </svg>
+);
+
+/** A page in miniature: a bar, a block, two lines - in whatever theme wraps it. */
+const ThemeSketch = () => (
+  <span className={styles.sketch}>
+    <span className={styles.sketchBar} />
+    <span className={styles.sketchBlock} />
+  </span>
+);
+
+const PREVIEW_STORIES = [
+  { title: 'A massive AI data center tests the new permitting law', source: 'The Verge', at: '1h' },
+  { title: 'Notes on running a hosting company on solar power', source: 'Ars Technica', at: '3h' },
+  { title: 'The quiet return of the personal homepage', source: 'Daring Fireball', at: '5h' },
+];
+
+/**
+ * Today in miniature, in the chosen view's shape. Not the real views - they
+ * need a feed, a kit and a width - but the shape each one is known by: Mosaic's
+ * cards, Reader's list beside a story, Headlines' rows, Paper's front page.
+ */
+function TodayPreview({ view, images, dim }: { view: FeedStyle; images: boolean; dim: boolean }) {
+  const [lead, second, third] = PREVIEW_STORIES;
+  const meta = (s: typeof lead) => <span className={styles.pvMeta}>{s.source} · {s.at}</span>;
+  if (view === 'headlines') {
+    return (
+      <div className={styles.pvRows}>
+        {PREVIEW_STORIES.map((st, i) => (
+          <div key={st.title} className={`${styles.pvRow} ${dim && i === 2 ? styles.pvDim : ''}`}>
+            {images && <span className={styles.pvThumb} />}
+            <span><span className={styles.pvTitleSm}>{st.title}</span>{meta(st)}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (view === 'reader') {
+    return (
+      <div className={styles.pvReader}>
+        <div className={styles.pvList}>
+          {PREVIEW_STORIES.map((st, i) => (
+            <span key={st.title} className={`${styles.pvListItem} ${i === 0 ? styles.pvListOn : ''}`}>{st.title}</span>
+          ))}
+        </div>
+        <div className={styles.pvStory}>
+          {images && <span className={styles.pvImage} />}
+          <span className={styles.pvTitleSm}>{lead.title}</span>
+          <span className={styles.pvLine} /><span className={styles.pvLine} />
+        </div>
+      </div>
+    );
+  }
+  if (view === 'paper') {
+    return (
+      <div className={styles.pvPaper}>
+        <span className={styles.pvMasthead}>The Daily Newt</span>
+        <span className={styles.pvTitle}>{lead.title}</span>
+        <div className={styles.pvColumns}>
+          <span><span className={styles.pvTitleSm}>{second.title}</span>{meta(second)}</span>
+          <span><span className={styles.pvTitleSm}>{third.title}</span>{meta(third)}</span>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className={styles.pvCards}>
+      <div className={styles.pvCard}>
+        {images && <span className={styles.pvImage} />}
+        <span className={styles.pvCardBody}><span className={styles.pvTitle}>{lead.title}</span>{meta(lead)}</span>
+      </div>
+      <div className={`${styles.pvCard} ${dim ? styles.pvDim : ''}`}>
+        <span className={styles.pvCardBody}><span className={styles.pvTitle}>{second.title}</span>{meta(second)}</span>
+      </div>
+    </div>
   );
 }
 
@@ -405,7 +488,6 @@ export default function SettingsPage({
   // in the URL would break every /settings/<section> link that has already been
   // pasted somewhere, for a level of the nav nobody needs to link to.
   const group = groupForSection(section);
-  const subSections = sectionsInGroup(group);
 
   // Says which screen this is, and the half of that which survives the window
   // being one of nine. Reset on unmount the way every other titled page here
@@ -416,19 +498,9 @@ export default function SettingsPage({
   }, [section]);
 
   const bodyRef = useRef<HTMLDivElement>(null);
-  const navRef = useRef<HTMLElement>(null);
   const groupRefs = useRef(new Map<SettingsGroup, HTMLElement>());
 
-  // The lozenge behind the lit pill. Sharing the hook with the shell rail and
-  // the admin console rather than growing a third of these: one painted box
-  // that slides is the same idea whichever axis it runs along.
-  const marker = useRailMarker({
-    activeId: group,
-    elementFor: id => groupRefs.current.get(id as SettingsGroup) ?? null,
-    containerRef: navRef,
-  });
-
-  // Six pills do not fit a phone, so the row scrolls - and a lit pill off the
+  // On a phone the side nav becomes a row that scrolls, and a lit item off the
   // right-hand edge is a nav that has stopped saying where you are.
   useKeepActiveVisible({
     activeId: group,
@@ -465,7 +537,7 @@ export default function SettingsPage({
         if (attempt < 6) setTimeout(() => land(attempt + 1), 120);
         return;
       }
-      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const still = prefersReducedMotion();
       found.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
       found.classList.add(styles.flash);
       clear = setTimeout(() => found?.classList.remove(styles.flash), 1500);
@@ -479,55 +551,75 @@ export default function SettingsPage({
     };
   }, [anchor, section]);
 
-  // ── Profile state ─────────────────────────────────────────────────────────────
+  // ── Profile: one draft, one save ──────────────────────────────────────────
+  // Everything on the account screen that shows on your profile - names,
+  // email, photo, cover, links - edits `draft`, and nothing reaches the server
+  // until Save changes. See utils/profileDraft for why it stopped saving four
+  // different ways.
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [email, setEmail] = useState('');
+  const [draft, setDraft] = useState<ProfileDraft | null>(null);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
   const [profileError, setProfileError] = useState('');
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  const base = profile ? draftOf(profile) : null;
+  const dirty = isDirty(base, draft);
 
   useEffect(() => {
     if (section !== 'account' || profile) return;
     apiGet<UserProfile>('/api/v1/account').then(p => {
       setProfile(p);
-      setFirstName(p.firstName ?? '');
-      setLastName(p.lastName ?? '');
-      setEmail(p.email ?? '');
+      setDraft(draftOf(p));
     }).catch(() => setProfileError('Could not load profile'));
   }, [section, profile]);
 
   // Every successful save lands here. Besides the local state and the shell's
-  // top-bar avatar, it announces on the window - the profile page is one Back
-  // away and would otherwise come back showing the old photo, cover and links
-  // off whatever it had already fetched.
+  // avatar, it announces on the window - the profile page is one Back away and
+  // would otherwise come back showing the old photo, cover and links off
+  // whatever it had already fetched.
   const applyProfile = useCallback((p: UserProfile) => {
     setProfile(p);
+    setDraft(draftOf(p));
     onProfileChange?.(p);
     window.dispatchEvent(new Event('profile-updated'));
   }, [onProfileChange]);
 
-  async function saveNames() {
-    setProfileSaving(true); setProfileError(''); setProfileSaved(false);
+  const editDraft = useCallback((patch: Partial<ProfileDraft>) => {
+    setProfileSaved(false);
+    setDraft(d => (d ? { ...d, ...patch } : d));
+  }, []);
+
+  async function saveProfile() {
+    if (!base || !draft) return;
+    setProfileSaving(true); setProfileError('');
     try {
-      const p = await apiPatch<UserProfile>('/api/v1/account', {
-        firstName: firstName.trim() || null,
-        lastName: lastName.trim() || null,
-        email: email.trim() || null,
-      });
-      applyProfile(p);
+      applyProfile(await apiPatch<UserProfile>('/api/v1/account', profilePatch(base, draft)));
       setProfileSaved(true);
       setTimeout(() => setProfileSaved(false), 2500);
     } catch (e) {
       // apiPatch throws with the raw response body - surface the server's message
-      let msg = 'Could not save profile';
-      if (e instanceof Error) { try { msg = JSON.parse(e.message).error ?? msg; } catch {} }
+      let msg = 'Could not save your changes';
+      if (e instanceof Error) { try { msg = JSON.parse(e.message).error ?? msg; } catch { /* not JSON */ } }
       setProfileError(msg);
+    } finally {
+      setProfileSaving(false);
     }
-    finally { setProfileSaving(false); }
   }
+
+  function discardProfile() {
+    if (profile) setDraft(draftOf(profile));
+    setProfileError(''); setLinkError(''); setLinkUrl('');
+  }
+
+  // Unsaved changes are worth one question before the tab closes. Moving
+  // between settings sections keeps them - the draft lives on this page, not
+  // in the Account section - so only leaving the page asks.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
   // ── First-admin claim (only offered while the instance has no admins) ────────
   const [adminClaimable, setAdminClaimable] = useState(false);
@@ -562,55 +654,27 @@ export default function SettingsPage({
   async function handleAvatarFile(file: File | undefined) {
     if (!file) return;
     setProfileError('');
-    try {
-      const avatar = await fileToAvatar(file);
-      const p = await apiPatch<UserProfile>('/api/v1/account', { avatar });
-      applyProfile(p);
-    } catch { setProfileError('Could not update image'); }
-  }
-
-  async function removeAvatar() {
-    setProfileError('');
-    try {
-      const p = await apiPatch<UserProfile>('/api/v1/account', { avatar: null });
-      applyProfile(p);
-    } catch { setProfileError('Could not remove image'); }
+    try { editDraft({ avatar: await fileToAvatar(file) }); } catch { setProfileError('Could not read that image'); }
   }
 
   // ── Profile cover ─────────────────────────────────────────────────────────
-  // Each of these saves on the spot rather than waiting for "Save profile":
-  // picking a gradient or an image is a choice you make by *looking* at the
-  // result, so there is nothing for a second confirming click to add.
-  const [coverBusy, setCoverBusy] = useState(false);
-  const coverInputRef = useRef<HTMLInputElement>(null);
-
-  async function patchProfile(patch: Record<string, unknown>, failure: string) {
-    setProfileError('');
-    setCoverBusy(true);
-    try {
-      applyProfile(await apiPatch<UserProfile>('/api/v1/account', patch));
-    } catch (e) {
-      let msg = failure;
-      if (e instanceof Error) { try { msg = JSON.parse(e.message).error ?? msg; } catch { /* not JSON */ } }
-      setProfileError(msg);
-    } finally {
-      setCoverBusy(false);
-    }
-  }
-
   // The cover goes through the ordinary image upload - downscaled in the
   // browser, stored once, referenced by path - rather than the inline data URL
   // an avatar uses. A banner is far too large to carry inside every copy of the
-  // profile payload.
+  // profile payload. Uploading is not publishing: the path goes into the draft,
+  // and the profile only shows it after Save changes.
+  const [coverBusy, setCoverBusy] = useState(false);
+  const coverInputRef = useRef<HTMLInputElement>(null);
+
   async function handleCoverFile(file: File | undefined) {
     if (!file) return;
     setProfileError('');
     setCoverBusy(true);
     try {
       const { url } = await uploadImage(file);
-      applyProfile(await apiPatch<UserProfile>('/api/v1/account', { coverImage: url }));
+      editDraft({ coverImage: url });
     } catch (e) {
-      setProfileError(e instanceof Error ? e.message : 'Could not update the cover');
+      setProfileError(e instanceof Error ? e.message : 'Could not upload the picture');
     } finally {
       setCoverBusy(false);
     }
@@ -620,35 +684,16 @@ export default function SettingsPage({
   const [linkPlatform, setLinkPlatform] = useState<string>(LINK_PLATFORMS[0].id);
   const [linkUrl, setLinkUrl] = useState('');
   const [linkError, setLinkError] = useState('');
-  const [linksBusy, setLinksBusy] = useState(false);
+  const [dragLink, setDragLink] = useState<number | null>(null);
+  const links = draft?.profileLinks ?? [];
 
-  // The whole list is sent every time. It is at most eight entries and its order
-  // is part of what the owner chose, so there is no sensible per-item endpoint.
-  async function saveLinks(next: ProfileLink[]) {
-    setLinkError('');
-    setLinksBusy(true);
-    try {
-      applyProfile(await apiPatch<UserProfile>('/api/v1/account', { profileLinks: next }));
-      return true;
-    } catch (e) {
-      let msg = 'Could not save your links';
-      if (e instanceof Error) { try { msg = JSON.parse(e.message).error ?? msg; } catch { /* not JSON */ } }
-      setLinkError(msg);
-      return false;
-    } finally {
-      setLinksBusy(false);
-    }
-  }
-
-  async function addLink() {
-    const links = profile?.profileLinks ?? [];
+  function addLink() {
     const url = normalizeLinkUrl(linkUrl);
     if (!url) { setLinkError('That doesn’t look like a web address'); return; }
     if (links.some(l => l.url === url)) { setLinkError('That link is already on your profile'); return; }
-    if (await saveLinks([...links, { platform: linkPlatform, url }])) {
-      setLinkUrl('');
-      setLinkPlatform(LINK_PLATFORMS[0].id);
-    }
+    editDraft({ profileLinks: [...links, { platform: linkPlatform, url }] });
+    setLinkUrl('');
+    setLinkPlatform(LINK_PLATFORMS[0].id);
   }
 
   // Typing or pasting a recognised address picks the service for you - the
@@ -744,78 +789,58 @@ export default function SettingsPage({
 
   function cancelTotp() { setTotpStep('idle'); setTotpCode(''); setTotpError(''); setEnrollData(null); }
 
+  // ── Appearance ──
+  const appearance = resolveAppearance(settings);
+  const feedView: FeedStyle = resolveFeedStyle({ feedStyle: settings.feedStyle, rssLayout: settings.rssLayout });
+  const density = settings.feedDensity === 'compact' ? 'compact' : 'comfortable';
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true);
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (!mq) return;
+    const on = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  const previewTheme = settings.theme === 'auto' ? (systemDark ? 'dark' : 'light') : settings.theme;
+
+  // The name and letter the profile shows: your name where you have one, your
+  // handle where you don't - matching displayNameOf on the server.
+  const displayName = [draft?.firstName, draft?.lastName].map(x => x?.trim()).filter(Boolean).join(' ')
+    || profile?.username || '';
+  const initial = (displayName.trim()[0] ?? '?').toUpperCase();
+
+  // What the side column shows: the draft profile beside Account, a small
+  // Today beside Appearance. Nothing beside the rest - a preview of a toggle
+  // list would be a second copy of the toggle list.
+  const preview = section === 'account' ? 'profile' : section === 'appearance' ? 'today' : null;
+
   return (
     <div className={styles.page}>
-      <div className={styles.console}>
-        {/* One row of pills in place of a seven-row rail, and the same nav at
-            every width - the drill-down list, the chevrons and the back button
-            are gone with it.
-
-            The rail had to go for the reason the admin console's did: ShellRail
-            is already down the left of every page, and two columns of navigation
-            side by side argue about which one is the navigation. Seven flat rows
-            had a second problem - they gave "Open results in a new tab" and the
-            whole of Reading identical weight, so the shape of the list said
-            nothing about the shape of what was in it.
-
-            Groups answer "which part of the app", the sub-nav answers "which
-            view of it". See SETTINGS_GROUPS for what got folded into what. */}
-        <nav
-          className={`${styles.nav} ${subSections.length > 1 ? '' : styles.navBare}`}
-          ref={navRef}
-          aria-label="Settings sections"
-        >
-          <div className={styles.navRow}>
-            {/* Says which screen this is, which the pills never did - they name
-                the group, not the page. h1 rather than a decorative span: it is
-                the page's heading whatever size it is set in, and a screen with
-                no h1 hands a screen reader a document that starts at the nav. */}
-            <h1 className={styles.wordmark}>
-              <SlidersIcon />
-              Settings
-            </h1>
-            <div className={styles.sectionRow}>
-              <span
-                className={`${styles.lozenge} ${marker ? styles.lozengeOn : ''}`}
-                style={marker ? { transform: `translateX(${marker.left}px)`, width: marker.width } : undefined}
-                aria-hidden
-              />
-              {SETTINGS_GROUPS.map(g => (
-                <button
-                  key={g.id}
-                  ref={el => { if (el) groupRefs.current.set(g.id, el); else groupRefs.current.delete(g.id); }}
-                  className={`${styles.sectionItem} ${group === g.id ? styles.sectionActive : ''}`}
-                  aria-current={group === g.id ? 'page' : undefined}
-                  onClick={() => goTo(g.sections[0])}
-                >
-                  <span className={styles.sectionIcon} aria-hidden>{GROUP_ICONS[g.id]}</span>
-                  {g.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Only where there is a choice - which today there isn't, every group
-              holding exactly one section. Kept because a sub-nav of one is a row
-              that says nothing twice, and a group that grows a second section
-              would want this back. */}
-          {subSections.length > 1 && (
-            <div className={styles.subRow}>
-              {subSections.map(s => (
-                <button
-                  key={s}
-                  className={`${styles.subItem} ${section === s ? styles.subActive : ''}`}
-                  aria-current={section === s ? 'page' : undefined}
-                  onClick={() => goTo(s)}
-                >
-                  {sectionLabel(s)}
-                </button>
-              ))}
-            </div>
-          )}
+      <h1 className={styles.title}>Settings</h1>
+      <div className={`${styles.layout} ${preview ? styles.layoutPreview : ''}`}>
+        {/* A side list again, as the board draws it. v2.3.0 swapped the old
+            seven-row rail for a row of pills because it stood beside the
+            shell's rail and argued with it; this one is lighter than the
+            shell's rail - no fill but the lit row, no counts, no sections of
+            its own - and it sits inside the page under the page's title, so
+            it reads as the page's contents rather than as a second app nav. On
+            a phone it is a row that scrolls. */}
+        <nav className={styles.sideNav} aria-label="Settings sections">
+          {SETTINGS_GROUPS.map(g => (
+            <button
+              key={g.id}
+              ref={el => { if (el) groupRefs.current.set(g.id, el); else groupRefs.current.delete(g.id); }}
+              className={`${styles.navItem} ${group === g.id ? styles.navItemOn : ''}`}
+              aria-current={group === g.id ? 'page' : undefined}
+              onClick={() => goTo(g.sections[0])}
+            >
+              <span className={styles.navIcon}>{GROUP_ICONS[g.id]}</span>
+              {g.label}
+            </button>
+          ))}
         </nav>
 
-        <div className={styles.content}>
+        <div className={styles.main}>
           <div className={styles.contentBody} ref={bodyRef}>
             {section === 'search' && (
               <>
@@ -860,78 +885,179 @@ export default function SettingsPage({
             {section === 'appearance' && (
               <>
                 <div className={styles.sectionBlock} data-setting="theme">
-                  <div className={styles.row}>
-                    <div>
-                      <div className={styles.rowLabel}>Theme</div>
-                      <div className={styles.rowHint}>Dark, light, or follow your system setting</div>
-                    </div>
-                    <div className={styles.themePicker}>
-                      {(['dark', 'auto', 'light'] as const).map(t => (
-                        <button
-                          key={t}
-                          className={`${styles.themeOption} ${settings.theme === t ? styles.themeOptionActive : ''}`}
-                          onClick={() => onUpdate({ theme: t })}
-                        >
-                          {t === 'dark' ? '🌙 Dark' : t === 'auto' ? '⚙ Auto' : '☀ Light'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Today's two drawing switches. They lived in the feed's "How
-                    should it read?" sheet until v2.5.0 settled Today on four
-                    views and the sheet went; they are about how things look,
-                    so they live here now. */}
-                <div className={styles.sectionBlock} data-setting="feed-images">
-                  <div className={styles.row}>
-                    <div>
-                      <div className={styles.rowLabel}>Show images</div>
-                      <div className={styles.rowHint}>Draw the stories' pictures on Today. Off keeps every view to words.</div>
-                    </div>
-                    <Toggle
-                      checked={settings.feedShowImages !== false}
-                      onChange={v => onUpdate({ feedShowImages: v })}
-                    />
-                  </div>
-                </div>
-
-                <div className={styles.sectionBlock} data-setting="feed-dim-read">
-                  <div className={styles.row}>
-                    <div>
-                      <div className={styles.rowLabel}>Dim read articles</div>
-                      <div className={styles.rowHint}>Fade what you have already read, so the new stands out.</div>
-                    </div>
-                    <Toggle
-                      checked={settings.feedDimRead !== false}
-                      onChange={v => onUpdate({ feedDimRead: v })}
-                    />
-                  </div>
-                </div>
-
-                <div className={styles.sectionBlock} data-setting="background">
-                  <div className={styles.blockTitle}>Background</div>
-                  <div className={styles.gradientGrid}>
+                  <h2 className={styles.blockTitle}>Theme</h2>
+                  <div className={styles.themeCards} role="radiogroup" aria-label="Theme">
                     {([
-                      { key: 'none',    label: 'None',       swatch: '' },
-                      { key: 'default', label: 'Background', swatch: 'radial-gradient(ellipse 90% 70% at 50% 0%, rgba(139,145,255,0.22) 0%, transparent 65%), linear-gradient(180deg, #0b0c13 0%, #08090d 100%)' },
-                    ] as const).map(g => {
-                      const active = (settings.backgroundGradient ?? 'default') !== 'none'
-                        ? g.key === 'default'
-                        : g.key === 'none';
+                      { id: 'auto', label: 'System' },
+                      { id: 'light', label: 'Light' },
+                      { id: 'dark', label: 'Dark' },
+                    ] as const).map(t => {
+                      const on = settings.theme === t.id;
                       return (
-                        <button key={g.key} className={`${styles.gradientOption} ${active ? styles.gradientActive : ''}`} onClick={() => onUpdate({ backgroundGradient: g.key })}>
-                          <div
-                            className={styles.gradientSwatch}
-                            style={{
-                              backgroundColor: 'var(--bg)',
-                              backgroundImage: g.swatch || undefined,
-                            }}
-                          />
-                          <span className={styles.gradientLabel}>{g.label}</span>
+                        <button
+                          key={t.id}
+                          role="radio"
+                          aria-checked={on}
+                          className={`${styles.themeCard} ${on ? styles.themeCardOn : ''}`}
+                          onClick={() => onUpdate({ theme: t.id })}
+                        >
+                          {/* Each sample is drawn in its own theme's tokens, so
+                              it is a true picture of the page rather than two
+                              hand-picked greys. System is both, split. */}
+                          <span className={styles.themeSample} aria-hidden>
+                            {t.id === 'auto'
+                              ? (
+                                <>
+                                  <span className={styles.themeHalf} data-theme="light"><ThemeSketch /></span>
+                                  <span className={styles.themeHalf} data-theme="dark"><ThemeSketch /></span>
+                                </>
+                              )
+                              : <span className={styles.themeWhole} data-theme={t.id}><ThemeSketch /></span>}
+                          </span>
+                          <span className={styles.themeName}>
+                            {t.label}
+                            {on && <CheckMark />}
+                          </span>
                         </button>
                       );
                     })}
+                  </div>
+                  <div className={styles.inlineRow} data-setting="accent">
+                    <span className={styles.inlineLabel}>Accent</span>
+                    <div className={styles.pillGroup} role="radiogroup" aria-label="Accent">
+                      {ACCENTS.map(a => {
+                        const on = appearance.accent === a.id;
+                        return (
+                          <button
+                            key={a.id}
+                            role="radio"
+                            aria-checked={on}
+                            className={`${styles.accentPill} ${on ? styles.accentPillOn : ''}`}
+                            onClick={() => onUpdate({ accent: a.id })}
+                          >
+                            <span className={styles.accentDot} data-accent-dot={a.id} aria-hidden />
+                            {a.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className={styles.sectionBlock} data-setting="feed-view">
+                  <h2 className={styles.blockTitle}>Feed</h2>
+                  <p className={styles.blockHint}>How Today reads. You can also switch from the feed header.</p>
+                  <div className={styles.viewCards} role="radiogroup" aria-label="Today's view">
+                    {FEED_STYLES.map(v => {
+                      const on = feedView === v;
+                      return (
+                        <button
+                          key={v}
+                          role="radio"
+                          aria-checked={on}
+                          className={`${styles.viewCard} ${on ? styles.viewCardOn : ''}`}
+                          onClick={() => onUpdate({ feedStyle: v })}
+                          title={FEED_STYLE_META[v].caption}
+                        >
+                          <span className={styles.viewIcon} aria-hidden>
+                            {STYLE_OPTIONS.find(o => o.value === v)?.icon}
+                          </span>
+                          {FEED_STYLE_META[v].name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className={styles.dialsRow}>
+                    <div className={styles.inlineRow} data-setting="feed-density">
+                      <span className={styles.inlineLabel}>Density</span>
+                      <div className={styles.segmented} role="radiogroup" aria-label="Density">
+                        {(['comfortable', 'compact'] as const).map(d => (
+                          <button
+                            key={d}
+                            role="radio"
+                            aria-checked={density === d}
+                            className={`${styles.segment} ${density === d ? styles.segmentOn : ''}`}
+                            onClick={() => onUpdate({ feedDensity: d })}
+                          >
+                            {d === 'comfortable' ? 'Comfortable' : 'Compact'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className={styles.inlineRow} data-setting="text-size">
+                      <span className={styles.inlineLabel}>Text size</span>
+                      <div className={styles.segmented} role="radiogroup" aria-label="Text size">
+                        {TEXT_SIZES.map(t => (
+                          <button
+                            key={t.id}
+                            role="radio"
+                            aria-checked={appearance.textSize === t.id}
+                            aria-label={t.name}
+                            title={t.name}
+                            className={`${styles.segment} ${styles.segmentShort} ${appearance.textSize === t.id ? styles.segmentOn : ''}`}
+                            onClick={() => onUpdate({ textSize: t.id })}
+                          >
+                            {t.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Today's drawing switches, and the motion one. They lived in
+                    the feed's "How should it read?" sheet until v2.5.0 settled
+                    Today on four views and the sheet went. */}
+                <div className={styles.sectionBlock}>
+                  <h2 className={styles.blockTitle}>Details</h2>
+                  <div className={styles.detailList}>
+                    <div className={styles.row} data-setting="feed-dim-read">
+                      <div>
+                        <div className={styles.rowLabel}>Dim articles I have read</div>
+                        <div className={styles.rowHint}>Read stories fade but stay in place</div>
+                      </div>
+                      <Toggle
+                        label="Dim articles I have read"
+                        checked={settings.feedDimRead !== false}
+                        onChange={v => onUpdate({ feedDimRead: v })}
+                      />
+                    </div>
+                    <div className={styles.row} data-setting="feed-images">
+                      <div>
+                        <div className={styles.rowLabel}>Show images</div>
+                        <div className={styles.rowHint}>Draw the stories’ pictures on Today. Off keeps every view to words</div>
+                      </div>
+                      <Toggle
+                        label="Show images"
+                        checked={settings.feedShowImages !== false}
+                        onChange={v => onUpdate({ feedShowImages: v })}
+                      />
+                    </div>
+                    <div className={styles.row} data-setting="reduce-motion">
+                      <div>
+                        <div className={styles.rowLabel}>Reduce motion</div>
+                        <div className={styles.rowHint}>Turn off the slides, fades and smooth scrolling, whatever your system says</div>
+                      </div>
+                      <Toggle
+                        label="Reduce motion"
+                        checked={appearance.reduceMotion}
+                        onChange={v => onUpdate({ reduceMotion: v })}
+                      />
+                    </div>
+                    {/* The dark theme's soft glow behind the page. It only
+                        draws in dark, so in light it says so rather than
+                        looking broken. */}
+                    <div className={styles.row} data-setting="background">
+                      <div>
+                        <div className={styles.rowLabel}>Background glow</div>
+                        <div className={styles.rowHint}>A soft light at the top of the page, in the dark theme</div>
+                      </div>
+                      <Toggle
+                        label="Background glow"
+                        checked={(settings.backgroundGradient ?? 'default') !== 'none'}
+                        onChange={v => onUpdate({ backgroundGradient: v ? 'default' : 'none' })}
+                      />
+                    </div>
                   </div>
                 </div>
               </>
@@ -1166,116 +1292,71 @@ export default function SettingsPage({
             {section === 'account' && (
               <>
                 <div className={styles.sectionBlock} data-setting="profile">
-                  <div className={styles.blockTitle}>Profile</div>
+                  <h2 className={styles.blockTitle}>Profile</h2>
 
                   <div className={styles.avatarRow}>
-                    {profile?.avatar
-                      ? <img src={profile.avatar} alt="" className={styles.avatarPreview} />
-                      : <div className={styles.avatarFallback}>{(profile?.username ?? '?').charAt(0).toUpperCase()}</div>}
-                    <div className={styles.avatarActions}>
-                      <input
-                        ref={avatarInputRef}
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        style={{ display: 'none' }}
-                        onChange={e => { handleAvatarFile(e.target.files?.[0]); e.target.value = ''; }}
-                      />
-                      <button className={styles.enableBtn} onClick={() => avatarInputRef.current?.click()}>
-                        {profile?.avatar ? 'Change image' : 'Upload image'}
-                      </button>
-                      {profile?.avatar && (
-                        <button className={styles.cancelBtn} onClick={removeAvatar}>Remove</button>
-                      )}
-                    </div>
+                    {draft?.avatar
+                      ? <img src={draft.avatar} alt="" className={styles.avatarPreview} />
+                      : <div className={styles.avatarFallback} aria-hidden>{initial}</div>}
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      style={{ display: 'none' }}
+                      onChange={e => { handleAvatarFile(e.target.files?.[0]); e.target.value = ''; }}
+                    />
+                    <button className={styles.softBtn} onClick={() => avatarInputRef.current?.click()} disabled={!draft}>
+                      {draft?.avatar ? 'Change photo' : 'Add a photo'}
+                    </button>
+                    {draft?.avatar && (
+                      <button className={styles.textBtn} onClick={() => editDraft({ avatar: null })}>Remove</button>
+                    )}
                   </div>
 
                   <div className={styles.nameGrid}>
-                    <div>
-                      <div className={styles.fieldLabel}>First name</div>
-                      <input className={styles.textInput} type="text" value={firstName} maxLength={100}
-                        onChange={e => setFirstName(e.target.value)} placeholder="First name" />
-                    </div>
-                    <div>
-                      <div className={styles.fieldLabel}>Last name</div>
-                      <input className={styles.textInput} type="text" value={lastName} maxLength={100}
-                        onChange={e => setLastName(e.target.value)} placeholder="Last name" />
-                    </div>
+                    <label>
+                      <span className={styles.fieldLabel}>First name</span>
+                      <input className={styles.textInput} type="text" value={draft?.firstName ?? ''} maxLength={100}
+                        disabled={!draft} onChange={e => editDraft({ firstName: e.target.value })} autoComplete="given-name" />
+                    </label>
+                    <label>
+                      <span className={styles.fieldLabel}>Last name</span>
+                      <input className={styles.textInput} type="text" value={draft?.lastName ?? ''} maxLength={100}
+                        disabled={!draft} onChange={e => editDraft({ lastName: e.target.value })} autoComplete="family-name" />
+                    </label>
                   </div>
-                  <div style={{ marginBottom: 12 }}>
-                    <div className={styles.fieldLabel}>Email</div>
-                    <input className={styles.textInput} type="email" value={email} maxLength={254}
-                      onChange={e => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" />
-                  </div>
-                  <div className={styles.saveRow}>
-                    {profileSaved && <span className={styles.successMsg}>Saved</span>}
-                    <button className={styles.enableBtn} onClick={saveNames} disabled={profileSaving}>
-                      {profileSaving ? 'Saving…' : 'Save profile'}
-                    </button>
-                  </div>
-                  {profileError && <div className={styles.totpError}>{profileError}</div>}
+                  <label className={styles.field}>
+                    <span className={styles.fieldLabel}>Email</span>
+                    <input className={styles.textInput} type="email" value={draft?.email ?? ''} maxLength={254}
+                      disabled={!draft} onChange={e => editDraft({ email: e.target.value })}
+                      placeholder="you@example.com" autoComplete="email" />
+                  </label>
                 </div>
 
                 <div className={styles.sectionBlock} data-setting="cover">
-                  <div className={styles.blockTitle}>Profile cover</div>
-                  <div className={styles.rowHint} style={{ marginBottom: 12 }}>
-                    The banner behind your photo on your profile page. Pick a gradient, or
-                    put a picture up there instead.
-                  </div>
-
-                  {/* Shown at the profile's own proportions, with the avatar on
-                      it, because that is the only question worth answering here:
-                      does your face read against this. */}
-                  <div
-                    className={styles.coverPreview}
-                    style={coverStyle(
-                      profile?.username ?? '',
-                      profile?.coverTheme,
-                      profile?.coverImage,
-                    )}
-                  >
-                    <div className={styles.coverPreviewScrim} aria-hidden />
-                    {profile?.avatar
-                      ? <img src={profile.avatar} alt="" className={styles.coverPreviewAvatar} />
-                      : <div className={`${styles.coverPreviewAvatar} ${styles.coverPreviewInitial}`}>
-                          {/* The same letter the profile shows: your name where you
-                              have one, your handle where you don't - matching
-                              displayNameOf on the server. */}
-                          {(([firstName, lastName].filter(Boolean).join(' ').trim()
-                            || profile?.username || '?').trim()[0] ?? '?').toUpperCase()}
-                        </div>}
-                  </div>
-
-                  {profile?.coverImage && (
-                    <div className={styles.rowHint} style={{ margin: '10px 0 0' }}>
-                      Your picture is showing. The gradient underneath it is what you’ll
-                      see again if you remove it.
-                    </div>
-                  )}
-
-                  <div className={styles.coverSwatches}>
+                  <h2 className={styles.blockTitle}>Cover</h2>
+                  <p className={styles.blockHint}>
+                    The banner behind your photo. Pick a gradient or upload a picture.
+                    {draft?.coverImage && ' Your picture is showing; the gradient is what returns if you remove it.'}
+                  </p>
+                  <div className={styles.coverDots} role="radiogroup" aria-label="Cover gradient">
                     {COVER_THEMES.map(t => {
-                      const active = (profile?.coverTheme ?? COVER_AUTO) === t.id;
+                      const on = (draft?.coverTheme ?? COVER_AUTO) === t.id;
                       return (
                         <button
                           key={t.id}
-                          className={`${styles.coverSwatch} ${active ? styles.coverSwatchActive : ''}`}
-                          disabled={coverBusy}
-                          onClick={() => patchProfile(
-                            { coverTheme: t.id === COVER_AUTO ? null : t.id },
-                            'Could not change the cover',
-                          )}
+                          role="radio"
+                          aria-checked={on}
+                          aria-label={t.label}
                           title={t.label}
-                        >
-                          <span
-                            className={styles.coverSwatchChip}
-                            style={{ background: t.gradient ?? coverStyle(profile?.username ?? '').background }}
-                          />
-                          <span className={styles.coverSwatchLabel}>{t.label}</span>
-                        </button>
+                          disabled={!draft}
+                          className={`${styles.coverDot} ${on ? styles.coverDotOn : ''}`}
+                          style={{ background: t.gradient ?? coverStyle(profile?.username ?? '').background }}
+                          onClick={() => editDraft({ coverTheme: t.id === COVER_AUTO ? null : t.id })}
+                        />
                       );
                     })}
                   </div>
-
                   <input
                     ref={coverInputRef}
                     type="file"
@@ -1283,20 +1364,13 @@ export default function SettingsPage({
                     style={{ display: 'none' }}
                     onChange={e => { handleCoverFile(e.target.files?.[0]); e.target.value = ''; }}
                   />
-                  <div className={styles.saveRow}>
-                    <button
-                      className={styles.enableBtn}
-                      disabled={coverBusy}
-                      onClick={() => coverInputRef.current?.click()}
-                    >
-                      {coverBusy ? 'Working…' : profile?.coverImage ? 'Change picture' : 'Use a picture'}
+                  <div className={styles.btnRow}>
+                    <button className={styles.softBtn} disabled={coverBusy || !draft} onClick={() => coverInputRef.current?.click()}>
+                      <ImageGlyph />
+                      {coverBusy ? 'Uploading…' : draft?.coverImage ? 'Change picture' : 'Upload picture'}
                     </button>
-                    {profile?.coverImage && (
-                      <button
-                        className={styles.cancelBtn}
-                        disabled={coverBusy}
-                        onClick={() => patchProfile({ coverImage: null }, 'Could not remove the picture')}
-                      >
+                    {draft?.coverImage && (
+                      <button className={styles.textBtn} onClick={() => editDraft({ coverImage: null })}>
                         Remove picture
                       </button>
                     )}
@@ -1304,44 +1378,66 @@ export default function SettingsPage({
                 </div>
 
                 <div className={styles.sectionBlock} data-setting="links">
-                  <div className={styles.blockTitle}>Links</div>
-                  <div className={styles.rowHint} style={{ marginBottom: 12 }}>
-                    Where else to find you. These show under your name on your profile,
-                    for anyone who can see it - up to {MAX_PROFILE_LINKS}.
-                  </div>
+                  <h2 className={styles.blockTitle}>Links</h2>
+                  <p className={styles.blockHint}>Shown under your name on your profile. Up to {MAX_PROFILE_LINKS}.</p>
 
-                  <div className={styles.linkList}>
-                    {(profile?.profileLinks ?? []).length === 0 && (
-                      <span className={styles.favTagEmpty}>No links yet.</span>
-                    )}
-                    {(profile?.profileLinks ?? []).map(link => (
-                      <div key={link.url} className={styles.linkRow}>
-                        <LinkFavicon link={link} />
-                        <div className={styles.linkText}>
-                          <div className={styles.linkName}>{linkLabel(link)}</div>
-                          <a
-                            className={styles.linkHref}
-                            href={link.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            {link.url}
-                          </a>
-                        </div>
-                        <button
-                          className={styles.cancelBtn}
-                          disabled={linksBusy}
-                          onClick={() => saveLinks(
-                            (profile?.profileLinks ?? []).filter(l => l.url !== link.url),
-                          )}
+                  {links.length > 0 && (
+                    <ul className={styles.linkList}>
+                      {links.map((link, i) => (
+                        <li
+                          key={link.url}
+                          className={`${styles.linkRow} ${dragLink === i ? styles.linkRowDragging : ''}`}
+                          draggable
+                          onDragStart={e => { setDragLink(i); e.dataTransfer.effectAllowed = 'move'; }}
+                          onDragOver={e => {
+                            if (dragLink === null || dragLink === i) return;
+                            e.preventDefault();
+                            editDraft({ profileLinks: moveLink(links, dragLink, i) });
+                            setDragLink(i);
+                          }}
+                          onDragEnd={() => setDragLink(null)}
                         >
-                          Remove
-                        </button>
-                      </div>
-                    ))}
-                  </div>
+                          {/* The handle is also the keyboard's way to reorder:
+                              focus it and use the arrow keys. */}
+                          <button
+                            className={styles.dragHandle}
+                            aria-label={`Move ${linkLabel(link)} - use the up and down arrow keys`}
+                            title="Drag to reorder"
+                            onKeyDown={e => {
+                              const to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : null;
+                              if (to === null || to < 0 || to >= links.length) return;
+                              e.preventDefault();
+                              editDraft({ profileLinks: moveLink(links, i, to) });
+                              const target = e.currentTarget;
+                              requestAnimationFrame(() => {
+                                const rows = target.closest('ul')?.querySelectorAll<HTMLButtonElement>('button[title="Drag to reorder"]');
+                                rows?.[to]?.focus();
+                              });
+                            }}
+                          >
+                            <DragGlyph />
+                          </button>
+                          <LinkFavicon link={link} />
+                          <div className={styles.linkText}>
+                            <div className={styles.linkName}>{linkLabel(link)}</div>
+                            <a className={styles.linkHref} href={link.url} target="_blank" rel="noopener noreferrer">
+                              {link.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+                            </a>
+                          </div>
+                          <button
+                            className={styles.linkRemove}
+                            aria-label={`Remove ${linkLabel(link)}`}
+                            title="Remove"
+                            onClick={() => editDraft({ profileLinks: links.filter(l => l.url !== link.url) })}
+                          >
+                            ×
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
 
-                  {(profile?.profileLinks ?? []).length < MAX_PROFILE_LINKS && (
+                  {draft && links.length < MAX_PROFILE_LINKS && (
                     <div className={styles.linkAdd}>
                       <select
                         className={styles.linkSelect}
@@ -1360,17 +1456,13 @@ export default function SettingsPage({
                         value={linkUrl}
                         maxLength={300}
                         spellCheck={false}
-                        placeholder={LINK_PLATFORMS.find(p => p.id === linkPlatform)?.example}
+                        placeholder="Paste a link"
                         onChange={e => onLinkUrlChange(e.target.value)}
                         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addLink(); } }}
                         aria-label="Link address"
                       />
-                      <button
-                        className={styles.enableBtn}
-                        onClick={addLink}
-                        disabled={linksBusy || !linkUrl.trim()}
-                      >
-                        {linksBusy ? 'Saving…' : 'Add'}
+                      <button className={styles.softBtn} onClick={addLink} disabled={!linkUrl.trim()}>
+                        Add
                       </button>
                     </div>
                   )}
@@ -1597,7 +1689,81 @@ export default function SettingsPage({
 
           </div>
         </div>
+
+        {preview === 'profile' && (
+          <aside className={styles.preview} aria-label="Profile preview">
+            <div className={styles.previewLabel}>Preview</div>
+            <div className={styles.profileCard}>
+              {/* Keyed on what it shows: coverStyle mixes the background
+                  shorthand with background-image, and React updating only the
+                  shorthand clears the picture under it. */}
+              <div
+                key={`${draft?.coverTheme ?? ''}|${draft?.coverImage ?? ''}`}
+                className={styles.profileCover}
+                style={coverStyle(profile?.username ?? '', draft?.coverTheme, draft?.coverImage)}
+              />
+              <div className={styles.profileBody}>
+                {draft?.avatar
+                  ? <img src={draft.avatar} alt="" className={styles.profileAvatar} />
+                  : <div className={`${styles.profileAvatar} ${styles.profileInitial}`}>{initial}</div>}
+                <div className={styles.profileName}>{displayName}</div>
+                <div className={styles.profileHandle}>@{profile?.username ?? ''}</div>
+                {links.length > 0 && (
+                  <div className={styles.profileLinks}>
+                    {links.map(l => (
+                      <span key={l.url} className={styles.profileLink}><LinkGlyph />{linkLabel(l)}</span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+            <p className={styles.previewNote}>This is what other people see.</p>
+          </aside>
+        )}
+
+        {preview === 'today' && (
+          <aside className={styles.preview} aria-label="Appearance preview">
+            <div className={styles.previewLabel}>Preview</div>
+            {/* Drawn inside its own data-theme and data-accent, so the tokens
+                resolve the way the chosen page would - System shows whichever
+                the device is in right now. */}
+            <div
+              className={`${styles.todayCard} ${density === 'compact' ? styles.todayCompact : ''}`}
+              data-theme={previewTheme}
+              data-accent={appearance.accent === 'fern' ? undefined : appearance.accent}
+              style={{ '--today-text': appearance.textSize === 's' ? 0.92 : appearance.textSize === 'l' ? 1.1 : 1 } as React.CSSProperties}
+            >
+              <div className={styles.todayHead}>Today</div>
+              <TodayPreview view={feedView} images={settings.feedShowImages !== false} dim={settings.feedDimRead !== false} />
+            </div>
+            <p className={styles.previewNote}>
+              {appearanceCaption({ theme: previewTheme, accent: appearance.accent, view: feedView, density })}
+            </p>
+          </aside>
+        )}
       </div>
+
+      {/* The save bar appears only while the draft differs from the profile,
+          and stays put while you move between sections, since the draft does. */}
+      {(dirty || profileSaved || (profileError && section === 'account')) && (
+        <div className={styles.saveBar} role="status">
+          <span className={styles.saveState}>
+            {profileError
+              ? <span className={styles.saveError}>{profileError}</span>
+              : dirty
+                ? <><span className={styles.saveDot} aria-hidden />You have unsaved changes</>
+                : 'Saved'}
+          </span>
+          {dirty && (
+            <>
+              <button className={styles.textBtn} onClick={discardProfile} disabled={profileSaving}>Discard</button>
+              <button className={styles.saveBtn} onClick={saveProfile} disabled={profileSaving}>
+                {profileSaving ? 'Saving…' : 'Save changes'}
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

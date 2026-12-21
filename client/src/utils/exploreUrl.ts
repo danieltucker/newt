@@ -17,9 +17,24 @@ export function isExplorePath(path: string): boolean {
   return path === EXPLORE_PATH || path === `${EXPLORE_PATH}/`;
 }
 
-export function explorePathFor(opts: { query?: string; category?: string } = {}): string {
+/**
+ * What a search looks through: the directory's sites, the people writing
+ * here, or the articles and posts. Explore opens on Sites. A search names its
+ * tab in ?in= except for Articles, so every /explore?q= link made before the
+ * tabs existed still means what it said - "search articles and posts" (see
+ * parseExploreTab).
+ */
+export type ExploreTab = 'sites' | 'writers' | 'articles';
+export const EXPLORE_TABS: readonly ExploreTab[] = ['sites', 'writers', 'articles'];
+
+export function explorePathFor(opts: { query?: string; category?: string; tab?: ExploreTab } = {}): string {
   const query = opts.query?.trim();
-  if (query) return `${EXPLORE_PATH}?${new URLSearchParams({ q: query })}`;
+  if (query) {
+    const params = new URLSearchParams({ q: query });
+    if (opts.tab && opts.tab !== 'articles') params.set('in', opts.tab);
+    return `${EXPLORE_PATH}?${params}`;
+  }
+  if (opts.tab && opts.tab !== 'sites' && !opts.category) return `${EXPLORE_PATH}?${new URLSearchParams({ in: opts.tab })}`;
   if (opts.category) return `${EXPLORE_PATH}?${new URLSearchParams({ category: opts.category })}`;
   return EXPLORE_PATH;
 }
@@ -39,4 +54,16 @@ export function parseExploreQuery(search: string): string {
 export function parseExploreCategory(search: string): string | null {
   const raw = new URLSearchParams(search).get('category')?.trim();
   return raw ? raw : null;
+}
+
+/**
+ * The tab in ?in=. A search with none is an articles search, because that is
+ * the only kind an /explore?q= address could mean before v2.7.0; with no
+ * search it is Sites, which is what Explore opens on.
+ */
+export function parseExploreTab(search: string): ExploreTab {
+  const params = new URLSearchParams(search);
+  const raw = params.get('in');
+  if (raw && (EXPLORE_TABS as readonly string[]).includes(raw)) return raw as ExploreTab;
+  return params.get('q')?.trim() ? 'articles' : 'sites';
 }

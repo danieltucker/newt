@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import styles from './BackToTop.module.css';
+import { prefersReducedMotion } from '../utils/appearance';
 
 // The feed is an infinite scroll: once you're a few screens down, getting back
 // to the search box is a long drag. This is the shortcut.
@@ -41,7 +42,7 @@ export default function BackToTop() {
   }, []);
 
   function toTop() {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = prefersReducedMotion();
     window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
   }
 

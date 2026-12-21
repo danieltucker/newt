@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiGet, apiPatch } from '../services/api';
 
 export interface NoteDoc {
@@ -91,6 +91,10 @@ export interface UserSettings {
   aiFeedSearch?: boolean;
   /** Show the estimated price of each answer under it. */
   aiShowCost?: boolean;
+  // Settings → Appearance, applied to the document by utils/appearance.
+  accent?: 'fern' | 'ember' | 'mono';
+  textSize?: 's' | 'm' | 'l';
+  reduceMotion?: boolean;
   rssFeedUrls: string[];
   rssFeedPageSize?: 5 | 10 | 20 | 50;
 }
@@ -160,13 +164,41 @@ export function useSettings(accessToken: string | null) {
     return s;
   }, []);
 
-  const update = useCallback(async (patch: Partial<UserSettings>) => {
-    const updated = await apiPatch<UserSettings>('/api/v1/settings', patch);
-    // `notesMerged` describes the request, not the account - keeping it in
-    // state would leave the flag raised over every later render.
-    const { notesMerged: _merged, ...stored } = updated;
-    setSettings(stored);
-    return updated;
+  // Writes go one at a time, and show at once.
+  //
+  // The server merges a PATCH into what it read a moment before, so two in
+  // flight together each wrote the other's key back as it was: clicking Ember
+  // and then Paper quickly in Settings → Appearance kept whichever landed last
+  // and quietly dropped the other. Queued, each one reads the previous one's
+  // result. And the page shows the change before the round trip, because a
+  // row of radio cards that lit up a third of a second after the click felt
+  // like it had missed. The reply still replaces local state - it is the
+  // account's word on what was stored - but only the last pending reply does,
+  // so an earlier one cannot briefly undo a later click.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const pending = useRef(0);
+  const update = useCallback((patch: Partial<UserSettings>) => {
+    setSettings(prev => ({ ...prev, ...patch }));
+    pending.current += 1;
+    const run = queue.current.catch(() => {}).then(async () => {
+      try {
+        const updated = await apiPatch<UserSettings>('/api/v1/settings', patch);
+        // `notesMerged` describes the request, not the account - keeping it in
+        // state would leave the flag raised over every later render.
+        const { notesMerged: _merged, ...stored } = updated;
+        if (pending.current === 1) setSettings(stored);
+        return updated;
+      } catch (err) {
+        // The change shown at once was not stored: put the account's own copy
+        // back rather than leave the page showing a setting it does not have.
+        if (pending.current === 1) apiGet<UserSettings>('/api/v1/settings').then(setSettings).catch(() => {});
+        throw err;
+      } finally {
+        pending.current -= 1;
+      }
+    });
+    queue.current = run;
+    return run;
   }, []);
 
   return { settings, update, refresh, loaded };

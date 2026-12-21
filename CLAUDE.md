@@ -4,7 +4,16 @@ A visual RSS reader (formerly a new-tab / bookmark dashboard). npm-workspaces
 monorepo: `client/` (React 18 + Vite + CSS Modules) and `server/` (Express 4 +
 Prisma 7 + PostgreSQL 17). Hosted at newt.page, self-hostable via Docker Compose.
 
-**v2.6.0 shipped**: Ask is three ruled columns edge to edge under the bar
+**v2.7.0 shipped**: Explore is a front page for following - starter packs
+(`lib/exploreHome.ts`, named by directory entry), "Suggested for you" with its
+reason (`utils/exploreSuggest.ts`), posts-a-day on every card, Popular this week
+(directory sites only, two-follower floor) and Writers on Newt (the `/recent`
+set) from `GET /discover/home`, and a Sites / Writers / Articles search (`?in=`).
+Settings is nav · ruled section · preview; Account edits one draft saved once
+(`utils/profileDraft.ts`); Appearance adds accent, text size and reduce motion
+as root attributes (`utils/appearance.ts`, cached for first paint); settings
+writes are queued and optimistic (`hooks/useSettings.ts`). Before that,
+**v2.6.0**: Ask is three ruled columns edge to edge under the bar
 (chats, the conversation, its sources - the rail only from 1240px), one
 composer box with the scope chip and Quick / Deep inside it, a slash menu that
 narrows and walks with the keys (`utils/askSlash.ts`), and schedule times shown

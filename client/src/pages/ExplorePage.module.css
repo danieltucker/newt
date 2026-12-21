@@ -1,46 +1,85 @@
 /* Explore. Rendered inside the app shell like the search page, so no page
-   background or outer padding here, and the same top margin and heading size
-   as search so moving between the two doesn't shift the page. */
+   background or outer padding here.
+
+   v2.7.0 drew it the board's way: a serif title with Add by URL beside it, one
+   search box with the three things it can look through inside it, shelves as
+   a row of pills, and the front page as a main column of packs and site cards
+   beside a narrow column of this week's follows and the people writing here. */
 
 .wrap {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 18px;
   margin-top: 26px;
+  padding-bottom: 48px;
 }
 
 /* ── Header ── */
 .header {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
 }
+
+.headText { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 
 .title {
   margin: 0;
-  font-size: 21px;
-  font-weight: 700;
-  line-height: 1.25;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
   color: var(--text);
 }
 
 .lede {
-  margin: 0 0 6px;
+  margin: 0;
   font-size: 13.5px;
   color: var(--muted);
 }
 
+.addUrl {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.addUrl:hover { border-color: color-mix(in oklab, var(--text) 35%, var(--border)); }
+
+/* ── The search box, with its three tabs inside it ── */
 .searchForm {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  max-width: 640px;
+  gap: 8px;
+  height: 46px;
+  padding: 0 5px 0 38px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.searchForm:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .searchIcon {
   position: absolute;
-  left: 12px;
+  left: 14px;
   color: var(--muted);
   pointer-events: none;
 }
@@ -48,27 +87,50 @@
 .searchInput {
   flex: 1;
   min-width: 0;
-  height: var(--ctl-h-lg);
-  padding: 0 12px 0 36px;
-  border-radius: var(--ctl-r);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  height: 100%;
+  border: 0;
+  background: none;
   color: var(--text);
   font: inherit;
   font-size: 14.5px;
+  outline: none;
 }
 
-.searchInput:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-  border-color: transparent;
+.tabs {
+  flex: none;
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+}
+
+.tab {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.tab:hover { color: var(--text); }
+.tabOn, .tabOn:hover { background: var(--surface2); color: var(--text); font-weight: 600; }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.searching {
+  margin: -6px 0 0;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .clear {
-  flex: none;
   border: 0;
   background: none;
-  padding: 4px 2px;
+  padding: 0;
   color: var(--accent);
   font: inherit;
   font-size: 13px;
@@ -258,33 +320,6 @@ button.source:focus-visible {
 
 .spacer { flex: 1; }
 
-.followBtn {
-  height: var(--ctl-h-sm);
-  padding: 0 11px;
-  border-radius: var(--ctl-r);
-  border: 1px solid color-mix(in oklab, var(--accent) 45%, var(--border));
-  background: color-mix(in oklab, var(--accent) 8%, transparent);
-  color: var(--accent);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.followBtn:hover {
-  background: color-mix(in oklab, var(--accent) 16%, transparent);
-}
-
-.followBtn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.followingTag {
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
 .more {
   align-self: flex-start;
   height: var(--ctl-h);
@@ -300,17 +335,26 @@ button.source:focus-visible {
 
 .more:disabled { opacity: 0.6; cursor: default; }
 
-/* ── Browse ── */
+/* ── Shelves: one row of pills that scrolls sideways ──
+   Nineteen shelves wrapped onto two or three rows, which pushed the page's
+   content under the fold before it began. One row that scrolls keeps the
+   first screen for the packs. */
 .chips {
   display: flex;
-  flex-wrap: wrap;
   gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 -4px;
+  padding: 2px 4px 4px;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
 }
 
+.chips::-webkit-scrollbar { display: none; }
+
 .chip {
-  --chip-tint: var(--accent);
-  height: var(--ctl-h-sm);
-  padding: 0 11px;
+  flex: none;
+  height: 32px;
+  padding: 0 13px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -318,47 +362,147 @@ button.source:focus-visible {
   font: inherit;
   font-size: 12.5px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
-.chip:hover {
-  border-color: color-mix(in oklab, var(--chip-tint) 55%, var(--border));
-}
+.chip:hover { border-color: color-mix(in oklab, var(--text) 30%, var(--border)); }
 
-.chipOn {
-  border-color: color-mix(in oklab, var(--chip-tint) 70%, var(--border));
-  background: color-mix(in oklab, var(--chip-tint) 14%, var(--surface));
+.chipOn,
+.chipOn:hover {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
   font-weight: 600;
 }
 
-.chip:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── The front page ── */
+.eyebrow {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
-.directory {
+.because {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.front {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+
+/* The side column from 1100px. Below that it follows the main column, where
+   a 220px list beside two site cards left each card a word or two wide. */
+.frontTop { grid-area: top; }
+.frontSide { grid-area: side; }
+.frontRest { grid-area: rest; }
+.front { grid-template-areas: "top" "side" "rest"; }
+
+@media (min-width: 1100px) {
+  .frontAside {
+    grid-template-columns: minmax(0, 1fr) 220px;
+    grid-template-areas: "top side" "rest side";
+  }
+  .frontSide { position: sticky; top: 80px; /* under the shell bar */ }
+}
+
+.frontMain,
+.frontSide {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  min-width: 0;
+}
+
+.grid {
   list-style: none;
-  margin: 4px 0 0;
+  margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 12px;
 }
 
-.site {
-  --tile-tint: var(--accent);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  border: 1px solid color-mix(in oklab, var(--tile-tint) 22%, var(--border));
-  background: color-mix(in oklab, var(--tile-tint) 5%, var(--surface));
+/* ── Packs ── */
+.packs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(200px, calc((100% - 24px) / 3));
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+  padding-bottom: 4px;
 }
 
-/* The preview-opening region of a tile: everything above the foot. A reset
-   button that looks like nothing - the card around it is the affordance - so
-   clicking anywhere on the site's name, icon or blurb opens the sample of its
-   newest stories, while the Follow button in the foot stays its own control. */
+.pack {
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.packIcons { display: flex; margin-bottom: 8px; }
+.packIcons > * + * { margin-left: -6px; }
+.packIcons .siteTile { width: 26px; height: 26px; border-radius: 7px; box-shadow: 0 0 0 2px var(--surface); }
+
+.packTitle {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.packMeta { font-size: 12px; color: var(--muted); }
+
+.packBtn {
+  margin-top: 10px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.packBtn:hover:not(:disabled) { border-color: color-mix(in oklab, var(--text) 35%, var(--border)); }
+.packBtn:disabled { color: var(--muted); cursor: default; }
+.packErr { font-size: 12px; color: var(--danger); }
+
+/* ── Site cards ── */
+.site {
+  position: relative;
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  transition: border-color 0.14s;
+}
+
+.site:hover { border-color: color-mix(in oklab, var(--text) 25%, var(--border)); }
+
+/* The whole card opens the site's page; the Follow button sits over its top
+   right corner as a sibling, so the two stay separate controls. */
 .siteOpen {
   display: flex;
   flex-direction: column;
@@ -366,8 +510,9 @@ button.source:focus-visible {
   flex: 1;
   min-width: 0;
   margin: 0;
-  padding: 0;
+  padding: 14px;
   border: 0;
+  border-radius: 14px;
   background: none;
   font: inherit;
   color: inherit;
@@ -375,41 +520,52 @@ button.source:focus-visible {
   cursor: pointer;
 }
 
+.siteOpen:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .siteOpen:hover .siteName { color: var(--accent); }
-
-.siteOpen:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-  border-radius: 6px;
-}
 
 .siteHead {
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
+  padding-right: 78px; /* the Follow button's corner */
 }
 
-.siteIcon {
+.siteTile {
+  --tile-tint: var(--muted);
   flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, #000 8%, transparent);
 }
 
-.siteNames {
+.siteTile img { width: 70%; height: 70%; object-fit: contain; }
+
+.siteLetter {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: var(--tile-tint);
+  color: #fff;
+  font-weight: 700;
+  font-size: 15px;
 }
+
+.siteNames { display: flex; flex-direction: column; min-width: 0; }
 
 .siteName {
   font-size: 14px;
   font-weight: 650;
+  line-height: 1.25;
   color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .siteHost {
@@ -422,31 +578,146 @@ button.source:focus-visible {
 
 .blurb {
   flex: 1;
-  margin: 0;
   font-size: 13px;
   line-height: 1.45;
+  color: var(--text);
+}
+
+.siteMeta { font-size: 12px; color: var(--muted); }
+
+.siteAction {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+.followBtn,
+.followingBtn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.followBtn:hover { border-color: color-mix(in oklab, var(--text) 40%, var(--border)); }
+.followingBtn { background: var(--surface2); border-color: transparent; color: var(--muted); }
+.followingBtn:hover { color: var(--text); }
+.followBtn:focus-visible, .followingBtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.followBtn:disabled, .followingBtn:disabled { opacity: 0.6; cursor: default; }
+
+.followingTag {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  font-size: 12.5px;
   color: var(--muted);
 }
 
-.siteFoot {
+/* ── Popular this week ── */
+.popular { list-style: none; margin: 0; padding: 0; }
+
+.popularRow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
 }
 
-.siteCategory {
-  font-size: 12px;
-  color: var(--muted);
+.popularRow .siteTile { width: 26px; height: 26px; border-radius: 7px; }
+
+.popularRank {
+  flex: none;
+  width: 14px;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ember-text);
 }
+
+.popularText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.popularName { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.popularText:hover .popularName { color: var(--accent); }
+.popularMeta { font-size: 11.5px; color: var(--muted); }
+
+/* ── Writers ── */
+.writers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+
+.writerGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px 20px;
+}
+
+.writer { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+
+.writerOpen {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.writerAvatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.writerInitial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface2);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.writerText { display: flex; flex-direction: column; min-width: 0; }
+.writerName { font-size: 13.5px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.writerOpen:hover .writerName { color: var(--accent); }
+.writerMeta { font-size: 11.5px; color: var(--muted); }
 
 @media (max-width: 600px) {
-  .thumb {
-    width: 76px;
-    height: 56px;
-  }
+  .title { font-size: 26px; }
+  .header { align-items: center; }
+  .addUrl { padding: 0 11px; }
+  .searchForm { height: auto; flex-wrap: wrap; padding: 5px 5px 5px 38px; }
+  .searchInput { height: 36px; flex-basis: 100%; }
+  .searchIcon { top: 16px; }
+  .tabs { margin-left: -33px; }
+  .packs { grid-auto-columns: 78%; }
+  .thumb { width: 76px; height: 56px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .row { transition: none; }
+  .row, .site { transition: none; }
 }

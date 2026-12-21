@@ -13,7 +13,7 @@ README is for running your own instance.
 
 ![Newt signed in: favorite sites as tiles with unread counts and folders in the sidebar, the reading list banner, "New from your favorites", and the feed as cards below its filter bar](client/public/shots/hero.png)
 
-Current release: **v2.6.0**. [CHANGELOG.md](CHANGELOG.md) has the release notes,
+Current release: **v2.7.0**. [CHANGELOG.md](CHANGELOG.md) has the release notes,
 newest first, and is where the reasoning behind each change lives.
 
 ## Features
@@ -77,8 +77,9 @@ greeting:
 Above every view: **All**, **Unread** and **Favorites**, and Mark all read,
 which marks only what the filter is showing. Every headline opens the
 publisher in a new tab; the comment glyph opens Newt's reader, where the
-conversation is. Show images and Dim read articles are in Settings →
-Appearance. Duplicates are folded, so one story that reaches you through two
+conversation is. Settings → Appearance holds the theme, an accent (Fern,
+Ember or Mono), Today's view, density and text size, Show images, Dim read
+articles and Reduce motion, beside a small Today drawn the way you've chosen. Duplicates are folded, so one story that reaches you through two
 subscriptions is one card, and nothing is inserted into the page while you are
 reading it: new arrivals show up as a pill you can take or ignore.
 
@@ -94,8 +95,18 @@ the bare source.
 ### Explore
 
 **`/explore`** is for finding things you don't follow yet, and every account
-has it. Search it and the whole instance answers, in three tiers with a heading
-where each starts:
+has it. With nothing typed it is a front page for following: **starter packs**
+(a handful of directory sites that go together, with one Follow all),
+**suggested for you** from the shelves you already read ("Because you follow
+The Verge and Daring Fireball"), the whole directory with how often each site
+posts, and beside them the directory sites followed most this week and the
+**writers on Newt** (the same people `/recent` lists). The shelves are a row of
+pills, and **Add by URL** follows anything with a feed.
+
+The search box looks through one of three things. **Sites** is the directory,
+by name, address and description; **Writers** is the people writing here; and
+**Articles** is the whole instance, in three tiers with a heading where each
+starts:
 
 1. **Articles from sites.** Not every feed anyone has added: your own, the
    suggested directory, and feeds at least two accounts follow. A private feed
@@ -108,7 +119,9 @@ where each starts:
 Posts keep their visibility in every tier, drafts never appear, and blocks
 work in both directions. An article result has **Follow site**, which opens the
 usual Follow a site dialog already filled in. A post has its author's follow
-button. With nothing typed, the page shows the suggested directory by category.
+button. "This week" counts only directory sites, and only from two new
+followers up, so it can't reveal a private feed's address or who just
+followed what on a small instance.
 
 ![Explore in the light theme: a search for "climate" answered by articles from sites, each with a Follow site button](client/public/shots/explore-light.png)
 

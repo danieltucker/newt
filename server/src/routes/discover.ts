@@ -2,6 +2,9 @@ import { Router, Response } from 'express';
 import { requireAuth, AuthRequest } from '../middleware/auth';
 import { perUserLimiter } from '../lib/rateLimit';
 import { discover } from '../lib/discover';
+import {
+  starterPacks, directoryRates, popularThisWeek, writersOnNewt,
+} from '../lib/exploreHome';
 import logger from '../lib/logger';
 
 /**
@@ -42,6 +45,49 @@ router.get('/', discoverLimiter, async (req: AuthRequest, res: Response): Promis
     res.json({ results, more, offset });
   } catch (err) {
     logger.error(err, 'Discover search error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// The instance-wide half of Explore's front page - rates and this week's
+// follows - is the same answer for everyone and moves slowly, so it is held for
+// a few minutes rather than recounted per page view. The per-reader half
+// (writers, with your follow state and your block wall) is not cached.
+const HOME_TTL_MS = 10 * 60_000;
+let homeCache: { at: number; rates: Record<string, number>; popular: Awaited<ReturnType<typeof popularThisWeek>> } | null = null;
+
+export function clearExploreHomeCache(): void { homeCache = null; }
+
+// GET /api/v1/discover/home - Explore before anything is typed: starter packs,
+// posts a day per directory site (keyed by its feed URL), the sites
+// followed most this week, and a few people writing here. See lib/exploreHome.
+router.get('/home', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    if (!homeCache || Date.now() - homeCache.at > HOME_TTL_MS) {
+      const [rates, popular] = await Promise.all([directoryRates(), popularThisWeek()]);
+      homeCache = { at: Date.now(), rates: Object.fromEntries(rates), popular };
+    }
+    const writers = await writersOnNewt(req.userId!, { limit: 3 });
+    res.json({
+      packs: starterPacks(),
+      rates: homeCache.rates,
+      popular: homeCache.popular,
+      writers,
+    });
+  } catch (err) {
+    logger.error(err, 'Explore home error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// GET /api/v1/discover/writers?q= - Explore's Writers tab. Limited like the
+// search, since a query is a query whatever it is looking for.
+router.get('/writers', discoverLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 100) : '';
+  try {
+    res.json({ writers: await writersOnNewt(req.userId!, { q, limit: 50 }) });
+  } catch (err) {
+    logger.error(err, 'Explore writers error');
     res.status(500).json({ error: 'Server error' });
   }
 });

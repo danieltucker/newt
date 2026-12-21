@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isExplorePath, explorePathFor, parseExploreQuery, parseExploreCategory } from './exploreUrl';
+import { isExplorePath, explorePathFor, parseExploreQuery, parseExploreCategory, parseExploreTab } from './exploreUrl';
 
 describe('isExplorePath', () => {
   it('matches the page, with or without its slash', () => {
@@ -42,5 +42,27 @@ describe('parse', () => {
     expect(parseExploreQuery('')).toBe('');
     expect(parseExploreCategory('')).toBeNull();
     expect(parseExploreCategory('?category=')).toBeNull();
+  });
+});
+
+describe('tabs', () => {
+  const tabOf = (path: string) => parseExploreTab(path.includes('?') ? path.slice(path.indexOf('?')) : '');
+
+  it('opens on Sites, and keeps an old search link on articles', () => {
+    expect(parseExploreTab('')).toBe('sites');
+    expect(parseExploreTab('?q=looms')).toBe('articles');
+    expect(parseExploreTab('?q=looms&in=nonsense')).toBe('articles');
+  });
+
+  it('round-trips every tab with a search, and writes nothing for articles', () => {
+    expect(explorePathFor({ query: 'looms', tab: 'articles' })).toBe('/explore?q=looms');
+    for (const tab of ['sites', 'writers', 'articles'] as const) {
+      expect(tabOf(explorePathFor({ query: 'looms', tab }))).toBe(tab);
+    }
+  });
+
+  it('keeps a tab picked before anything is typed', () => {
+    expect(explorePathFor({ tab: 'sites' })).toBe('/explore');
+    expect(tabOf(explorePathFor({ tab: 'writers' }))).toBe('writers');
   });
 });

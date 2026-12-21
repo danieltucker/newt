@@ -3,6 +3,7 @@ import styles from './Console.module.css';
 import { FeedFolder as Folder } from '../types';
 import { apiFetch, apiErrorText } from '../services/api';
 import { parseDomain, deriveName, deriveColor, faviconUrl } from '../utils/color';
+import { prefersReducedMotion } from '../utils/appearance';
 
 // A pending `add` flow: whatever the user left out is collected one line at a
 // time. `awaiting` is the field the next typed line answers.
@@ -418,7 +419,7 @@ export default function Console({ folders, theme, isAdmin, onSelectFolder, onCre
   // the layout work focusing triggers can't contend with the first frames.
   // With reduced motion there's no animation, so focus immediately.
   useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (prefersReducedMotion()) {
       inputRef.current?.focus();
     }
   }, []);
