@@ -4,7 +4,6 @@ import styles from './ShellBar.module.css';
 import NewtMark from './NewtMark';
 import CloseButton from './CloseButton';
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import { accountMenuItems, ShellMenuItem } from '../utils/shellNav';
 
 // The navigation rail rides beside the new tab's body while there are two columns
 // to ride in. Below this it moves into the hamburger - same width at which
@@ -41,16 +40,10 @@ const RAIL_SHEET = '(max-width: 640px)';
 // what-you-can-do on the right.
 
 interface Props {
-  username: string;
-  avatar?: string | null;
-  isAdmin?: boolean;
   notifUnread: number;
 
   navigate: (to: string) => void;
-  onOpenSettings: () => void;
-  onOpenAdmin: () => void;
   onOpenNotifications: () => void;
-  onLogout: () => void;
 
   /** The shell's SearchBar, passed in so ShellBar doesn't need its data sources. */
   search: ReactNode;
@@ -66,13 +59,12 @@ interface Props {
 }
 
 // A dropdown anchored under its trigger. Closes on outside click and Escape.
-// `role` is opt-out because only one of the two carries a list of menuitems -
-// the other holds the navigation rail, and calling that a menu would promise
-// arrow-key navigation between rows that aren't menuitems.
-function Menu({ open, onClose, align = 'left', role = 'menu', children }: {
+// It holds the navigation rail now that the account menu has moved to the
+// rail's footer; `role` stays opt-out for that reason - calling the rail a
+// menu would promise arrow-key navigation between rows that aren't menuitems.
+function Menu({ open, onClose, role = 'menu', children }: {
   open: boolean;
   onClose: () => void;
-  align?: 'left' | 'right';
   role?: string;
   children: ReactNode;
 }) {
@@ -101,7 +93,7 @@ function Menu({ open, onClose, align = 'left', role = 'menu', children }: {
   return (
     <div
       ref={ref}
-      className={`${styles.menu} ${align === 'right' ? styles.menuRight : ''}`}
+      className={styles.menu}
       role={role}
     >
       {children}
@@ -153,25 +145,14 @@ function RailSheet({ open, onClose, children }: {
   );
 }
 
-function MenuRow({ item, onPick }: { item: ShellMenuItem; onPick: (item: ShellMenuItem) => void }) {
-  return (
-    <button
-      role="menuitem"
-      className={`${styles.menuItem} ${item.danger ? styles.menuItemDanger : ''}`}
-      onClick={() => onPick(item)}
-    >
-      <span className={styles.menuLabel}>{item.label}</span>
-    </button>
-  );
-}
-
+// No avatar menu here since v2.5.0. Profile, Settings, Admin and Sign out
+// live in the rail's footer, which opens upward from your name - see
+// ShellRail. The rail rides in the hamburger below RAIL_NARROW, so the way out
+// is reachable at every width.
 export default function ShellBar({
-  username, avatar, isAdmin, notifUnread,
-  navigate, onOpenSettings, onOpenAdmin, onOpenNotifications, onLogout,
-  search, rail,
+  notifUnread, navigate, onOpenNotifications, search, rail,
 }: Props) {
   const [navOpen, setNavOpen] = useState(false);
-  const [acctOpen, setAcctOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const railNarrow = useMediaQuery(RAIL_NARROW);
   const searchNarrow = useMediaQuery(SEARCH_NARROW);
@@ -235,21 +216,7 @@ export default function ShellBar({
   // and restore an overflow it had already set to hidden.
   const closeNav = useCallback(() => setNavOpen(false), []);
 
-  // One menu at a time - two open dropdowns on the same row read as a bug.
-  function openNav() { setAcctOpen(false); setNavOpen(o => !o); }
-  function openAcct() { setNavOpen(false); setAcctOpen(o => !o); }
-
-  function handleAccount(item: ShellMenuItem) {
-    setAcctOpen(false);
-    switch (item.id) {
-      case 'profile': navigate(`/u/${encodeURIComponent(username)}`); break;
-      // No 'myblog' or 'ask' here any more: both are places, and places are
-      // the navigation rail's. See shellNav for the split.
-      case 'settings': onOpenSettings(); break;
-      case 'admin': onOpenAdmin(); break;
-      case 'signout': onLogout(); break;
-    }
-  }
+  function openNav() { setNavOpen(o => !o); }
 
   return (
     <header className={styles.bar} ref={barRef}>
@@ -371,30 +338,6 @@ export default function ShellBar({
             )}
           </button>
 
-          <div className={styles.menuWrap}>
-            <button
-              className={`${styles.avatarBtn} ${acctOpen ? styles.avatarBtnOpen : ''}`}
-              onClick={openAcct}
-              aria-haspopup="menu"
-              aria-expanded={acctOpen}
-              title={username}
-            >
-              {avatar
-                ? <img src={avatar} alt="" className={styles.avatarImg} />
-                : <span className={styles.avatarFallback}>{username.charAt(0).toUpperCase()}</span>}
-              <svg className={styles.caret} width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 4.5 6 7.5 9 4.5" />
-              </svg>
-            </button>
-            <Menu open={acctOpen} onClose={() => setAcctOpen(false)} align="right">
-              <div className={styles.menuHead}>
-                <span className={styles.menuHandle}>@{username}</span>
-              </div>
-              {accountMenuItems({ isAdmin }).map(item => (
-                <MenuRow key={item.id} item={item} onPick={handleAccount} />
-              ))}
-            </Menu>
-          </div>
         </div>
       </div>
     </header>

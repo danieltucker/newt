@@ -1,8 +1,9 @@
-import { ReactNode, useRef } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import NewtMark from './NewtMark';
 import styles from './ShellRail.module.css';
 import { railPlaces, activeRailPlace } from '../utils/railPlaces';
 import { useRailMarker } from '../hooks/useRailMarker';
+import { accountMenuItems, ShellMenuItem } from '../utils/shellNav';
 
 /**
  * The navigation rail: the app's face, where you can go, what you have kept,
@@ -15,7 +16,8 @@ import { useRailMarker } from '../hooks/useRailMarker';
  *   Places      where you can go. Short, fixed; every row either navigates or
  *               opens a surface (Reading), never both - see railPlaces.
  *   Sites       what you follow: the favorite tiles, then the folders.
- *   You         your avatar, your name, and the admin shield. 
+ *   You         your avatar and name - the account menu, opening upward -
+ *               then the settings gear and, for admins, the shield.
  *
  * That last zone amends an old rule. The rail used to be content and nothing
  * else, with your account entirely in the avatar menu - a deliberate split
@@ -24,6 +26,13 @@ import { useRailMarker } from '../hooks/useRailMarker';
  * it does: a sidebar is a place people look for themselves. What did not move
  * is the discipline behind the rule - the footer is one entry point, and the
  * menu keeps every destination and the sign-out. See shellNav.
+ *
+ * Since v2.5.0 the footer IS the account menu: pressing your name opens it
+ * upward (Profile, Settings, Admin, Sign out), and the avatar menu in the top
+ * right is gone. Two menus of the same four rows, one in each corner, was one
+ * too many, and the corner with your face and name in it is the one people
+ * look in. The rail rides in the hamburger on a narrow screen, so the menu -
+ * and the way out - goes wherever the rail goes.
  *
  * Pinned sits directly above the folders rather than above everything, because
  * favorites and folders are the same subject and reading them as one block is
@@ -67,6 +76,10 @@ interface Props {
   onOpenProfile?: () => void;
   onOpenSettings?: () => void;
   onOpenAdmin?: () => void;
+  /** Your handle, at the head of the account menu. */
+  handle?: string;
+  /** The menu's last row. Absent leaves the menu without a way out. */
+  onSignOut?: () => void;
 
   /**
    * Called after any row is picked, so a drawer can dismiss itself. The column
@@ -118,8 +131,43 @@ const ShieldIcon = () => (
 
 export default function ShellRail({
   hasModel, path, navigate, onOpenReading, readingCount,
-  pinned, tree, treeLabel = 'Sites', me, onOpenProfile, onOpenSettings, onOpenAdmin, onNavigated,
+  pinned, tree, treeLabel = 'Sites', me, onOpenProfile, onOpenSettings, onOpenAdmin, handle, onSignOut, onNavigated,
 }: Props) {
+  // ── The account menu ──
+  // Opens upward from the footer, because the footer is the bottom of the
+  // column and there is nowhere below it to open into. Closes on a pick, a
+  // press anywhere outside it, and Escape (focus goes back to the trigger).
+  const [menuOpen, setMenuOpen] = useState(false);
+  const youRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onDown(e: MouseEvent) {
+      if (youRef.current && !youRef.current.contains(e.target as Node)) setMenuOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') { setMenuOpen(false); triggerRef.current?.focus(); }
+    }
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+
+  function pick(item: ShellMenuItem) {
+    setMenuOpen(false);
+    switch (item.id) {
+      case 'profile': onOpenProfile?.(); break;
+      case 'settings': onOpenSettings?.(); break;
+      case 'admin': onOpenAdmin?.(); break;
+      case 'signout': onSignOut?.(); break;
+    }
+    onNavigated?.();
+  }
+  const menuItems = accountMenuItems({ isAdmin: me?.isAdmin }).filter(i => i.id !== 'signout' || !!onSignOut);
+
   const places = railPlaces({ hasModel, onOpenReading });
   const active = activeRailPlace(path);
 
@@ -205,12 +253,39 @@ export default function ShellRail({
           because the whole strip should be pressable; the shield breaks out as
           its own target so the two never share one. */}
       {me && (
-        <div className={styles.you}>
-          <button type="button" className={styles.youRow} onClick={onOpenProfile}>
+        <div className={styles.you} ref={youRef}>
+          {menuOpen && (
+            <div className={styles.menu} role="menu" aria-label="Account">
+              {handle && <div className={styles.menuHead}>@{handle}</div>}
+              {menuItems.map(item => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="menuitem"
+                  className={`${styles.menuItem} ${item.danger ? styles.menuItemDanger : ''}`}
+                  onClick={() => pick(item)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <button
+            ref={triggerRef}
+            type="button"
+            className={styles.youRow}
+            onClick={() => setMenuOpen(o => !o)}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            title="Your account"
+          >
             {me.avatarUrl
               ? <img className={styles.avatarImg} src={me.avatarUrl} alt="" />
               : <span className={styles.avatarInit} aria-hidden>{(me.name.trim()[0] ?? '?').toUpperCase()}</span>}
             <span className={styles.youName}>{me.name}</span>
+            <svg className={`${styles.youCaret} ${menuOpen ? styles.youCaretOpen : ''}`} width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M3 7.5 6 4.5 9 7.5" />
+            </svg>
           </button>
           {onOpenSettings && (
             <button type="button" className={styles.shield} onClick={onOpenSettings} aria-label="Settings" title="Settings">

@@ -1,4 +1,6 @@
-// The avatar menu, which is the only list the app bar hangs off now.
+// The account menu. It hung off the avatar in the app bar's top-right corner
+// until v2.5.0; it opens upward from your name at the foot of the navigation
+// rail now (see ShellRail), the corner your face was already in.
 //
 // It is deliberately *not* a list of destinations any more. The navigation rail
 // carries those - Today, Explore, Posts, Ask - and having them here too meant two
@@ -10,12 +12,12 @@
 // console and the way out. A reader looking for something to read goes left; a
 // reader looking for their own account goes to the corner their own face is in.
 //
-// The list lives here rather than inline in ShellBar because what appears is
+// The list lives here rather than inline in ShellRail because what appears is
 // conditional (admin-only entries, signed-out visitors), and that gating is
 // worth testing without mounting a component.
 
 export interface ShellMenuItem {
-  /** Stable key; also what ShellBar switches on for action items. */
+  /** Stable key; also what ShellRail switches on for action items. */
   id: string;
   label: string;
   /** Rendered in the destructive colour and separated from the rest. */
