@@ -11,7 +11,9 @@ and draw from one `TodayKit` FeedPanel hands them; Mosaic's sizing is
 `utils/mosaicLayout.ts`, Paper's `utils/edition.ts`. Today opens on a welcome
 (greeting, favorite chips that filter the page, one lead and three picks from
 `utils/todayHighlights.ts`, held for the page's life, and the reading list's
-rail), and one All / Unread / Favorites toolbar replaced the filter bar. Before
+rail), and one All / Unread / Favorites toolbar replaced the filter bar. The
+account menu (sign out included) opens upward from the rail's footer; the top
+bar has no avatar any more. Before
 that, **v2.4.0**: the reading list is a page at `/reading` and the queue is a
 sitting - pick a window, it freezes, counts up ("1 of 4 done") and ends with a
 finish; the card opens the publisher in a new tab and the flick is right-done,

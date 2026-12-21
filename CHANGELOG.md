@@ -72,6 +72,13 @@ Favorites was on - the server took the scope and the client never sent it -
 and under a favorite tag it now marks what the filter shows, since a tag is
 sifted in the browser and the server has no scope that says it.
 
+**The account menu moved to the foot of the sidebar.** Press your name at
+the bottom left and Profile, Settings, Admin and Sign out open upward from it;
+the avatar menu in the top right is gone. Two menus of the same rows, one in
+each corner, was one too many, and the sidebar's foot already carried your
+face and name. On a phone the sidebar lives behind the hamburger, so the menu
+and the way out go with it.
+
 **Show images and Dim read articles moved to Settings → Appearance** with the
 sheet gone; "group by source" went with it. The old cards, timeline and day
 dividers left Today, and so did their utilities (`feedDay`, `feedCluster`,

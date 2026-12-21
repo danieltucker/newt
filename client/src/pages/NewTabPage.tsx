@@ -1048,6 +1048,8 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
         onOpenProfile={() => onViewProfile?.(username)}
         onOpenSettings={() => navigate(SETTINGS_PATH)}
         onOpenAdmin={() => navigate(ADMIN_PATH)}
+        handle={username}
+        onSignOut={onLogout}
         onNavigated={close}
         treeLabel="Favorites"
         pinned={<FavoritesGrid sites={subscriptions} actions={actions} />}
@@ -1182,15 +1184,9 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           post, the blog manager. The bar carries the only search box in the
           app, so it is never conditional. */}
       <ShellBar
-        username={username}
-        avatar={profile?.avatar}
-        isAdmin={isAdmin}
         notifUnread={notifUnread}
         navigate={navigate}
-        onOpenSettings={() => navigate(SETTINGS_PATH)}
-        onOpenAdmin={() => navigate(ADMIN_PATH)}
         onOpenNotifications={() => setShowNotifications(true)}
-        onLogout={onLogout}
         search={searchEl}
         rail={renderRail}
       />

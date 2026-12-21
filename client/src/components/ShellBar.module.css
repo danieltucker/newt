@@ -209,45 +209,6 @@
   color: var(--text);
 }
 
-.avatarBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: var(--ctl-h);
-  padding: 0 6px 0 3px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: none;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-}
-.avatarBtn:hover, .avatarBtnOpen {
-  background: var(--surface2);
-  border-color: var(--border);
-}
-
-.avatarImg {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  object-fit: cover;
-}
-
-.avatarFallback {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: color-mix(in oklab, var(--accent) 24%, var(--surface2));
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.caret { color: var(--muted); opacity: 0.7; flex-shrink: 0; }
-
 /* ── Dropdown menus ── */
 .menuWrap { position: relative; }
 
@@ -264,7 +225,6 @@
   z-index: var(--z-content-overlay);
   animation: menuIn 0.13s ease;
 }
-.menuRight { left: auto; right: 0; }
 
 @keyframes menuIn {
   from { opacity: 0; transform: translateY(-5px) scale(0.98); }
@@ -274,47 +234,6 @@
 @media (prefers-reduced-motion: reduce) {
   .menu { animation: none; }
 }
-
-.menuHead {
-  padding: 7px 10px 8px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 4px;
-}
-.menuHandle {
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--muted);
-}
-
-.menuItem {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 10px;
-  border: none;
-  border-radius: 9px;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 550;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s;
-}
-.menuItem:hover { background: var(--surface2); }
-
-.menuLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.menuItemDanger { color: var(--muted); }
-.menuItemDanger:hover { color: var(--danger); background: color-mix(in oklab, var(--danger) 10%, transparent); }
 
 /* The bookmarks rail when it has moved into the hamburger (see RAIL_NARROW in
    ShellBar.tsx). It sets the menu's width - wider than a menu of labels needs
@@ -472,19 +391,12 @@
 
   .createBtn { font-size: 13.5px; }
 
-  .avatarImg, .avatarFallback { width: 30px; height: 30px; }
-  .avatarFallback { font-size: 13px; }
-
   .searchCancel {
     padding: 0 6px 0 12px;
     font-size: 15px;
     color: var(--accent);
   }
 
-  /* A menu row you tap rather than click - and the rail's own rows inside
-     .menuRail are governed by FolderSidebar's touch block. */
-  .menuItem { padding: 12px 12px; font-size: 15px; }
-  .menuHandle { font-size: 13px; }
   .menuRailLabel { font-size: 11.5px; }
 }
 
@@ -585,7 +497,6 @@
 @media (prefers-reduced-motion: reduce) {
   .sheetBackdrop, .sheet { animation: none; }
 }
-
 
 /* ── The duplicate wordmark ──
    At desktop widths the rail's column carries the mark and the name at the
