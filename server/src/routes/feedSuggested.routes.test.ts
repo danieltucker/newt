@@ -58,6 +58,27 @@ describe('GET /feeds/suggested', () => {
     expect(entry.subscribed).toBe(true);
   });
 
+  it('recognises a site followed through another of its feeds', async () => {
+    // Following "arstechnica.com" by hand resolves to arstechnica.com/feed; the
+    // directory's entry is feeds.arstechnica.com. Same site.
+    const ars = SUGGESTED_FEEDS.find(f => f.name === 'Ars Technica')!;
+    prismaMock.feedSubscription.findMany.mockResolvedValue([
+      { url: 'https://arstechnica.com/feed', siteDomain: 'arstechnica.com' },
+    ]);
+    const res = await request(app).get('/api/v1/feeds/suggested').set(auth);
+    expect(res.body.feeds.find((f: { url: string }) => f.url === ars.url).subscribed).toBe(true);
+  });
+
+  it('does not let one feed on a shared host stand for the others there', async () => {
+    const news = SUGGESTED_FEEDS.find(f => f.name === 'BBC News')!;
+    const sport = SUGGESTED_FEEDS.find(f => f.name === 'BBC Sport')!;
+    prismaMock.feedSubscription.findMany.mockResolvedValue([{ url: news.url, siteDomain: 'bbc.co.uk' }]);
+    const res = await request(app).get('/api/v1/feeds/suggested').set(auth);
+    const byUrl = new Map(res.body.feeds.map((f: { url: string; subscribed?: boolean }) => [f.url, f]));
+    expect(byUrl.get(news.url).subscribed).toBe(true);
+    expect(byUrl.get(sport.url).subscribed).toBeUndefined();
+  });
+
   it('needs an account like the rest of the router', async () => {
     const res = await request(app).get('/api/v1/feeds/suggested');
     expect(res.status).toBe(401);

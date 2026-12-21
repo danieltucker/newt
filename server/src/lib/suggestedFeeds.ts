@@ -1115,3 +1115,59 @@ export const SUGGESTED_FEEDS: SuggestedFeed[] = [
     category: 'Cars',
   },
 ];
+
+// ── Is a directory site already followed? ──
+//
+// Not only "is its directory feed followed". A publisher usually has several
+// feed addresses - Ars Technica's entry here is feeds.arstechnica.com, while
+// following "arstechnica.com" by hand resolves to arstechnica.com/feed - and
+// matching on the URL alone offered people a site they already had, in the
+// first-run picker, the manager's Discover tab and Explore. So a subscription
+// on the site's host counts too, but only where that host names one directory
+// entry: BBC News and BBC Sport are both bbc.co.uk, and following one says
+// nothing about the other. Mirrored in client utils/directoryFollow.
+
+/** The host a site is known by: no scheme, port or path, and no www./feed(s)./rss. */
+export function siteHostKey(raw: string): string {
+  const host = raw.trim().toLowerCase()
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
+    .split(/[/?#]/)[0]
+    .replace(/:\d+$/, '');
+  return host.replace(/^(?:www|feeds?|rss)\./, '');
+}
+
+const SITE_COUNTS = (() => {
+  const m = new Map<string, number>();
+  for (const f of SUGGESTED_FEEDS) m.set(siteHostKey(f.site), (m.get(siteHostKey(f.site)) ?? 0) + 1);
+  return m;
+})();
+
+/**
+ * The directory entry a subscription URL belongs to: its feed exactly, or the
+ * one entry on its host. Undefined for anything else, including a feed on a
+ * host the directory lists more than once.
+ */
+export function directoryEntryFor(url: string, canonical: (url: string) => string): SuggestedFeed | undefined {
+  const key = canonical(url);
+  const exact = SUGGESTED_FEEDS.find(f => canonical(f.url) === key);
+  if (exact) return exact;
+  const host = siteHostKey(url);
+  return SITE_COUNTS.get(host) === 1 ? SUGGESTED_FEEDS.find(f => siteHostKey(f.site) === host) : undefined;
+}
+
+export function directoryFollowCheck(
+  subscriptions: { url: string; siteDomain?: string | null }[],
+  canonical: (url: string) => string,
+): (f: SuggestedFeed) => boolean {
+  const urls = new Set(subscriptions.map(s => canonical(s.url)));
+  const hosts = new Set<string>();
+  for (const s of subscriptions) {
+    hosts.add(siteHostKey(s.url));
+    if (s.siteDomain) hosts.add(siteHostKey(s.siteDomain));
+  }
+  return f => {
+    if (urls.has(canonical(f.url))) return true;
+    const k = siteHostKey(f.site);
+    return SITE_COUNTS.get(k) === 1 && hosts.has(k);
+  };
+}

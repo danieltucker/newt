@@ -3,6 +3,8 @@ import type { SuggestedFeed } from '../types';
 import { suggestFor, becauseLine, rateLabel, packRate, searchDirectory } from './exploreSuggest';
 import { canonicalFeedUrl } from './feedKey';
 
+const byUrls = (urls: Set<string>) => (f: SuggestedFeed) => urls.has(canonicalFeedUrl(f.url));
+
 const feed = (name: string, category: string, extra: Partial<SuggestedFeed> = {}): SuggestedFeed => ({
   name, category, url: `https://${name.toLowerCase().replace(/\W/g, '')}.test/feed`,
   site: `${name.toLowerCase().replace(/\W/g, '')}.test`, blurb: '', ...extra,
@@ -18,20 +20,19 @@ const dir = [
 describe('suggestFor', () => {
   it('draws from the shelves you follow most, and names what you follow there', () => {
     const followed = new Set([dir[0], dir[7], dir[3]].map(f => canonicalFeedUrl(f.url)));
-    const s = suggestFor(dir, followed);
+    const s = suggestFor(dir, byUrls(followed));
     expect(s.feeds.map(f => f.name)).toEqual(['TechCrunch', 'Wired', 'Julia Evans']);
     expect(s.because).toEqual(['The Verge', 'Daring Fireball']);
   });
 
-  it('honours the server flag as well as the subscription list', () => {
-    const flagged = dir.map(f => (f.name === 'BBC News' ? { ...f, subscribed: true } : f));
-    const s = suggestFor(flagged, new Set());
+  it('asks the predicate, so a site followed through another feed counts', () => {
+    const s = suggestFor(dir, f => f.name === 'BBC News');
     expect(s.feeds.map(f => f.name)).toEqual(['NPR']);
     expect(s.because).toEqual(['BBC News']);
   });
 
   it('falls back to the head of each shelf, with no reason, for a new reader', () => {
-    const s = suggestFor(dir, new Set());
+    const s = suggestFor(dir, () => false);
     expect(s.feeds.map(f => f.name)).toEqual(['The Verge', 'Lobsters', 'BBC News']);
     expect(becauseLine(s.because)).toBe('A few good places to start');
   });

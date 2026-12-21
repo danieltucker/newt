@@ -48,6 +48,17 @@ is public already, the Writers tab can match a name anywhere in it, where the
 friends search has to stay prefix-only. Each row says how much they write and
 about what, with a one-press Follow.
 
+**A site you follow through another of its feeds counts as followed.** The
+directory matched on the feed address alone, and publishers have several:
+Ars Technica's entry is feeds.arstechnica.com, while following "arstechnica.com"
+by hand resolves to arstechnica.com/feed. So Explore offered Ars Technica to
+people already reading it, and a starter pack's Follow all would have added it
+twice. A subscription on a directory site's host now counts as following it -
+on Explore, in the first-run picker and the manager's Discover tab, and in this
+week's counts (one person per site, however many of its feeds they hold) - but
+only where the host names one directory entry, since BBC News and BBC Sport
+share bbc.co.uk (`utils/directoryFollow.ts`, mirrored in `lib/suggestedFeeds.ts`).
+
 **The search box has three tabs inside it: Sites, Writers, Articles.** Sites
 searches the directory by name, address and description; Writers, the people
 above; Articles is the search Explore always had, in its three tiers. The tab
