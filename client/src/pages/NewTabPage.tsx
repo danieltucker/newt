@@ -724,11 +724,17 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   const pondToday = useCallback(() => goFeed(), [goFeed]);
   const pondReading = useCallback(() => navigate(READING_PATH), [navigate]);
   const pondPosts = useCallback(() => navigate('/blog'), [navigate]);
-  // Focus surfaces stand the bar down: the ask page has the composer filling
-  // the screen (and the FAB inside the bar would be Ask opening Ask), a post
-  // detail carries its own comment dock per the board, and the editor wants
-  // every pixel for writing.
-  const pondBarStandsDown = view != null && ['ask', 'post', 'editor'].includes(view.kind);
+  // Focus surfaces stand the bar down: a conversation in Ask has its composer
+  // at the foot of the screen, a post detail carries its own comment dock per
+  // the board, and the editor wants every pixel for writing.
+  //
+  // Ask's home is not one of them. The board draws the bar under it, with the
+  // composer parked above - it is a place you arrive at, like Today, and
+  // standing the bar down there left a phone with no way off the page but the
+  // hamburger. A conversation is anything with a thread or a seed in the URL;
+  // the seed becomes a thread the moment it is asked.
+  const askHome = view?.kind === 'ask' && !view.threadId && !view.seedQuestion && !view.seedUrl;
+  const pondBarStandsDown = view != null && !askHome && ['ask', 'post', 'editor'].includes(view.kind);
 
   // Go and read the notes again whenever the console opens. Settings are
   // fetched once, at sign-in, so a tab that has been open since this morning is
@@ -1191,7 +1197,10 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
         rail={renderRail}
       />
 
-      <div className={styles.content}>
+      {/* Ask runs edge to edge under the bar: its columns are the board's,
+          ruled off from one another, and the shell's gutter around them read
+          as a panel floating in the page. */}
+      <div className={`${styles.content} ${view?.kind === 'ask' ? styles.contentFlush : ''}`}>
         {/* One body shape for every page the shell hosts: the rail on the left,
             whatever you came for on the right. The rail is chrome, not part of
             the new tab - where you can go and what you have kept are just as
@@ -1409,6 +1418,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                   onSaveSource={handleSaveArticle}
                   onSaveNote={handleSaveNote}
                   folders={(readingFolders ?? []).map(f => ({ id: f.id, name: f.name }))}
+                  dockBelow={isPhone && !showNotes && askHome}
                 />
               </Suspense>
             )}

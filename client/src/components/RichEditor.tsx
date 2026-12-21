@@ -520,6 +520,12 @@ interface Props {
   // full set either way: it appears because text is selected, and a selection
   // is already an act of formatting.
   compactToolbar?: boolean;
+  /**
+   * What the empty surface says. The default teaches the slash menu, which is
+   * the right first sentence for a note; a reply box wants to say what it is
+   * for ("Write a reply…"), and the composer passes that instead.
+   */
+  placeholder?: string;
   // Controls the embedding surface wants on the bar's right end. The comment
   // composer's posting controls ride the formatting bar as one band - the way
   // the board draws one row at the foot of the writing - rather than sitting
@@ -895,7 +901,7 @@ function setImageWidth(img: HTMLImageElement, width: number) {
 
 function RichEditor({
   initialHtml, onChange, readOnly = false, onUploadImage, references, commentCounts,
-  onEmbedsChange, findable = false, autoFocus = false, compactToolbar = false, toolbarTrailing, onFetchPageMeta,
+  onEmbedsChange, findable = false, autoFocus = false, compactToolbar = false, placeholder, toolbarTrailing, onFetchPageMeta,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -3718,20 +3724,37 @@ function RichEditor({
         >
           Aa
         </TBtn>
+        {/* The second tier, on a row of its own above the first - the board's
+            "More formatting". It used to run on after Aa in the same row,
+            which wrapped the posting controls onto a line by themselves the
+            moment it opened. A row of its own keeps Reply where it was, and
+            flex order puts it above the bar without moving it in the DOM, so
+            the tab order still reads Aa, then what Aa opened. */}
         {tbMore && (
-          <>
-            <span className={styles.tbSep} />
+          <div className={styles.tbMoreRow} role="group" aria-label="More formatting">
             <TBtn title="Heading 1" onRun={() => applyBlock('h1')}>H1</TBtn>
             <TBtn title="Heading 2" onRun={() => applyBlock('h2')}>H2</TBtn>
             <TBtn title="Heading 3" onRun={() => applyBlock('h3')}>H3</TBtn>
+            <span className={styles.tbSep} />
             <TBtn title="Bullet list"   onRun={() => applyBlock('ul')}>•</TBtn>
             <TBtn title="Numbered list" onRun={() => applyBlock('ol')}>1.</TBtn>
+            <TBtn title="To-do"         onRun={() => applyBlock('todo')}>☐</TBtn>
+            <TBtn title="Table"         onRun={() => applyBlock('table')}><TableIcon /></TBtn>
+            <span className={styles.tbSep} />
             <TBtn title="Underline (Ctrl+U)" active={marks.underline} onRun={() => execInline('underline')}><u>U</u></TBtn>
             <TBtn title="Strikethrough"      active={marks.strike}    onRun={() => execInline('strikeThrough')}><s>S</s></TBtn>
-            {/* Last on the tier, as on the full bar: the thing you reach for
-                when the rest of the bar has not worked. */}
-            <WordBtn title="Edit the markdown behind this comment" onRun={toggleSource}>Markdown</WordBtn>
-          </>
+            {/* The same anchor the full bar's emoji button uses: only one of
+                the two bars is ever drawn, and the picker positions itself
+                from whichever holds the ref. */}
+            <span className={styles.tbAnchor} ref={emojiBtnRef}>
+              <TBtn title="Emoji" active={!!emojiAt} onRun={toggleEmoji}><EmojiIcon /></TBtn>
+            </span>
+            {/* At the row's far end, as on the full bar: the thing you reach
+                for when the rest has not worked. */}
+            <span className={styles.tbMoreEnd}>
+              <WordBtn title="Edit the markdown behind this comment" onRun={toggleSource}>Markdown</WordBtn>
+            </span>
+          </div>
         )}
         </>
         ) : (
@@ -4112,7 +4135,7 @@ function RichEditor({
         // Without this the browser navigates away to the dropped file
         onDragOver={e => { if (onUploadImage && e.dataTransfer?.types.includes('Files')) e.preventDefault(); }}
         onBlur={emit}
-        data-placeholder="Type / for commands, or just start writing…"
+        data-placeholder={placeholder ?? 'Type / for commands, or just start writing…'}
       />
 
       {onUploadImage && (

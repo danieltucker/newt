@@ -13,7 +13,7 @@ README is for running your own instance.
 
 ![Newt signed in: favorite sites as tiles with unread counts and folders in the sidebar, the reading list banner, "New from your favorites", and the feed as cards below its filter bar](client/public/shots/hero.png)
 
-Current release: **v2.5.0**. [CHANGELOG.md](CHANGELOG.md) has the release notes,
+Current release: **v2.6.0**. [CHANGELOG.md](CHANGELOG.md) has the release notes,
 newest first, and is where the reasoning behind each change lives.
 
 ## Features
@@ -180,10 +180,16 @@ Settings → AI, and the provider bills you. There is no shared key and no
 operator account behind it. Until you connect one, none of these features appear
 in the interface at all.
 
-- **Ask** at `/ask` is a saved thread, not a chat window. Ask a question, keep
-  asking, come back to it next week. Any article or post has an Ask button that
-  opens a thread with that piece as context. It was called Explore until v2.0,
-  and old `/explore/<id>` links redirect.
+- **Ask** at `/ask` is a conversation you keep. Ask a question, keep asking,
+  come back to it next week: your chats stand in a column beside it, grouped by
+  when you last asked, and the articles the answers read are listed and
+  numbered beside it, one press from the citation that leans on them. The
+  composer says where the answer looks (all feeds, the reading list, today, a
+  folder) and how hard it tries (Quick or Deep), and its slash menu narrows as
+  you type. `/schedule` keeps the question you ask next as a morning brief.
+  Any article or post has an Ask button that opens a thread with that piece as
+  context. It was called Explore until v2.0, and old `/explore/<id>` links
+  redirect.
 - **The article is actually read.** Most feeds publish a two-sentence teaser, so
   Newt fetches the article's own page when the stored copy is too thin, caches
   the text and shares it between readers. When a paywall or a consent wall
@@ -212,7 +218,7 @@ in the interface at all.
   cannot call a model at all, so nobody can continue your research on your
   credit. Sharing is a dialog that shows you every message about to become
   visible, because a thread is answered partly with your own writing —
-  *including the private tier the interface calls a Personal Note*.
+  *including the private tier the interface calls a Personal note*.
 - **Explored paths.** An article page lists what has been *shared* about the
   piece: Ask threads their authors published, and posts written about it. Your own
   private threads are never listed, not even to you.

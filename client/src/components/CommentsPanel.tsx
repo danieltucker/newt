@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useCallback, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { apiGet, apiPost, apiPatch, apiDelete } from '../services/api';
 import { ArticleComment, CommentPrefs, CommentVisibility, CommentHistory } from '../types';
 import RichEditor from './RichEditor';
@@ -412,12 +414,22 @@ function openImageAt(e: React.MouseEvent) {
 }
 
 // ── Composer ──────────────────────────────────────────────────────────────
-// The body lives in a ref rather than state: RichEditor is uncontrolled, and
-// re-rendering it on every keystroke buys nothing. Only the empty/non-empty
-// flip needs a render, to enable the Post button.
+// One component for new comments, replies and edits, and it grows only when
+// you need it: one line to start, the six everyday tools along its foot, Aa
+// for the rest. The body lives in a ref rather than state: RichEditor is
+// uncontrolled, and re-rendering it on every keystroke buys nothing. Only the
+// empty/non-empty flip needs a render, to enable the Post button.
+
+/**
+ * The phone's width for the docked reply. Matches the 560px the footer's phone
+ * pass already uses in the stylesheet - the two have to agree, or the round
+ * send would appear in a composer still standing in the thread.
+ */
+const DOCK_QUERY = '(max-width: 560px)';
+
 function Composer({
   allowTitle, initialTitle = '', initialBody = '', defaultVisibility, submitLabel,
-  autoFocusBody, busy, contextLabel, extra, onSubmit, onCancel,
+  autoFocusBody, busy, contextLabel, extra, placeholder, dockOnPhone = false, onSubmit, onCancel,
 }: {
   allowTitle: boolean;
   initialTitle?: string;
@@ -434,9 +446,28 @@ function Composer({
   contextLabel?: ReactNode;
   // A caller's own row between the title and the editor; see Props.composerExtra.
   extra?: ReactNode;
+  /** What the empty body says - "Write a reply…", "Add a comment…". */
+  placeholder?: string;
+  /**
+   * On a phone, stand at the foot of the screen above the keyboard instead of
+   * in the thread - the board's mobile reply. A reply nested three deep is a
+   * column a few words wide on a phone, and the keyboard covers whatever the
+   * thread scrolled it to; docked, it is the screen's full width and always in
+   * view, with the comment it answers still readable above it.
+   */
+  dockOnPhone?: boolean;
   onSubmit: (v: { title: string; body: string; visibility: CommentVisibility }) => void;
   onCancel?: () => void;
 }) {
+  const phone = useMediaQuery(DOCK_QUERY);
+  const docked = dockOnPhone && phone;
+  // Docked, the sheet covers the bottom third of the screen and the keyboard
+  // most of the rest, so the comment being answered is brought up to sit just
+  // above where the note marks the reply - readable while you write to it.
+  const noteRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (docked) noteRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [docked]);
   const bodyRef = useRef(initialBody);
   const [empty, setEmpty] = useState(htmlIsBlank(initialBody));
   const [textLen, setTextLen] = useState(() => commentTextLength(initialBody));
@@ -465,15 +496,31 @@ function Composer({
     setTextLen(commentTextLength(html));
   }, []);
 
-  return (
-    <div className={styles.composer}>
+  const composer = (
+    <div className={`${styles.composer} ${docked ? styles.composerDocked : ''}`}>
       {/* Whose words this continues, and the door back out. The board puts the
           reply's target up here rather than in the footer, where it would read
           as metadata about the button instead of about the writing. */}
       {contextLabel && (
         <div className={styles.contextRow}>
-          <span className={styles.contextText}>{contextLabel}</span>
-          {viewer ? (
+          <span className={styles.contextText}>
+            <span className={styles.contextIcon} aria-hidden><ReplyIcon /></span>
+            <span className={styles.contextLabel}>{contextLabel}</span>
+          </span>
+          {/* Docked, the row's right end is the way back out: there is no
+              Cancel in a phone's footer, and the dock covers the thread's own
+              controls. In the thread it is whose words these are. */}
+          {docked && onCancel ? (
+            <button
+              type="button"
+              className={styles.contextClose}
+              onClick={onCancel}
+              aria-label="Close the composer"
+              title="Close"
+            >
+              <CloseIcon />
+            </button>
+          ) : viewer ? (
             /* Whose words these are, the way the board carries it: your face
                and your name at the row's right, so a reply never reads as
                belonging to somebody else. The close lives in the bar now. */
@@ -512,18 +559,22 @@ function Composer({
           controls riding its right end sit on the same line. */}
       <div className={`${styles.editorShell} ${styles.editorShellBelow}`} onKeyDown={onEditorKeyDown}>
         <RichEditor
-          initialHtml={initialBody}
+          // What has been written so far, not what the composer opened with:
+          // the editor reads this once, on mount, and docking or undocking (a
+          // phone turned on its side) mounts it afresh in its new place. Seeded
+          // from the ref, the draft goes with it.
+          initialHtml={bodyRef.current}
           onChange={handleChange}
           onUploadImage={uploadImage}
           onFetchPageMeta={fetchPageMeta}
-          autoFocus={autoFocusBody}
+          autoFocus={autoFocusBody || docked}
           compactToolbar
+          placeholder={placeholder}
           toolbarTrailing={(
             <>
-              <VisMenu value={visibility} onChange={setVisibility} />
               {/* The chord the editor accepts and the field does not advertise
-                  on its own. Hidden on a phone, where the chord has no
-                  keyboard. */}
+                  on its own, first in the row as the board draws it. Hidden on
+                  a phone, where the chord has no keyboard. */}
               <span className={styles.kbdHint} aria-hidden>
                 {MAC_PLATFORM ? '⌘' : 'Ctrl'} + Enter
               </span>
@@ -532,6 +583,7 @@ function Composer({
                   {textLen.toLocaleString()} / {MAX_COMMENT_TEXT.toLocaleString()}
                 </span>
               )}
+              <VisMenu value={visibility} onChange={setVisibility} />
               {onCancel && (
                 <button type="button" className={styles.cancelBtn} onClick={onCancel} disabled={busy}>
                   Cancel
@@ -556,6 +608,20 @@ function Composer({
       </div>
     </div>
   );
+
+  // Docked, it goes to <body>: fixed is only fixed to the window while no
+  // ancestor carries a transform, and the shell's body grid keeps one from its
+  // entrance animation. The thread keeps a quiet note of where the reply is
+  // being written, so the comment it answers does not lose its place.
+  if (docked) {
+    return (
+      <>
+        <div className={styles.dockedNote} ref={noteRef}>Replying below</div>
+        {createPortal(composer, document.body)}
+      </>
+    );
+  }
+  return composer;
 }
 
 // ── One comment (and its replies) ────────────────────────────────────────
@@ -666,7 +732,7 @@ function CommentItem({
         {!node.deleted && (
           <span
             className={`${styles.visIcon} ${styles[`visIcon_${node.visibility}`]}`}
-            title={VIS_META[node.visibility].hint}
+            title={`${VIS_META[node.visibility].label} · ${VIS_META[node.visibility].hint}`}
             aria-label={VIS_META[node.visibility].label}
           >
             {VIS_META[node.visibility].icon}
@@ -764,6 +830,8 @@ function CommentItem({
           allowTitle={false}
           autoFocusBody
           contextLabel={<>Replying to <b className={styles.contextName}>{node.author.displayName}</b></>}
+          placeholder="Write a reply…"
+          dockOnPhone
           defaultVisibility={prefs.defaultVisibility}
           submitLabel="Reply"
           busy={busyId === node.id}
@@ -1075,9 +1143,15 @@ export default function CommentsPanel({
           whatever its shape. */}
       {!composing && !loading && !readOnly && !hidePrompt && (
         <button type="button" className={styles.promptRow} onClick={() => setComposing(true)}>
+          {/* Your face beside the field rather than inside it - the board's
+              resting state - with your initial where there is no picture. */}
           {viewer?.avatar
             ? <img className={styles.promptAvatar} src={viewer.avatar} alt="" />
-            : <span className={styles.promptAvatarFallback} aria-hidden><CommentIcon /></span>}
+            : (
+              <span className={styles.promptAvatarFallback} aria-hidden>
+                {viewer ? initialOf(viewer.name) : <CommentIcon />}
+              </span>
+            )}
           <span className={styles.promptField}>Add a comment</span>
         </button>
       )}
@@ -1121,6 +1195,7 @@ export default function CommentsPanel({
           <Composer
             allowTitle
             autoFocusBody
+            placeholder="Add a comment…"
             defaultVisibility={prefs.defaultVisibility}
             submitLabel="Post comment"
             busy={busyId === 'new'}

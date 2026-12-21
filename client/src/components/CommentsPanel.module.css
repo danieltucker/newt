@@ -664,9 +664,9 @@
 }
 
 /* ── Compose prompt ──
-   The resting state of the composer: a field with the reader's face beside it,
-   and the whole row is the door into the writing surface. The separate button
-   it replaces was the same door wearing a label.
+   The resting state of the composer, as the board draws it: your face, and
+   beside it a one-line field that says "Add a comment". The whole row is the
+   door into the writing surface.
 
    It looks like an input but is a button, because that is what it does - a real
    <input> here would take a keystroke and then have to hand it over to a
@@ -676,53 +676,51 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 8px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--surface2);
+  padding: 0;
+  border: none;
+  background: none;
   text-align: left;
   cursor: text;
-  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.promptRow:hover {
-  border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
-  background: var(--surface);
-}
-
-.promptRow:focus-visible {
+.promptRow:focus-visible { outline: none; }
+.promptRow:focus-visible .promptField {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
 .promptAvatar,
 .promptAvatarFallback {
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   flex: none;
   object-fit: cover;
 }
 
+/* Your initial on ember, the board's resting face where there is no picture. */
 .promptAvatarFallback {
   display: grid;
   place-items: center;
-  background: color-mix(in oklab, var(--accent) 18%, var(--surface));
-  color: var(--accent);
+  background: var(--ember);
+  color: var(--ember-ink);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .promptField {
   flex: 1;
   min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
   color: var(--muted);
-  font-size: 13px;
+  font-size: 13.5px;
+  transition: border-color 0.15s ease;
 }
 
-/* On a phone the row keeps its proportions - there is no second button left
-   to crowd the field. */
-@media (max-width: 520px) {
-  .promptRow { padding: 8px 10px; }
-}
+.promptRow:hover .promptField { border-color: color-mix(in oklab, var(--accent) 45%, var(--border)); }
 
 /* ── The admin-only "write as" row ──
    Same flex rhythm as the resting composer above, with a select where the
@@ -765,61 +763,83 @@
   color: #1DB954;
 }
 
+/* One card: who it answers along the top, the writing, and a hairline over
+   the band of tools and posting controls at its foot - the board's composer.
+   It was a tinted box holding a second, bordered box with the editor in it,
+   which drew two frames around one field and gave the tinted one nothing to
+   say. The fern edge says "writing happens here"; focus lights it. */
 .composer {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border-radius: 12px;
-  /* The board draws the composer as a distinct object on the page: an accent
-     hairline says "writing happens here" without shouting. */
-  border: 1px solid color-mix(in oklab, var(--accent) 35%, transparent);
-  background: var(--surface2);
+  border-radius: 14px;
+  border: 1px solid color-mix(in oklab, var(--accent) 40%, var(--border));
+  background: var(--paper);
+  /* Not clipped: the visibility menu opens out of the footer, past the card's
+     edge. The bar inside shares the card's paper, so the corners need no
+     clipping to stay round. */
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.composer:focus-within {
+  border-color: color-mix(in oklab, var(--accent) 60%, var(--border));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 12%, transparent);
 }
 
 .titleInput {
-  width: 100%;
-  padding: 6px 8px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
+  margin: 10px 14px 0;
+  width: calc(100% - 28px);
+  padding: 4px 0;
+  border: none;
+  border-bottom: 1px solid var(--paper-line);
+  background: none;
+  color: var(--paper-text);
   font: inherit;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 650;
   outline: none;
 }
 
-.titleInput:focus { border-color: color-mix(in oklab, var(--accent) 55%, transparent); }
-.titleInput::placeholder { color: var(--muted); font-weight: 500; }
+.titleInput:focus { border-bottom-color: color-mix(in oklab, var(--accent) 55%, transparent); }
+.titleInput::placeholder { color: var(--paper-ghost); font-weight: 500; }
 
-/* The note editor styles itself as light "paper" and lays out as a flex column
-   (toolbar + scroll area), so it needs a bounded, light shell to sit in. */
-/* Whose words the writing continues, and the door back out. */
+/* Whose words the writing continues, and whose words these are. */
 .contextRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 2px 2px 0;
+  padding: 9px 10px 0 14px;
 }
 
-.contextText { font-size: 12px; color: var(--muted); min-width: 0; }
-.contextName { color: var(--text); font-weight: 650; }
+.contextText {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--paper-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.contextIcon { display: inline-flex; flex: none; }
+.contextLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.contextName { color: var(--paper-text); font-weight: 650; }
 
 .contextClose {
   display: inline-flex;
-  padding: 4px;
+  padding: 5px;
   border: none;
-  border-radius: 6px;
+  border-radius: 7px;
   background: none;
-  color: var(--muted);
+  color: var(--paper-muted);
   cursor: pointer;
 }
 
 .contextClose:hover {
-  color: var(--text);
-  background: color-mix(in oklab, var(--text) 8%, transparent);
+  color: var(--paper-text);
+  background: var(--paper-2);
 }
 
 /* Whose words these are: face and name at the context row's right. */
@@ -829,11 +849,11 @@
   gap: 6px;
   padding: 3px 10px 3px 3px;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-size: 11.5px;
+  border: 1px solid var(--paper-line);
+  background: var(--paper);
+  font-size: 12px;
   font-weight: 600;
-  color: var(--text);
+  color: var(--paper-text);
   flex: none;
 }
 
@@ -849,8 +869,8 @@
 .contextChipFallback {
   display: grid;
   place-items: center;
-  background: color-mix(in oklab, var(--accent) 22%, var(--surface2));
-  color: var(--accent);
+  background: var(--ember);
+  color: var(--ember-ink);
   font-size: 10px;
   font-weight: 700;
 }
@@ -862,14 +882,24 @@
   white-space: nowrap;
 }
 
+/* The editor, sized by what is in it: two lines to start, growing with the
+   writing, scrolling past a screenful. It used to stand at a fixed 220px, which
+   is a lot of empty paper to put in front of "agreed". */
 .editorShell {
   display: flex;
   flex-direction: column;
-  height: 220px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--paper);
-  overflow: hidden;
+  max-height: min(420px, 60vh);
+  min-height: 0;
+}
+
+/* The writing surface's own gutters were set for a note - 32px a side and a
+   40px tail. In a card this size they read as a margin around a smaller box. */
+/* 'true' only: embeds inside the writing are contenteditable="false". */
+.editorShell [contenteditable='true'] {
+  min-height: 52px;
+  padding: 8px 14px 10px;
+  font-size: 14.5px;
+  line-height: 1.6;
 }
 
 /* The compact bar rides at the foot of the writing, pinned by flex order, so
@@ -878,24 +908,37 @@
 .editorShellBelow [role='toolbar'] {
   order: 2;
   margin-top: auto;
+  position: static;
+  padding: 6px 8px 6px 8px;
+  border-bottom: none;
+  border-top: 1px solid var(--paper-line);
+  border-radius: 0 0 13px 13px;
+  background: var(--paper);
 }
 
 /* The chord the editor accepts, said where the reader will look for it. */
 .kbdHint {
-  font-size: 11px;
-  color: var(--muted);
+  font-size: 11.5px;
+  color: var(--paper-muted);
   white-space: nowrap;
 }
 
 .charCount {
   font-size: 11px;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--paper-muted);
   font-variant-numeric: tabular-nums;
   margin-right: 2px;
 }
 
 .charCountOver { color: var(--danger); }
+
+/* Where a docked reply is being written, in the thread's own flow. */
+.dockedNote {
+  margin: 6px 0 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
 
 /* ── The visibility menu ──
    One chip that names the current tier, and a list that explains all three.
@@ -909,37 +952,38 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
+  height: 32px;
+  padding: 0 11px;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
+  border: 1px solid var(--paper-line);
+  background: var(--paper);
+  color: var(--paper-text);
   font: inherit;
-  font-size: 11.5px;
-  font-weight: 650;
+  font-size: 12.5px;
+  font-weight: 600;
   cursor: pointer;
   transition: border-color 0.15s ease;
 }
 
 .visChip:hover,
 .visChipOpen {
-  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
+  border-color: color-mix(in oklab, var(--accent) 45%, var(--paper-line));
 }
 
-.visChipIcon { display: inline-flex; color: var(--muted); }
+.visChipIcon { display: inline-flex; color: var(--accent); }
 
 .visPop {
   position: absolute;
   top: calc(100% + 6px);
-  left: 0;
+  right: 0;
   z-index: 30;
-  width: 290px;
+  width: 240px;
   max-width: 76vw;
   padding: 5px;
   border-radius: 12px;
   border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+  background: var(--float-surface);
+  box-shadow: 0 12px 32px color-mix(in oklab, var(--shadow) 55%, transparent);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -948,8 +992,8 @@
 .visRow {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
-  padding: 8px 9px;
+  gap: 10px;
+  padding: 8px 10px;
   border: none;
   border-radius: 9px;
   background: none;
@@ -958,43 +1002,33 @@
   font: inherit;
 }
 
-.visRow:hover { background: color-mix(in oklab, var(--accent) 8%, transparent); }
-.visRowOn { background: color-mix(in oklab, var(--accent) 10%, transparent); }
+.visRow:hover { background: color-mix(in oklab, var(--text) 5%, transparent); }
+.visRowOn,
+.visRowOn:hover { background: var(--surface2); }
 
 .visRowIcon { display: inline-flex; margin-top: 2px; color: var(--muted); }
 
 .visRowText { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
-.visRowLabel { font-size: 12.5px; font-weight: 650; color: var(--text); }
-.visRowHint { font-size: 11px; color: var(--muted); line-height: 1.35; }
+.visRowLabel { font-size: 13px; font-weight: 600; color: var(--text); }
+.visRowHint { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
 
 .visRowCheck { display: inline-flex; color: var(--accent); margin-top: 2px; }
 
 /* Opened upward when the room below is the dock's (see VisMenu). */
 .visPopUp { top: auto; bottom: calc(100% + 6px); }
 
-
-/* There was a `@media (max-width: 380px) { .visOptionLabel { display: none } }`
-   here, dropping the switch to bare icons on the narrowest screens. It is gone
-   because the stack above supersedes it: a media query measures the viewport,
-   not the composer, so it only ever fired on phones - and on a phone the switch
-   now has a row to itself, where the labels fit down past 320px. (A composer
-   squeezed narrow by deep reply indentation on a wide screen was never covered
-   by it either way; that would want a container query.) */
-
 /* One box for both, so Cancel and Post are the same button in two colours
-   rather than two buttons that happen to sit together. The explicit height and
-   centring are what make that true regardless of which one has a border - the
-   1px on Cancel alone used to make it a pixel taller than Post. */
+   rather than two buttons that happen to sit together. */
 .postBtn,
 .cancelBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 30px;
-  padding: 5px 14px;
-  border-radius: 8px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 9px;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 650;
   line-height: 1;
   white-space: nowrap;
@@ -1013,15 +1047,25 @@
 .postBtn:hover:not(:disabled) { filter: brightness(1.06); }
 .postBtn:disabled { opacity: 0.45; cursor: default; }
 
-/* The label on a wide screen; the glyph takes over on a phone (see above). */
+/* Cancel is words, not a second button: backing out should not cost as much
+   of the eye as committing. */
+.cancelBtn {
+  border: none;
+  background: none;
+  color: var(--paper-muted);
+}
+
+.cancelBtn:hover:not(:disabled) { color: var(--paper-text); background: var(--paper-2); }
+
+/* The label on a wide screen; the glyph takes over on a phone. */
 .postIcon { display: none; }
 
-/* ── The composer footer on a phone ──
-   The board's phone composer is one row: the visibility chip at the left, the
-   round send at the right, and nothing between them - the chord hint has no
-   keyboard to press, and Cancel has the context row's close to stand in for.
-   The send becomes the round ember glyph the drawing shows, because a labelled
-   pill does not fit beside a chip, and a thumb wants a circle. */
+/* ── The composer on a phone ──
+   The board's phone composer is one row: the everyday tools, the visibility
+   chip, and a round ember send - the chord hint has no keyboard to press, and
+   Cancel has the context row's close to stand in for it. Quote and code step
+   out of the six: they are the two a thumb reaches for least, and the row has
+   room for four tools, Aa, the chip and the send. Aa still opens the rest. */
 @media (max-width: 560px) {
   .kbdHint { display: none; }
   .cancelBtn { display: none; }
@@ -1036,18 +1080,37 @@
     border-radius: 50%;
   }
 
+  .editorShellBelow [role='toolbar'] > button[aria-label='Quote'],
+  .editorShellBelow [role='toolbar'] > button[aria-label='Code block'] { display: none; }
+
   /* The count keeps its own room, pinned right of whatever the chip leaves,
      before the send. */
   .charCount { margin-left: auto; margin-right: 2px; }
 }
 
-.cancelBtn {
-  border: 1px solid var(--border);
-  background: none;
-  color: var(--muted);
+/* Docked: a sheet along the foot of the screen, over the thread and above the
+   keyboard (--kb-inset is the keyboard's height while one is up). Over the
+   article reader too, which a reply is usually written from - hence the
+   z-index, one under the editor's own floating pickers. */
+.composerDocked {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--kb-inset, 0px);
+  z-index: calc(var(--z-top) + 1);
+  border-radius: 18px 18px 0 0;
+  border-width: 1px 0 0;
+  border-color: var(--border);
+  box-shadow: 0 -10px 30px color-mix(in oklab, var(--shadow) 35%, transparent);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-.cancelBtn:hover:not(:disabled) { color: var(--text); }
+.composerDocked:focus-within {
+  border-color: var(--border);
+  box-shadow: 0 -10px 30px color-mix(in oklab, var(--shadow) 35%, transparent);
+}
+
+.composerDocked .editorShell { max-height: 40vh; }
 
 @media (prefers-reduced-motion: reduce) {
   .chevron, .toggle, .actionBtn, .visChip, .postBtn { transition: none; }

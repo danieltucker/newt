@@ -2,6 +2,88 @@
 
 Notable changes to Newt, newest first.
 
+## v2.6.0 - Ask reads like a conversation, and the comment box only grows when you need it
+
+**2026-12-20**
+
+**Ask is three columns ruled off from one another.** Chats on the left, the
+conversation in the middle, the sources it read on the right, running edge to
+edge under the top bar rather than as panels inset in the page's gutter. The
+chats column groups by Scheduled, Today, This week and Earlier, one line per
+title, with a clock on a schedule and the tier icon on a shared thread. The
+sources rail is a ruled, numbered list in the serif, each row savable, and it
+steps aside below 1240px, where three columns left the conversation a column of
+three-word lines; each answer's "Read N articles" chip is the index there.
+
+**A blank Ask is a question and a box.** "What are you looking into?" in the
+serif, centred, with the composer under it and two starters - Catch up and
+Reading list - in a row below. The composer is one box now: the field on top,
+and along its foot the scope chip, the paperclip, Quick / Deep and a round send
+that turns into Stop while an answer arrives. In a conversation the follow-ups
+are one strip that scrolls sideways instead of a stack that ate a third of a
+phone screen. The header carries the title, share, and an outlined Make a post.
+
+**The phone gets the board's two screens.** The home is "Ask", the two starters,
+the morning brief as a card, and recent chats as a ruled list you tap into, with
+a one-row composer (paperclip, field, send) parked above the tab bar - which
+now stays on Ask's home rather than standing down for the whole page and leaving
+the hamburger as the only way off it. A conversation stands the bar down, puts
+the scope chip at the head of the follow-ups, and raises the chats from the
+header's list button.
+
+**The slash menu narrows as you type and walks with the keyboard.** It listed
+all five commands whatever was typed and could only be used with the mouse;
+"/sa" now offers /saved alone, the arrows move through it and Enter or Tab takes
+the highlighted row (`utils/askSlash.ts`). It opens below the composer on the
+blank page and above it in a conversation.
+
+**Quick / Deep and the scope chip did nothing, and now they do.** The reply was
+built in a callback that closed over the first render's choices and never saw
+another, so every answer went out Quick over all feeds whatever the toggle and
+the chip said. They are dependencies of the callback now, and the request
+carries what the composer shows.
+
+**/schedule schedules the question you ask, at seven on your clock.** It used to
+schedule the composer's contents the moment you picked it - but the menu only
+shows while the composer holds a bare command, so what it scheduled was the
+text "/sche". Picking it now arms the composer (a chip says "Every morning at
+7:00 AM", and its × disarms it), and the next question you send is kept as the
+daily ask. And the times were UTC throughout: the server stores and runs a
+schedule at a UTC "HH:MM", and the page showed that string and sent the time
+input's value back as though it were local, so "every day at 07:00" was eleven
+at night in California. The page speaks local time now and converts at the edge
+(`utils/scheduleTime.ts`); a schedule made before this shows its real local
+time, which for most people is not the morning they meant.
+
+**A failed answer no longer locks the composer.** The stream sends no `done`
+after an `error`, so the in-flight state stayed up: the composer showed Stop and
+refused every follow-up until somebody thought to press it. A failed turn keeps
+its words and its error and offers **Try again**, which answers the waiting
+question without storing it twice; a thread reopened with a question and no
+answer says so, with **Answer it**. The latest answer gets **Ask again** beside
+Copy.
+
+**One comment composer, and it grows only when you need it.** It was a tinted
+box around a second, bordered box at a fixed 220px, which is a lot of paper to
+put in front of "agreed". It is one card now - who it answers along the top, the
+writing, and a hairline over one band of tools and posting controls - starting
+at two lines and growing with what you write. The resting state is your face
+beside a one-line "Add a comment". The six everyday tools stay along the foot;
+**Aa** opens the rest on a row of its own above them (headings, the three
+lists, a table, underline, strikethrough, emoji, and Markdown at the far end),
+where it used to run on in the same row and push Reply onto a line by itself.
+The footer reads the board's way: the Ctrl + Enter hint, the visibility chip,
+Cancel as words, and an ember Reply. The visibility menu says each tier plainly
+- Public, "Anyone can read it"; Friends, "Only your friends"; Personal note,
+"Only you" - in sentence case, in Settings too.
+
+**On a phone a reply docks at the foot of the screen.** Above the keyboard, the
+screen's full width, with a × to close it and a round send; the comment it
+answers scrolls up to sit just above it, and the thread keeps a "Replying below"
+note where the reply will land. A reply nested three deep used to be a column a
+few words wide that the keyboard covered. Quote and code step out of the phone's
+row of tools; Aa still opens everything.
+
 ## v2.5.0 - Today has four views, a welcome, and nothing that changes shape behind your back
 
 **2026-12-20**

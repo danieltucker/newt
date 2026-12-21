@@ -4,7 +4,15 @@ A visual RSS reader (formerly a new-tab / bookmark dashboard). npm-workspaces
 monorepo: `client/` (React 18 + Vite + CSS Modules) and `server/` (Express 4 +
 Prisma 7 + PostgreSQL 17). Hosted at newt.page, self-hostable via Docker Compose.
 
-**v2.5.0 shipped**: Today has four views - Mosaic, Reader, Headlines, Paper -
+**v2.6.0 shipped**: Ask is three ruled columns edge to edge under the bar
+(chats, the conversation, its sources - the rail only from 1240px), one
+composer box with the scope chip and Quick / Deep inside it, a slash menu that
+narrows and walks with the keys (`utils/askSlash.ts`), and schedule times shown
+and set in local time (`utils/scheduleTime.ts` - the server stores UTC). The
+phone's tab bar stays on Ask's home and stands down in a conversation. The
+comment composer is one card that grows with the writing, Aa opens a second row
+of tools, and a reply docks above the keyboard on a phone. Before that,
+**v2.5.0**: Today has four views - Mosaic, Reader, Headlines, Paper -
 the same on every screen, switched under the greeting (`utils/feedStyle.ts` maps
 every retired name onto them). The views live in `components/TodayViews.tsx`
 and draw from one `TodayKit` FeedPanel hands them; Mosaic's sizing is

@@ -215,3 +215,24 @@
     gap: 20px;
   }
 }
+
+/* ── Ask, edge to edge ──
+   Ask's columns - chats, the conversation, its sources - are ruled off from one
+   another and from the bar above, the way the board draws them, so the page
+   takes the whole room under the bar rather than a panel inset in it. Last in
+   the file so it outranks the phone padding above, which reserves room for the
+   tab bar under a scrolling page; Ask does not scroll, and clears the bar
+   itself where it stands under the home (see .wrapDocked in ResearchPage). */
+.contentFlush,
+.contentFlush .bodyGrid {
+  margin: 0;
+}
+
+.contentFlush {
+  max-width: none;
+  padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+}
+
+@media (max-width: 900px) {
+  .contentFlush { padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+}

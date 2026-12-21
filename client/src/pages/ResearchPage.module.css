@@ -1,109 +1,65 @@
-/* Ask is a chat window with a list beside it, not a stack of cards.
+/* Ask: three columns ruled off from one another, edge to edge under the bar.
  *
- * The conversation is the page: it fills the room under the shell bar, its
- * transcript scrolls inside it, and the composer sits at its foot. Previous
- * asks stand beside it above the breakpoint — the bookmarks rail's own width
- * and glass, because a list of places is the same kind of thing wherever it
- * stands — and below the breakpoint the chat header's button raises the same
- * list over the conversation as an overlay. The line between the two is 900px,
- * the shell's own (RAIL_NARROW): two columns of chrome above it, overlays
- * below, so the two lists never have to negotiate the same strip of window.
+ * Chats on the left, the conversation in the middle, the sources it read on
+ * the right - the board's layout, drawn the board's way: the columns sit on the
+ * page's own ground with a hairline between them, not as panels floating in a
+ * gutter. The shell gives the page the whole room under the bar for that (see
+ * .contentFlush in NewTabPage.module.css).
  *
- * What this replaced was the stack: an index of every conversation with a
- * card laid over it. It kept the list in view at the cost of the conversation
- * always being a card *on* something — and the page scrolling under it. The
- * chat window is the shape people now arrive expecting from a page called
- * Ask, and the list is one button or one column away, never more. */
+ * Below 900px - the shell's own line, RAIL_NARROW - the chats column becomes a
+ * drawer the header raises, and the home lists recent chats itself. Below
+ * 1240px the sources rail steps aside and each answer's "Read N articles" chip
+ * is the index. The conversation is the only part that scrolls: a chat is read
+ * top to bottom and typed into at its foot, and neither end should be able to
+ * leave the window.
+ *
+ * v2.6.0 rewrote this file. It had grown by override - the composer, the depth
+ * toggle and the user's turn were each styled twice, the later rule quietly
+ * undoing the earlier one - and the board's redesign touched nearly all of it,
+ * so it was cheaper to say each thing once than to add a third layer. */
 
 .wrap {
   position: relative;
   display: flex;
-  gap: 20px;
-  /* As tall as the room under the shell bar, and no taller: the bar's height,
-     the grid's top margin, and a breath of space under the panels. The old
-     sheet was capped at the same number, measured from the same edges — the
-     window it now fills was already the size it was allowed. */
-  height: calc(100vh - var(--shellbar-h, 56px) - 44px);
-  /* A very short window — a phone in landscape — would otherwise squeeze the
+  /* The room under the shell bar, and no more. dvh rather than vh: on a phone
+     the browser's own toolbars come and go, and vh is measured as though they
+     never existed, which parked the composer under them. */
+  height: calc(100dvh - var(--shellbar-h, 56px));
+  /* A very short window - a phone in landscape - would otherwise squeeze the
      composer out of the window entirely; below this the page grows past the
      viewport and scrolls a little, which is the lesser evil. */
   min-height: 420px;
-
-  /* How far the column's edges are from the window's, which is the shell's
-     side padding. Not a measurement this file can take, so it is restated here
-     and in the one media query that changes it — see .content in
-     NewTabPage.module.css. The dock's room-for-the-newt-button rules read it. */
-  --shell-gutter: 32px;
 }
 
-/* ── Previous asks, beside the chat ───────────────────────────────────────── */
+/* The phone's tab bar stands under the home (the board draws it there), fixed
+   14px above the home indicator - so the page stops short of it rather than
+   parking its composer underneath. Only the home: a conversation stands the
+   bar down. See dockBelow in the page. */
+.wrapDocked {
+  height: calc(100dvh - var(--shellbar-h, 56px) - var(--dock-h, 64px) - 14px - env(safe-area-inset-bottom, 0px));
+}
 
-/* The bookmarks rail's glass, down to the numbers — same tint, same blur, same
-   drop shadow and the same inset hairline along the top edge where the glass
-   catches the light. They are two panels of one app and should not be arguing
-   about what glass is. Its width too: the two lists standing side by side
-   should agree on how much a list is worth. */
+/* ── The chats column ─────────────────────────────────────────────────────── */
+
 .sidebar {
   flex: none;
-  width: 268px;
+  width: 264px;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 16px 16px;
-  /* Not a card. The board puts the conversations on the background itself,
-     separated from the window by a single line on .chat - a panel floating
-     here read as two boxes stacked in a column. */
-  /* Clipped so the cards' lift shadows stay inside the panel. The list itself
-     scrolls in .threadList below — a sidebar taller than the window has
-     nowhere else to put its overflow, and the transcript beside it is the
-     page's only other scroller. */
+  border-right: 1px solid var(--border);
+  /* The list scrolls in .threadList below; the column itself never does. */
   overflow: hidden;
 }
 
 .sidebarHead {
   flex: none;
-  padding-bottom: 12px;
-}
-
-.sidebarHeadRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-}
-
-.sidebarHeadActions {
-  display: flex;
-  align-items: center;
   gap: 8px;
+  padding: 16px 14px 8px 18px;
 }
-
-.chatSearchBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: none;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-  border-radius: 8px;
-}
-
-.chatSearchBtn:hover { color: var(--text); background: color-mix(in oklab, var(--text) 8%, transparent); }
-
-.chatSearch {
-  width: 130px;
-  padding: 5px 9px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-}
-
 
 .sidebarTitle {
   margin: 0;
@@ -112,61 +68,109 @@
   color: var(--text);
 }
 
-/* Rows down the panel rather than a grid of cards: the column is one card
-   wide, and a title worth reading clamps to two lines either way. The list is
-   the only other scroller on the page, and it earns it the same way the
-   transcript does — the thing it holds can outgrow the window. */
+.sidebarHeadActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The search glyph becomes the field, filtering the list in place. */
+.chatSearch {
+  width: 140px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+.chatSearch:focus { border-color: color-mix(in oklab, var(--accent) 55%, var(--border)); }
+
+/* The round orange plus - ember, because starting a conversation is the one
+   action this column offers. */
+.chatNewBtn {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 9px;
+  background: var(--ember);
+  color: var(--ember-ink);
+  cursor: pointer;
+}
+.chatNewBtn:hover { filter: brightness(1.06); }
+
+/* Rows down the column. The list is the only other scroller on the page, and
+   earns it the way the transcript does - what it holds can outgrow the window. */
 .threadList {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 2px 2px;
+  gap: 1px;
+  padding: 0 10px 16px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-/* Nothing kept yet. Not an event to fill — the first ask is what fills it. */
-.listEmpty {
-  flex: 1;
-  min-height: 0;
-  padding: 20px 4px;
-  overflow-y: auto;
+.groupLabel {
+  margin: 14px 8px 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
+.listEmpty { padding: 16px 8px; }
+
+.listEmptyLead {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.listEmptySub, .listNoMatch {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.listNoMatch { padding: 10px 8px; }
+
 .convCard {
-  /* The anchor for .convOpen's overlay, which is what makes the whole row
-     open the conversation. A row on the background, not a card: the board's
-     list is titles and meta with room between them. */
+  /* The anchor for .convOpen's overlay, which makes the whole row the door,
+     and for the mark and tools that share its right-hand corner. */
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   min-width: 0;
-  padding: 8px 6px;
+  padding: 8px 30px 8px 8px;
   border-radius: 10px;
   transition: background 140ms ease;
 }
-.convCard:hover { background: color-mix(in oklab, var(--accent) 7%, transparent); }
+.convCard:hover { background: color-mix(in oklab, var(--text) 4%, transparent); }
 
-/* Which one the chat is showing. Worth marking in a list this small: the row
-   is what you clicked, and finding it again is how the list stays a map of
-   what is open rather than a wall of titles. */
-.convActive { background: color-mix(in oklab, var(--accent) 10%, transparent); }
-.convActive .convTitle { color: var(--accent); }
+/* Which one the chat is showing: the sage of the board's selected row. */
+.convActive,
+.convActive:hover { background: var(--surface2); }
 
-@media (prefers-reduced-motion: reduce) {
-  .convCard { transition: none; }
-  .convCard:hover { transform: none; }
-}
+.convMuted { opacity: 0.55; }
 
 .convOpen {
-  flex: 1;
+  width: 100%;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
   border: none;
   background: transparent;
   color: inherit;
@@ -176,323 +180,173 @@
   cursor: pointer;
 }
 
-/* The card opens the conversation, not just the two lines of text on it. A card
-   whose live area is the title alone asks you to aim at a headline that is
-   often one short word, with dead space either side of it that looks exactly as
-   clickable as the word does.
-   Done as an overlay on the button rather than a click handler on the card, so
-   there is still exactly one control here: it keeps its name, its focus ring
-   and its place in the tab order, and nothing has to guess which clicks were
-   meant for the tools below. Those sit above the overlay and keep their own. */
+/* The row opens the conversation, not just the two lines of text on it. An
+   overlay on the button rather than a handler on the row, so there is still
+   exactly one control here - its name, its focus ring, its place in the tab
+   order - and the tools above it keep their own clicks. */
 .convOpen::after {
   content: '';
   position: absolute;
   inset: 0;
 }
 
+/* One line, then an ellipsis: the board's column is a list of titles, and two
+   lines each made it a list of paragraphs. The full title is the tooltip. */
 .convTitle {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.35;
   color: var(--text);
-  /* Two lines, then ellipsis — enough for a headline to be recognisable, and a
-     fixed cap so a row of cards keeps one height. */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.convOpen:hover .convTitle { color: var(--accent); }
-
-.convMeta {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  font-size: 11.5px;
-  color: var(--muted);
   white-space: nowrap;
-  overflow: hidden;
-}
-
-.convFavicon {
-  flex: none;
-  width: 13px;
-  height: 13px;
-  border-radius: 3px;
-  object-fit: contain;
-}
-
-.convSource {
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.convTools {
-  /* Above .convOpen's overlay, so Share and Delete still get their own clicks
-     rather than opening the conversation underneath them. */
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+.convMeta {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* Who can see this conversation, and the way to change it. On the card because
-   that is where the question gets asked: sharing used to be one subdued button
-   inside the thread, next to a filled Condense that took the eye every time. */
+/* What the row is at a glance - the clock of a schedule, a shared thread's
+   tier, the home's chevron - in the corner the delete takes on hover. */
+.convMark {
+  position: absolute;
+  top: 10px;
+  right: 9px;
+  display: inline-flex;
+  color: var(--muted);
+  pointer-events: none;
+}
+.convMark svg { width: 13px; height: 13px; }
 
-/* Already shared. Tinted rather than merely labelled, because "can other people
-   see this" is worth being able to answer from across the page. */
+.convTools {
+  /* Above .convOpen's overlay, so Delete gets its own click. */
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+}
 
-/* Said in a word rather than drawn as a ×. The glyph is the one control on the
-   card whose meaning you have to already know, and it sits a few pixels from
-   Share — which is a mistake worth avoiding on a button that throws a
-   conversation away. It stays borderless beside the outlined Share pill, so
-   labelling it does not promote it. */
+/* A word, not a ×: the one control on the row whose meaning you would have to
+   already know, a few pixels from the thing it throws away. Hidden until the
+   row is hovered or the button focused, so the list reads as titles. */
 .convDelete {
-  flex: none;
   border: none;
-  background: transparent;
+  background: var(--surface);
   color: var(--muted);
   font: inherit;
   font-size: 11.5px;
   font-weight: 600;
   line-height: 1;
-  padding: 4px 8px;
+  padding: 5px 8px;
   border-radius: 999px;
   cursor: pointer;
-  white-space: nowrap;
-  /* Hidden until the card is hovered, so the list reads as titles rather than
-     as a column of delete buttons. Focus reveals it too, for keyboard users. */
   opacity: 0;
 }
 .convCard:hover .convDelete,
 .convDelete:focus-visible { opacity: 1; }
-.convDelete:hover { color: var(--danger); background: var(--surface); }
+.convDelete:hover { color: var(--danger); }
+.convCard:hover .convMark,
+.convCard:has(.confirmRow) .convMark { opacity: 0; }
 
 /* Nothing hovers on a touch screen, and a delete that only appears on hover is
-   a delete that does not exist there. */
+   a delete that does not exist there - so it is always shown, and the mark
+   steps aside for it. */
 @media (hover: none) {
   .convDelete { opacity: 1; }
+  .convMark { display: none; }
 }
 
+.confirmRow {
+  display: flex;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--surface);
+}
+
+.dangerBtn, .ghostBtn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.dangerBtn { color: var(--danger); border-color: var(--danger); }
+.ghostBtn { color: var(--muted); }
+
 .renameInput {
+  width: 100%;
   min-width: 0;
   border: 1px solid var(--accent);
   background: var(--bg);
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
-  padding: 6px 8px;
+  padding: 5px 8px;
   border-radius: 8px;
   outline: none;
 }
 
-.confirmRow { display: flex; gap: 4px; }
+@media (prefers-reduced-motion: reduce) {
+  .convCard { transition: none; }
+}
 
-/* ── The chat window ─────────────────────────────────────────────────────── */
+/* ── The conversation ─────────────────────────────────────────────────────── */
 
-/* Glass, and specifically the shell bar's glass — same tint, same blur (see
-   .bar in ShellBar.module.css). The conversation is the page now, so this is
-   the page's panel, and the window around it is what shows past the edges —
-   the same relationship the rail and the bar have always had. */
 .chat {
   flex: 1;
   min-width: 0;
-  /* One gutter for the header, the transcript and the dock. They used to pick
-     their own — 18, 16 and 14 — which is invisible individually and is exactly
-     why the panel read as less finished than the rail beside it. A 20px corner
-     radius wants more than 16px of air inside it, too. */
-  --gutter: 26px;
-  /* The reading column, and the app's own number: the article reader and a blog
-     post both set their prose in 720px (see .prose in ArticleDetailModal). A
-     transcript is prose, and at the window's full width it was running to a
-     115-character measure — long enough that the eye loses the line. */
+  /* One gutter for the header, the transcript and the dock. */
+  --gutter: 24px;
+  /* The app's reading measure: the article reader and a blog post both set
+     their prose in 720px. A transcript is prose, and at a wide window's full
+     width it ran to a 115-character line. */
   --measure: 720px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  /* The shell bar's tint, with the fade shortened. The bar runs 78% to 58% over
-     56px of height, where the thin end is the edge it dissolves at; over 750px
-     of panel the same range leaves the bottom third — the half you type into —
-     the most see-through part of it, which is backwards. */
-  /* Not a card: the board's window is the background, separated from the
-     chats column by a single line. */
-  border-left: 1px solid var(--border);
-  background: transparent;
-  /* The whole separation between the panel and the window around it. Three
-     shadows rather than one: a tight dark one that draws the edge itself, a
-     middle one for the lift, and a wide soft one for the ground it is lifted
-     off. A single large blur at this offset reads as a glow around the panel
-     rather than as a panel standing on the page.
-     The inset hairline along the top is the same light-catching edge the rail
-     and the shell bar have. */
 }
 
-/* ── Previous asks, over the chat ─────────────────────────────────────────── */
-
-/* The narrow widths' overlay: a dim over the conversation, and the list
-   standing on it. Raised by the chat header's button, put down by picking an
-   ask, tapping off it, or Escape.
-   Dim rather than a second sheet of glass — the list is a decision being made
-   over the conversation, and the conversation should still read as what the
-   decision is about. Inside the column at 861–900px, where the window has an
-   edge to inset from; below FULLSCREEN the page portals it to <body> and it
-   takes the whole window, because fixed is only fixed to the window while no
-   ancestor carries a transform — and the shell's body grid does. The width
-   must match FULLSCREEN in the page. */
-.drawerLayer {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: flex;
-  /* The chat panel's own radius, so the dim respects the corners it covers. */
-  border-radius: 20px;
-  overflow: hidden;
-  background: color-mix(in oklab, var(--shadow) 45%, transparent);
-  animation: drawerDim 220ms ease-out both;
-}
-
-/* The list's panel: the sidebar's glass, one shade more opaque because what is
-   behind it is a conversation rather than the page. It comes in from the left
-   edge — where a list beside the thing it describes belongs — and settles the
-   way everything that arrives in this app settles. */
-.drawer {
-  flex: none;
-  width: min(320px, 88vw);
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 14px 14px 16px;
-  border-right: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
-  background: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--surface) 92%, transparent),
-    color-mix(in oklab, var(--surface) 84%, transparent)
-  );
-  backdrop-filter: blur(22px) saturate(1.6);
-  box-shadow: 10px 0 32px color-mix(in oklab, var(--shadow) 45%, transparent);
-  animation: drawerIn 320ms var(--ease-settle) both;
-}
-
-.drawerHead {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-bottom: 10px;
-  position: relative;
-}
-
-/* The same brand rule the sidebar's and the chat's headers carry. */
-.drawerHead::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background: linear-gradient(90deg,
-    var(--pile-3),
-    var(--pile-2) 32%,
-    var(--pile-1) 58%,
-    transparent 92%);
-  opacity: 0.6;
-}
-
-.drawerTitle {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-/* In from the left, settling; the dim fades up under it. Going away is the
-   same trip reversed and faster — leaving should not cost as much attention as
-   arriving. Kept in step with EXIT_MS in the page, which is what holds the
-   unmount back long enough for this to be seen. */
-@keyframes drawerIn {
-  from { transform: translateX(-30px); opacity: 0; }
-  to   { transform: none; opacity: 1; }
-}
-
-@keyframes drawerDim {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-
-.drawerClosing .drawer { animation: drawerOut 200ms ease-in both; }
-.drawerClosing { animation: drawerDim 160ms ease-in reverse both; }
-
-@keyframes drawerOut {
-  from { opacity: 1; transform: none; }
-  to   { opacity: 0; transform: translateX(-22px); }
-}
-
-/* Nothing travels, but the two states still have to be told apart, so the
-   fades stay and only the movement goes. */
-@media (prefers-reduced-motion: reduce) {
-  .drawerLayer { animation: drawerDim 160ms ease-out both; }
-  .drawer { animation: drawerDim 160ms ease-out both; }
-  .drawerClosing .drawer { animation: drawerDim 120ms ease-in reverse both; }
-  .drawerClosing { animation: none; }
-}
-
-/* ── The chat's header ───────────────────────────────────────────────────── */
-
-/* Full width rather than in the reading column, like the article reader's own
-   toolbar: this is the window's chrome, and a control that stops short of the
-   corner looks lost. */
 .head {
   position: relative;
   flex: none;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 16px var(--gutter);
+  gap: 6px;
+  min-height: 56px;
+  padding: 8px 14px 8px var(--gutter);
+  border-bottom: 1px solid var(--border);
 }
 
-/* The rule under the title, painted in the brand gradient rather than the flat
-   border every other panel uses. Explore is the one screen that is a workshop
-   rather than a list, and this is the cheapest way to say so. */
-.head::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background: linear-gradient(90deg,
-    var(--pile-3),
-    var(--pile-2) 32%,
-    var(--pile-1) 58%,
-    transparent 92%);
-  opacity: 0.6;
-}
-
-.headText { flex: 1; min-width: 0; }
-
+/* The thread's title, in the board's serif: the one heading on the page, and
+   the thing that tells two conversations apart. */
 .heading {
+  flex: 1;
+  min-width: 0;
   margin: 0;
-  font-size: 18px;
-  font-weight: 700;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  min-width: 0;
 }
 
-/* The title, as the way into the article. On a thread started from one the
-   title *is* the headline, so a heading that did nothing when clicked was the
-   app declining to do the obvious thing with it. Underlined only on hover: it
-   has to look like a heading first and a link second. */
+/* On a thread started from an article the title is the headline, so it opens
+   the article. Underlined only on hover: a heading first, a link second. */
 .headingLink {
   display: block;
   max-width: 100%;
@@ -510,125 +364,336 @@
 }
 .headingLink:hover { color: var(--accent); text-decoration: underline; }
 
-/* The breadcrumb under the title. Deliberately only the publisher: the
-   article's own name is already the heading above it, and the card at the top
-   of the transcript is where the rest of it is. */
-.sourceLink {
+.headMark { width: 26px; height: 26px; flex: none; }
+.head .headMark + .heading { font-size: 20px; }
+.headSpacer { flex: 1; }
+.head .headMark + .heading + .headSpacer { display: none; }
+
+/* The header's square glyph buttons: list, share, make a post, new chat. */
+.iconBtn {
+  flex: none;
+  width: 34px;
+  height: 34px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  font-size: 11.5px;
+  justify-content: center;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
   color: var(--muted);
-  text-decoration: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  cursor: pointer;
 }
-.sourceLink:hover { color: var(--accent); text-decoration: underline; }
+.iconBtn:hover:not(:disabled) { color: var(--text); background: color-mix(in oklab, var(--text) 7%, transparent); }
+.iconBtn:disabled { opacity: 0.45; cursor: default; }
+.iconBtn svg { width: 16px; height: 16px; }
 
-.sourceLinkIcon {
+/* Already shared: tinted, because "can other people see this" is worth
+   answering from across the page. */
+.iconBtnOn { color: var(--accent); }
+
+/* Make a post, the board's outlined pill: a deliberate step, so it is drawn
+   rather than filled. */
+.outlineBtn {
   flex: none;
-  width: 13px;
-  height: 13px;
-  border-radius: 3px;
-  object-fit: contain;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
 }
+.outlineBtn:hover:not(:disabled) { border-color: color-mix(in oklab, var(--accent) 45%, var(--border)); }
+.outlineBtn:disabled { opacity: 0.6; cursor: default; }
 
-/* The chat is a bare flex column: the header, the transcript and the dock each
-   carry their own gutter. An error banner is the one child that doesn't, so it
-   is given one here rather than sitting flush against the glass. */
 .chat > .error { margin: 12px var(--gutter) 0; }
 
-/* The scroller. It used to be the document: the transcript ran down the page
-   and the composer was stuck to the viewport with position: sticky. Inside the
-   chat window that is the wrong shape twice over — the window has a bottom
-   edge of its own for the composer to sit on, and a page that scrolls behind
-   it is how a window stops reading as one. */
+/* The scroller. */
 .transcript {
   flex: 1;
   min-height: 0;
-  padding: 26px var(--gutter) 30px;
+  padding: 24px var(--gutter) 20px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 /* The turns, in a box of their own inside the scroller.
  *
- * Two things need this rather than laying the turns out in .transcript
- * directly. A flex column's children default to flex-shrink: 1, so they
- * compressed to fit the scroller instead of letting it scroll — the source card
- * kept its frame and its buttons and had its headline and standfirst squeezed
- * out of it, which reads as a card that failed to load. And the page watches
- * this box's height to decide when to follow the newest turn down: the
- * scroller's own height never changes, so there would be nothing to watch. */
+ * A flex column's children default to flex-shrink: 1, so laid out in the
+ * scroller directly they compressed to fit it instead of letting it scroll -
+ * the source card kept its frame and lost its headline. And the page watches
+ * this box's height to follow the newest turn down: the scroller's own height
+ * never changes, so there would be nothing to watch. */
 .transcriptInner {
   display: flex;
   flex-direction: column;
-  /* An exchange is a question and its answer, so the space between turns has to
-     be bigger than the space inside one or the two run together. */
-  gap: 30px;
+  gap: 24px;
   max-width: var(--measure);
   margin-inline: auto;
   width: 100%;
 }
 
+/* The blank desktop page: the hero stands in the middle of the window, the way
+   the board draws its first screen. */
+.transcriptHero {
+  min-height: 100%;
+  justify-content: center;
+}
+
+/* ── The blank pages ── */
+
+.hero {
+  width: 100%;
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 12px 0 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.heroMark { width: 46px; height: 46px; margin-bottom: 14px; }
+
+.heroLead {
+  margin: 0;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.heroSub {
+  margin: 10px 0 22px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.hero .composerWrap { width: 100%; text-align: left; }
+.hero .suggestCards { margin-top: 14px; }
+
+/* The narrow home: the board's phone screen, set flush left. */
+.home { display: flex; flex-direction: column; }
+
+.homeLead {
+  margin: 0;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.homeSub {
+  margin: 8px 0 18px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+/* Two starters side by side, at every width. */
+.suggestCards {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.suggestCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.suggestCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, var(--border)); transform: translateY(-1px); }
+
+.suggestKicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.suggestKicker svg { width: 12px; height: 12px; }
+
+.suggestText {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .suggestCard { transition: none; }
+  .suggestCard:hover { transform: none; }
+}
+
+.briefCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.briefCard:hover:not(:disabled) { border-color: color-mix(in oklab, var(--accent) 45%, var(--border)); }
+.briefCard:disabled { cursor: default; }
+
+.briefIcon { display: inline-flex; flex: none; color: var(--ember); }
+.briefIcon svg { width: 18px; height: 18px; }
+.briefText { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.briefTitle { font-size: 14px; font-weight: 650; color: var(--text); }
+.briefMeta { font-size: 12px; color: var(--muted); }
+.briefArrow { display: inline-flex; flex: none; color: var(--muted); }
+
+.recentWrap { margin-top: 22px; }
+
+.recentLabel {
+  margin: 0 0 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* The home's rows: ruled, full width, each ending in a chevron - a list you
+   tap into rather than a column you scan. */
+.threadListHome {
+  padding: 0;
+  gap: 0;
+  overflow: visible;
+}
+.threadListHome .convCard {
+  padding: 11px 30px 11px 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+}
+.threadListHome .convCard:hover { background: none; }
+.threadListHome .convMark { top: 50%; right: 4px; transform: translateY(-50%); }
+.threadListHome .convTitle { font-size: 14px; }
+
+.schedLine {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 18px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.schedLine svg { flex: none; }
+
+.schedTime {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 6px;
+}
+
+.schedSave, .schedCancel, .schedEdit {
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.schedCancel { color: var(--muted); }
+
+/* ── Turns ── */
+
 .turnUser, .turnAssistant {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The question is the reader's own voice, set to the side the conversation
+   flows from, in the board's sage bubble. */
+.turnUser { align-items: flex-end; }
+.turnUser .turnBody { max-width: 82%; }
+
+.userText {
+  margin: 0;
+  padding: 9px 15px;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--surface2);
+  font-size: 14.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
 }
 
 .turnRole {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.roleMarkIcon { width: 18px; height: 18px; flex: none; }
+
+.writingTag {
+  font-size: 12px;
+  font-weight: 500;
   color: var(--muted);
 }
-.turnUser .turnRole { color: var(--accent); }
 
-/* Who is speaking, as a dot. The assistant's carries the brand gradient so a
-   long transcript has something to scan down other than two shades of grey. */
-
-/* Set like the reading surfaces it sits beside: the article reader's prose is
-   16/1.72 and this is a transcript rather than an article, so it lands just
-   under. It was 14.5/1.65, which is a UI size — fine for a chat window, small
-   for something you condense into a post. */
+/* Set like the reading surfaces it sits beside, a step under the reader's
+   16/1.72 - a transcript rather than an article. */
 .turnBody {
   font-size: 15px;
-  line-height: 1.7;
+  line-height: 1.65;
   color: var(--text);
-  /* A long unbroken token — a URL, a hash — must not widen the column. */
+  /* A long unbroken token - a URL, a hash - must not widen the column. */
   overflow-wrap: anywhere;
 }
 
-/* The question is set apart rather than bubbled: this is a document you scroll
-   back through, and two columns of alternating bubbles read badly at length.
-   The fill is translucent rather than a slab of --surface. On glass an opaque
-   panel reads as a patch stuck to the window — the tint has to let the card
-   through it the way everything else on this card does. */
-.userText {
-  margin: 0;
-  padding: 12px 16px;
-  border-left: 2px solid var(--accent);
-  background: color-mix(in oklab, var(--surface2) 55%, transparent);
-  border-radius: 4px 12px 12px 4px;
-  font-size: 15.5px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-}
-
-.turnBody :global(p) { margin: 0 0 0.85em; }
+.turnBody :global(p) { margin: 0 0 0.8em; }
 .turnBody :global(p:last-child) { margin-bottom: 0; }
+.turnBody :global(strong) { font-weight: 700; }
 .turnBody :global(h1),
 .turnBody :global(h2),
 .turnBody :global(h3) {
-  margin: 1.5em 0 0.5em;
-  font-size: 17px;
+  margin: 1.4em 0 0.5em;
+  font-size: 16.5px;
   font-weight: 700;
   line-height: 1.35;
 }
@@ -636,7 +701,7 @@
 .turnBody :global(h2:first-child),
 .turnBody :global(h3:first-child) { margin-top: 0; }
 .turnBody :global(ul),
-.turnBody :global(ol) { margin: 0 0 0.85em; padding-left: 1.3em; }
+.turnBody :global(ol) { margin: 0 0 0.8em; padding-left: 1.3em; }
 .turnBody :global(li) { margin-bottom: 0.3em; }
 .turnBody :global(a) { color: var(--accent); }
 .turnBody :global(code) {
@@ -647,16 +712,16 @@
   border-radius: 5px;
 }
 .turnBody :global(pre) {
-  margin: 0 0 0.85em;
+  margin: 0 0 0.8em;
   padding: 12px 14px;
-  background: color-mix(in oklab, var(--surface) 70%, transparent);
-  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 10px;
   overflow-x: auto;
 }
 .turnBody :global(pre code) { background: none; padding: 0; }
 .turnBody :global(blockquote) {
-  margin: 0 0 0.85em;
+  margin: 0 0 0.8em;
   padding-left: 14px;
   border-left: 2px solid var(--border);
   color: var(--muted);
@@ -664,7 +729,7 @@
 .turnBody :global(table) {
   width: 100%;
   border-collapse: collapse;
-  margin-bottom: 0.85em;
+  margin-bottom: 0.8em;
   font-size: 13.5px;
 }
 .turnBody :global(th),
@@ -674,6 +739,41 @@
   text-align: left;
 }
 
+/* The [n] citations: a small numbered pill that opens the source the rail
+   lists under that number - a claim one press from its evidence. */
+.citeSup { vertical-align: 0.12em; line-height: 0; }
+.citeSup button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  margin: 0 1px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--text);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+}
+.citeSup button:hover { background: color-mix(in oklab, var(--accent) 22%, var(--surface2)); }
+
+/* The caret at the end of an answer that is still being written. */
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: var(--accent);
+  animation: caretBlink 1s steps(1) infinite;
+}
+@keyframes caretBlink { 50% { opacity: 0; } }
+
 .thinking {
   display: flex;
   align-items: center;
@@ -682,11 +782,7 @@
   color: var(--muted);
 }
 
-.dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
+.dots { display: inline-flex; align-items: center; gap: 4px; }
 
 .dot {
   width: 6px;
@@ -695,8 +791,8 @@
   background: var(--pile-3);
   animation: pulse 1.1s ease-in-out infinite;
 }
-/* Staggered, and walking the same gradient the mark above uses — three dots
-   that pulse in unison read as a loading spinner, which this isn't. */
+/* Staggered and walking the brand gradient - three dots pulsing in unison read
+   as a spinner, which this isn't. */
 .dot:nth-child(2) { background: var(--pile-2); animation-delay: 0.15s; }
 .dot:nth-child(3) { background: var(--pile-1); animation-delay: 0.3s; }
 
@@ -707,44 +803,376 @@
 
 @media (prefers-reduced-motion: reduce) {
   .dot { animation: none; opacity: 0.7; }
+  .caret { animation: none; }
 }
 
-/* ── The dock: follow-ups and the composer ───────────────────────────────── */
+/* What the retrieval did, checkmarked above the words while Newt writes. */
+.progressList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
 
-/* One sticky block rather than two elements.
- *
- * The follow-up chips used to sit in normal flow directly above a sticky
- * composer, which put them at the very bottom of the document while the
- * composer floated up to the viewport edge — so the chips spent most of their
- * life below the fold, and appeared half-swallowed by the composer on the way
- * to it. They belong to the composer (they fill it), so they travel with it. */
-/* The foot of the window, not a sticky bar over a scrolling page. The chat has
-   a bottom edge of its own and the transcript scrolls inside it, so the dock is
-   simply the last row of the flex column — no stickiness, no z-index, nothing
-   sliding under it.
-   It keeps a ground of its own all the same: it sits a shade denser than the
-   glass above it, which is what separates the thing you type into from the
-   thing you read. */
+.progressRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.progressRow svg { color: var(--accent); flex: none; }
+
+/* What you do with an answer: muted glyphs, labelled where there is room. */
+.answerActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 2px;
+}
+
+.answerAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.answerAction:hover:not(:disabled) { color: var(--text); }
+.answerAction:disabled { opacity: 0.5; cursor: default; }
+
+.cost {
+  margin: -10px 0 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A question with no answer under it, and the one press that fetches one. */
+.retryRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.retryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.retryBtn:hover { border-color: color-mix(in oklab, var(--accent) 45%, var(--border)); }
+.error .retryBtn { margin-left: 10px; }
+
+/* ── The inline sources chip ──
+   One pill that says how much reading went into the answer, with the faces of
+   the sites it came from, and opens the cards on a press. */
+.srcChipWrap { display: flex; flex-direction: column; gap: 8px; }
+
+.srcChip {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+  padding: 5px 12px 5px 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.srcChip:hover { border-color: color-mix(in oklab, var(--accent) 45%, var(--border)); }
+
+.srcChipFavicons { display: inline-flex; }
+
+.srcChipFavicon {
+  width: 18px;
+  height: 18px;
+  margin-right: -4px;
+  border-radius: 5px;
+  border: 1.5px solid var(--surface);
+  background: var(--surface2);
+  object-fit: cover;
+}
+.srcChipFavicon:last-child { margin-right: 0; }
+
+.srcChipChevron { color: var(--muted); transition: transform 0.15s ease; }
+
+/* The cards the chip opens. A label and a grid, no crate around them. */
+.sources { display: flex; flex-direction: column; gap: 8px; }
+
+.sourcesLabel {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sourceGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.feedCard {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface);
+  color: var(--text);
+  transition: border-color 0.15s ease;
+}
+.feedCard:hover { border-color: color-mix(in oklab, var(--accent) 55%, var(--border)); }
+.feedCard:hover .feedCardTitle { color: var(--accent); }
+
+/* The part that opens the reader - a reset region rather than the card, since
+   the footer under it holds buttons of its own. */
+.feedCardMain {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.feedCardKicker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.feedCardFavicon { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+
+.feedCardSource {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feedCardTitle {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  transition: color 0.15s ease;
+}
+
+/* What the model saw. Publisher-sourced plain text, capped by the server. */
+.feedCardSnippet {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 10;
+  line-clamp: 10;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.feedCardActions { display: flex; align-items: center; gap: 12px; margin-top: 5px; }
+
+.feedCardAction {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+.feedCardAction:hover:not(:disabled) { color: var(--accent); }
+.feedCardAction:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.feedCardAction:disabled { opacity: 0.7; cursor: default; }
+.feedCardActionOn { color: var(--accent); }
+
+/* ── The article a thread came from ──
+   Pinned at the top of the transcript, the card it would get anywhere else:
+   the picture, the standfirst, the publisher - the thing the conversation is
+   about, still openable six weeks later. */
+.card {
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+/* A hairline of the brand gradient down the leading edge, tying the card to
+   the thread rather than letting it read as a feed card that wandered in. */
+.cardRail {
+  flex: none;
+  width: 3px;
+  background: linear-gradient(180deg, var(--pile-3), var(--pile-2) 55%, var(--pile-1));
+}
+
+.cardThumb {
+  display: block;
+  flex: none;
+  width: 132px;
+  padding: 0;
+  border: none;
+  background: var(--surface2);
+  cursor: pointer;
+  overflow: hidden;
+}
+.cardThumb img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 220ms ease; }
+.cardThumb:hover img { transform: scale(1.04); }
+
+.cardBody {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+}
+
+.cardKicker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cardKickerLabel {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.cardFavicon { flex: none; width: 13px; height: 13px; border-radius: 3px; object-fit: contain; }
+.cardSource { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cardDot { opacity: 0.5; }
+
+.cardTitle {
+  border: none;
+  background: none;
+  padding: 0;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cardTitle:hover { color: var(--accent); }
+
+.cardSnippet {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cardActions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+
+.cardAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.cardAction:hover { border-color: var(--accent); color: var(--accent); }
+
+@media (max-width: 560px) {
+  .card { flex-wrap: wrap; }
+  .cardRail { width: 100%; height: 3px; }
+  .cardThumb { width: 100%; height: 132px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cardThumb img { transition: none; }
+  .cardThumb:hover img { transform: none; }
+}
+
+/* ── The dock: follow-ups and the composer ── */
+
+/* The foot of the conversation: the last row of the flex column, so nothing
+   slides under it and nothing has to be sticky. On the page's own ground, like
+   the board - the composer is the object here, not the strip it sits in. */
 .dock {
   position: relative;
   flex: none;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px var(--gutter) 16px;
-  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
-  background: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--surface) 60%, transparent),
-    color-mix(in oklab, var(--surface) 82%, transparent)
-  );
-  backdrop-filter: blur(16px) saturate(1.6);
+  padding: 8px var(--gutter) 16px;
 }
 
-/* In the reading column with the transcript. A composer running the full width
-   of the card under prose that stops well short of it is the single thing that
-   made this look unconsidered — the eye reads the left edge of the text as the
-   page's margin, and then the box you type into ignores it. */
+/* In the reading column with the transcript, so the box you type into keeps
+   the margin the prose above it set. */
 .dock > * {
   width: 100%;
   max-width: var(--measure);
@@ -752,160 +1180,125 @@
 }
 
 /* ── Room for the newt button ──
-   It floats in a bottom corner of the *window*; the dock is the foot of a
-   panel whose edges are the column's. Where the two still meet is the send
-   button, which is the last thing in the composer row — so the button that
-   asks the follow-up ends up underneath the button that opens the newt menu,
-   and there is no way to press it.
-
-   So the corner is reserved, and only by as much as actually overlaps. The
-   button reaches 78px in from the window edge (22px of offset, 46px across,
-   ~10px of air; 84px where a touch pointer makes it 52px), and the panel's own
-   edge is already the shell's side padding in from there. What is left to
-   clear is the difference, and nothing at all once that already exceeds it.
-   The floor keeps the composer's normal padding.
-
-   Reading the same variable the column is positioned with is the point: the
-   one narrow override moves its edge, and a hard-coded number here would go
-   quietly wrong at exactly the widths where the two are closest together.
-
-   Above 1264px they never meet: the shell caps its content at 1200px and
-   centres it, so past that the column's right edge walks away from the window's
-   faster than the button reaches in. See utils/newtDock for the side. */
-@media (max-width: 1264px) {
-  :global(html[data-newt-dock='right']) .dock {
-    padding-right: max(14px, calc(78px - var(--shell-gutter)));
-  }
-  :global(html[data-newt-dock='left']) .dock {
-    padding-left: max(14px, calc(78px - var(--shell-gutter)));
-  }
+   It floats 22px in from one of the window's bottom corners, 46px across (52
+   on a touch screen), and with Ask running edge to edge nothing stands between
+   it and the composer's send - the follow-up button would sit under the button
+   that opens the newt menu. Where the conversation reaches the window's edge
+   (no sources rail beside it), the dock keeps clear of that corner on the side
+   the button is docked to (utils/newtDock), and only that side: reserving both
+   halved the box at the widths where it had least to spare. A phone has no
+   newt button - the tab bar does its job - so it is left alone below 621px. */
+@media (min-width: 621px) {
+  :global(html[data-newt-dock='right']) .chatEdge .dock { padding-right: max(var(--gutter), 78px); }
+  :global(html[data-newt-dock='left']) .chatEdge .dock { padding-left: max(var(--gutter), 78px); }
+}
+@media (min-width: 621px) and (hover: none) {
+  :global(html[data-newt-dock='right']) .chatEdge .dock { padding-right: max(var(--gutter), 84px); }
+  :global(html[data-newt-dock='left']) .chatEdge .dock { padding-left: max(var(--gutter), 84px); }
 }
 
-@media (max-width: 1264px) and (hover: none) {
-  :global(html[data-newt-dock='right']) .dock {
-    padding-right: max(14px, calc(84px - var(--shell-gutter)));
-  }
-  :global(html[data-newt-dock='left']) .dock {
-    padding-left: max(14px, calc(84px - var(--shell-gutter)));
-  }
-}
-
-/* ── The follow-up chips ──────────────────────────────────────────────────── */
-
+/* The follow-ups: one strip that scrolls sideways. No fade at the far edge:
+   a mask would also hide the scope chip's menu, which opens out of this strip
+   (see below) - a chip cut by the edge says "there is more" well enough. */
 .suggestions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Room for a chip's hover lift, which overflow would otherwise clip. */
+  padding: 2px 0;
 }
-
-.suggestionsLabel {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--muted);
-  padding-right: 2px;
-}
+.suggestions::-webkit-scrollbar { display: none; }
 
 .suggestion {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
-  background: color-mix(in oklab, var(--surface) 55%, transparent);
+  flex: none;
+  max-width: 320px;
+  border: 1px solid var(--border);
+  background: var(--surface);
   color: var(--text);
   font: inherit;
   font-size: 12.5px;
-  text-align: left;
-  padding: 7px 12px;
+  font-weight: 500;
+  padding: 7px 13px;
   border-radius: 999px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
-  transition: transform 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: border-color 120ms ease;
 }
-.suggestion:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--surface2);
-  transform: translateY(-1px);
-}
+.suggestion:hover:not(:disabled) { border-color: color-mix(in oklab, var(--accent) 50%, var(--border)); }
+.suggestion:disabled { opacity: 0.6; cursor: default; }
 
-/* The arrow leans in on hover — the one bit of motion on a row you are meant to
-   want to click. */
-.suggestionArrow {
-  flex: none;
-  color: var(--muted);
-  transition: transform 120ms ease, color 120ms ease;
-}
-.suggestion:hover .suggestionArrow { color: var(--accent); transform: translateX(2px); }
+/* ── The composer ── */
 
-@media (prefers-reduced-motion: reduce) {
-  .suggestion, .suggestionArrow { transition: none; }
-  .suggestion:hover { transform: none; }
-  .suggestion:hover .suggestionArrow { transform: none; }
-}
-
-/* ── Composer ────────────────────────────────────────────────────────────── */
-
-.composer {
+/* The anchor for the menus it raises: the command list, the /reference
+   picker. Docked, they open upward over the transcript; on the blank page's
+   hero they drop below it, over the starters. */
+.composerWrap {
+  position: relative;
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
   gap: 8px;
 }
 
-/* The field and the paperclip are one control. Separately, the attach button
-   was a third pill on a row that already had two, and the eye had to work out
-   which of them the box belonged to.
-   --ctl-h-lg and --ctl-r are the text-input tier in tokens.css: a field is a
-   rect, because a pill here reads as a search box. */
-.inputWrap {
-  flex: 1;
-  min-width: 0;
+/* One box: the field on top, the dials along its foot, all inside one border -
+   the board's "much improved ask box". Solid, because the one place you put
+   something of your own should not be see-through. */
+.composer {
+  /* Measured by its own width, not the window's: the box is narrowest beside
+     the chats column at the low end of the desktop range, where the window
+     looks roomy and the dials along its foot do not fit. See below. */
+  container-type: inline-size;
   display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  min-height: var(--ctl-h-lg);
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 10px 10px 14px;
   border: 1px solid var(--border);
-  /* Solid, unlike everything else on the card. The one place you put something
-     of your own is the one place that should not be see-through — a field you
-     can read the page through is a field that looks disabled. */
+  border-radius: 18px;
   background: var(--surface);
-  border-radius: var(--ctl-r);
-  padding: 3px 3px 3px 0;
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--shadow) 18%, transparent);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.inputWrap:focus-within { border-color: var(--accent); }
+.composer:focus-within {
+  border-color: color-mix(in oklab, var(--accent) 50%, var(--border));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 12%, transparent);
+}
+
+/* The narrow screens' composer: one rounded row - paperclip, field, send. */
+.composerPill {
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 26px;
+}
 
 /* The field grows to what you type, with no JavaScript and no measuring.
  *
- * It briefly did measure: an effect read scrollHeight and wrote the result back
- * as an inline height. That is the usual recipe and it was wrong here, because
- * the webfonts arrive with `display: swap` (see index.html). The measurement
- * happened on mount against the fallback face, the real face swapped in a moment
- * later with taller line boxes, and the height stayed locked to the old numbers
- * - so a one-line question sat clipped inside a box that scrolled. Navigating
- * straight into Explore is when that gap is widest, which is exactly what the
- * search bar's /reference does.
+ * It briefly did measure: an effect read scrollHeight and wrote it back as an
+ * inline height, against the fallback font - the webfonts arrive with
+ * `display: swap`, so the real face swapped in a moment later with taller line
+ * boxes and the height stayed locked to the old numbers. A one-line question
+ * sat clipped in a box that scrolled.
  *
  * So nothing is measured. This wrapper's ::after holds the same string with the
- * same metrics and is what actually sizes the grid row; the textarea is laid
- * over it and stretches to match. The two cannot disagree about the height of a
- * line of text, because they are both asking the same font the same question at
- * the same moment - during layout, every time, font swaps and window resizes
- * included. */
+ * same metrics and sizes the grid row; the textarea is laid over it and
+ * stretches to match. The two cannot disagree about the height of a line,
+ * because they ask the same font the same question during the same layout. */
 .grow {
   flex: 1;
   min-width: 0;
   display: grid;
   /* Past this it scrolls rather than growing - by then the question is long
      enough that eating the transcript above it is the worse trade. */
-  max-height: 180px;
+  max-height: 200px;
   overflow-y: auto;
 }
 
-/* The sizer. The trailing space is load-bearing: without it a value ending in a
-   newline measures as though that line were not there, and the field shrinks
-   out from under the caret the moment you press Enter for a new paragraph. */
+/* The sizer. The trailing space is load-bearing: without it a value ending in
+   a newline measures as though that line were not there. */
 .grow::after {
   content: attr(data-value) ' ';
   visibility: hidden;
@@ -913,262 +1306,216 @@
 }
 
 /* Every property that decides where a line breaks and how tall it is has to be
-   identical on both, or the invisible copy sizes the box for a different string
-   than the visible one. */
+   identical on both, or the sizer measures a different string. */
 .input, .grow::after {
   grid-area: 1 / 1;
   min-width: 0;
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.5;
-  padding: 7px 4px 7px 11px;
+  padding: 4px 2px 6px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  /* The wrapper above carries the frame; this is just the text. */
   border: none;
   background: none;
 }
+
+.composerPill .input,
+.composerPill .grow::after { padding: 8px 4px; }
 
 .input {
   resize: none;
   color: var(--text);
   outline: none;
-  /* The row is already exactly as tall as the text, so there is nothing to
-     scroll - and a scrollbar here would sit inside .grow's own. */
   overflow: hidden;
 }
+.input::placeholder { color: var(--muted); }
 .input:disabled { opacity: 0.6; }
 
-/* Icon-only, and nested inside the field: the --ctl-h-sm tier, with --ctl-r
-   corners like every other icon square in the app. */
-.attachBtn {
-  flex: none;
+/* The dials along the box's foot: where the answer looks and what it carries
+   at the left, how hard it tries and the send at the right. */
+.composerFoot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.footSpacer { flex: 1; }
+
+.footBtn {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: var(--ctl-h-sm);
-  height: var(--ctl-h-sm);
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
   border: none;
+  border-radius: 999px;
   background: none;
   color: var(--muted);
-  border-radius: var(--ctl-r);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
-.attachBtn:hover:not(:disabled) { color: var(--accent); background: var(--surface2); }
-.attachBtn:disabled { opacity: 0.4; cursor: default; }
+.footBtn:hover:not(:disabled) { color: var(--text); background: color-mix(in oklab, var(--text) 6%, transparent); }
+.footBtn:disabled { opacity: 0.45; cursor: default; }
+.footBtnIcon { width: 32px; padding: 0; justify-content: center; }
 
-.sendBtn, .stopBtn, .primaryBtn {
+/* The paperclip inside the pill, before the field. */
+.attachBtn {
   flex: none;
-  /* Inline-flex rather than inline-block: these carry a glyph beside their
-     label now, and a baseline-aligned SVG sits a pixel low next to text. */
+  width: 38px;
+  height: 38px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  white-space: nowrap;
   border: none;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  padding: 0 16px;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
   cursor: pointer;
 }
+.attachBtn:hover:not(:disabled) { color: var(--text); background: color-mix(in oklab, var(--text) 6%, transparent); }
+.attachBtn:disabled { opacity: 0.4; cursor: default; }
 
-/* Two tiers, and the difference is deliberate (see the shape rule in
-   tokens.css). Ask and Stop commit the field beside them, so they take the
-   field's height and the field's corners — a pill next to a rect was the one
-   pairing that rule exists to prevent, and it is what this row used to be.
-   Condense and Connect a model are ordinary standalone controls, so they stay
-   the app's house pill. */
-.sendBtn, .stopBtn {
-  min-height: var(--ctl-h-lg);
-  border-radius: var(--ctl-r);
-}
+/* Where the answer looks: one chip that names it and opens the choices. */
+.scopeChipWrap { position: relative; flex: none; }
 
-.primaryBtn {
-  min-height: var(--ctl-h);
-  border-radius: 999px;
-}
-
-.sendBtn, .primaryBtn {
-  background: var(--accent);
-  /* Flips with the theme — a fixed value is dark-on-dark in one of them. */
-  color: var(--on-accent);
-}
-.sendBtn:hover:not(:disabled),
-.primaryBtn:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-.sendBtn:disabled { opacity: 0.45; cursor: default; }
-.primaryBtn:disabled { opacity: 0.6; cursor: default; }
-
-/* The list's way in at the narrow widths: the sidebar's absence, in button
-   form. It wears the header controls' own clothes rather than inventing a
-   fifth kind of control, and it exists only below the breakpoint — above it
-   the list is already beside the chat. */
-.listBtn {
+.scopeChip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: var(--ctl-h);
-  padding: 0 14px;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: transparent;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  cursor: pointer;
-  white-space: nowrap;
-  flex: none;
-}
-.listBtn:hover {
-  color: var(--accent);
-  border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
-}
-
-/* A new conversation from inside one: the plus, alone. The sidebar carries the
-   labelled button; the chat's header has room for the glyph and the words live
-   in the title and the aria-label. Same outlined circle the close button wore
-   on the old sheet's header — a way out of the current conversation, which is
-   what it is. */
-
-/* The share control in the chat's header. Sits beside "Condense into a post"
-   and matches its height, but stays outlined rather than filled - publishing a
-   conversation is a deliberate step, not the obvious next thing to do.
-   It is glyphed and it says what it is now rather than "Share…", and it no
-   longer disappears while an answer streams. Between that and the pill on every
-   card in the list, "where do I share this?" has stopped being a question you
-   have to open a conversation to answer. */
-.shareBtn, .sharedBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: var(--ctl-h);
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: transparent;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.shareBtn { color: var(--muted); }
-.shareBtn:hover { color: var(--text); border-color: color-mix(in oklab, var(--accent) 45%, var(--border)); }
-
-/* Already shared. Tinted rather than merely labelled, because "is this
-   conversation visible to other people" is worth being able to see at a
-   glance from across the page. */
-.sharedBtn {
-  color: var(--accent);
-  border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
-  background: color-mix(in oklab, var(--accent) 10%, transparent);
-}
-.sharedBtn:hover { background: color-mix(in oklab, var(--accent) 16%, transparent); }
-
-.stopBtn {
-  background: var(--surface2);
-  color: var(--text);
-  border: 1px solid var(--border);
-}
-.stopBtn:hover { border-color: var(--danger); color: var(--danger); }
-
-.dangerBtn, .ghostBtn {
-  border: 1px solid var(--border);
   background: var(--surface);
+  color: var(--text);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
-  padding: 3px 8px;
-  border-radius: 7px;
+  white-space: nowrap;
   cursor: pointer;
 }
-.dangerBtn { color: var(--danger); border-color: var(--danger); }
-.ghostBtn { color: var(--muted); }
+.scopeChip:hover { border-color: color-mix(in oklab, var(--accent) 45%, var(--border)); }
+.scopeChip svg:first-child { color: var(--accent); }
 
-/* ── /reference: the picker, and what it attaches ────────────────────────── */
+/* In the narrow strip it leads, filled, the way the board draws "All feeds"
+   at the head of the phone's chips. */
+.suggestions .scopeChip { background: var(--surface2); border-color: transparent; }
 
-/* Opens upward out of the composer, because that is where the command being
-   typed is. Capped and scrolling: this is a shortlist to choose from, not a
-   search results page, and a list that grows until it covers the answer you
-   were reading defeats the point of attaching anything to a question about it. */
-.picker {
+.scopePop {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  min-width: 170px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--float-surface);
+  box-shadow: 0 12px 30px color-mix(in oklab, var(--shadow) 60%, transparent);
   display: flex;
   flex-direction: column;
   gap: 1px;
-  max-height: 232px;
-  overflow-y: auto;
-  padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: 0 10px 28px color-mix(in oklab, var(--shadow) 55%, transparent);
 }
+.scopePopDown { bottom: auto; top: calc(100% + 6px); }
 
-.pickerLabel, .pickerEmpty {
-  padding: 4px 8px;
-  font-size: 11px;
-  color: var(--muted);
-}
+/* The strip scrolls sideways, which clips anything absolutely placed inside
+   it - so there the chip's menu stands on the dock instead, fixed above the
+   strip at its left edge. */
+.suggestions .scopeChipWrap { position: static; }
+.suggestions .scopePop { left: var(--gutter); bottom: calc(100% - 4px); }
 
-.pickerLabel {
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.pickerRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
+.scopeOn, .scopeOff {
   border: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  padding: 7px 8px;
   border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 10px;
+  text-align: left;
   cursor: pointer;
 }
-.pickerRow:hover { background: var(--surface2); }
-.pickerRow:hover .pickerTitle { color: var(--accent); }
+.scopeOn { font-weight: 650; background: var(--surface2); }
+.scopeOff:hover { background: color-mix(in oklab, var(--text) 5%, transparent); }
 
-.pickerFavicon {
+/* The hairline between the standing scopes and the reader's folders. */
+.scopeSep { height: 1px; margin: 4px 6px; background: var(--border); }
+
+/* Quick / Deep, as a segmented pair. */
+.depthToggle {
   flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-  object-fit: contain;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
 }
 
-.pickerTitle {
-  flex: 1;
-  min-width: 0;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.pickerSource {
-  flex: none;
-  max-width: 34%;
-  font-size: 11px;
+.depthOn, .depthOff {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0 11px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.depthOn { background: var(--surface2); color: var(--text); }
+.depthOff:hover { color: var(--text); }
+
+/* A narrow box keeps the dials and drops their words: Quick and Deep become
+   the bolt and the rings (their titles still say which is which), and "Add
+   article" is the paperclip alone. The send stays inside the box at any width. */
+.depthWord { display: inline; }
+@container (max-width: 440px) {
+  .depthWord { display: none; }
+  .depthOn, .depthOff { padding: 0 9px; }
+  .footBtn span { display: none; }
+  .footBtn { width: 32px; padding: 0; justify-content: center; }
 }
 
-/* What is attached: to the question above it in the transcript, or to the one
-   being typed below. Same chip either way — the only difference is whether it
-   carries an × — because they are the same claim at two moments. */
+/* The send: a round ember button, and the same circle as Stop while an
+   answer is arriving - the press that commits and the press that halts are
+   one place. */
+.sendRound {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  margin-left: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: var(--ember);
+  color: var(--ember-ink);
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+}
+.sendRound:hover:not(:disabled) { filter: brightness(1.06); }
+.sendRound:active:not(:disabled) { transform: scale(0.94); }
+.sendRound:disabled { opacity: 0.4; cursor: default; }
+
+/* What the next question carries: attached articles, and a /schedule. */
+.armedRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.armedRow:empty { display: none; }
+.armedIcon { display: inline-flex; color: var(--accent); }
+
 .refRow {
   display: flex;
   flex-wrap: wrap;
@@ -1185,6 +1532,9 @@
   color: var(--muted);
 }
 
+/* Under a question, they sit on its side of the page. */
+.turnUser .refRow { justify-content: flex-end; }
+
 .refChip {
   display: inline-flex;
   align-items: center;
@@ -1198,17 +1548,11 @@
   font-size: 12px;
 }
 
-.refChipFavicon {
-  flex: none;
-  width: 13px;
-  height: 13px;
-  border-radius: 3px;
-  object-fit: contain;
-}
+.refChipFavicon { flex: none; width: 13px; height: 13px; border-radius: 3px; object-fit: contain; }
 
 .refChipTitle {
   min-width: 0;
-  max-width: 220px;
+  max-width: 240px;
   border: none;
   background: none;
   padding: 0;
@@ -1235,135 +1579,310 @@ button.refChipTitle:hover { color: var(--accent); }
 }
 .refChipRemove:hover { color: var(--danger); background: var(--surface2); }
 
-/* ── Empty states ────────────────────────────────────────────────────────── */
-
-.blank {
-  position: relative;
-  /* Own stacking context, so the wash below can sit at z-index -1 — behind this
-     block's text but still in front of the page, wherever the shell puts it. */
-  isolation: isolate;
-  padding: 44px 0 40px;
-}
-
-/* The hero keeps the centred measure it was built for; the composer and the
-   suggestions share the row beneath at the window's width, which is what lets
-   the suggestions stand beside the composer without squeezing it. */
-.blankHero {
-  max-width: 520px;
-  margin: 0 auto;
-}
-
-.blankRow {
-  display: flex;
-  gap: 20px;
-  align-items: flex-start;
-  margin-top: 4px;
-}
-
-.blankMain { flex: 1 1 420px; min-width: 0; }
-
-.blankSide { flex: 0 0 240px; }
-
-.blankSide .suggestCards {
-  flex-direction: column;
-  justify-content: flex-start;
-  margin-top: 0;
-}
-
-.blankSide .suggestCard { max-width: none; width: 100%; }
-
-@media (max-width: 900px) {
-  .blankRow { flex-direction: column; }
-  .blankSide { flex: 1 1 auto; }
-  .blankSide .suggestCards { flex-direction: row; }
-  .blankSide .suggestCard { flex: 1 1 45%; max-width: 260px; }
-}
-
-/* A soft wash of the accent behind the opening question, so an empty window
-   has somewhere to look. */
-.blank::before {
-  content: '';
+/* The command menu and the /reference picker: floating cards anchored to the
+   composer - up from the dock, down from the hero. Capped and scrolling: a
+   shortlist to choose from, not a results page. */
+.slashPop, .picker {
   position: absolute;
-  left: -80px;
-  top: -40px;
-  width: 320px;
-  height: 220px;
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in oklab, var(--pile-3) 18%, transparent), transparent 70%);
-  filter: blur(18px);
-  pointer-events: none;
-  z-index: -1;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: min(420px, 100%);
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--float-surface);
+  box-shadow: 0 14px 34px color-mix(in oklab, var(--shadow) 60%, transparent);
 }
+.picker { width: 100%; }
+.composerWrapHero .slashPop,
+.composerWrapHero .picker { bottom: auto; top: calc(100% + 6px); }
 
-.blankMark {
-  width: 42px;
-  height: 42px;
-  margin-bottom: 14px;
-  display: block;
+.slashRow {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
+.slashRowOn { background: var(--surface2); }
 
-.blankLead {
-  margin: 0 0 8px;
-  font-size: 17px;
-  font-weight: 600;
+.slashCmd {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 12.5px;
+  font-weight: 500;
   color: var(--text);
 }
 
-.blankSub {
-  margin: 0;
-  font-size: 13.5px;
-  line-height: 1.6;
+.slashDesc { font-size: 12.5px; color: var(--muted); }
+
+.pickerLabel, .pickerEmpty {
+  padding: 4px 8px;
+  font-size: 11px;
   color: var(--muted);
 }
+.pickerLabel { font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
 
-/* Openers. The composer's placeholder can only hold one of these, and a blank
-   page with a single greyed example is a page most people close. */
-.starters {
+.pickerRow {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-  margin-top: 20px;
+  min-width: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.pickerRow:hover { background: var(--surface2); }
+
+.pickerFavicon { flex: none; width: 14px; height: 14px; border-radius: 3px; object-fit: contain; }
+
+.pickerTitle {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.starter {
-  border: 1px dashed var(--border);
-  background: transparent;
+.pickerSource {
+  flex: none;
+  max-width: 34%;
+  font-size: 11px;
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── The sources rail ──
+   Every article the answers leaned on, numbered to match the citations: a
+   ruled list in the board's serif, each savable on its own. */
+.sourcesRail {
+  flex: none;
+  width: 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  /* The foot clears the newt button, which floats over this column's corner. */
+  padding: 16px 16px 88px;
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.railHead { display: flex; align-items: baseline; gap: 8px; }
+
+.railTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.railCount { font-size: 11.5px; color: var(--muted); }
+
+.railList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.railItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.railNum {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.railMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.railTitleText {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.railMain:hover .railTitleText { color: var(--accent); }
+
+.railSite {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.railFavicon { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+
+.railSave {
+  flex: none;
+  display: inline-flex;
+  padding: 3px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.railSave:hover:not(:disabled) { color: var(--text); }
+.railSave:disabled { color: var(--accent); cursor: default; }
+
+.railSaveAll {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  margin-top: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
   font: inherit;
   font-size: 12.5px;
-  text-align: left;
-  padding: 7px 12px;
-  border-radius: 999px;
+  font-weight: 600;
   cursor: pointer;
-  transition: transform 120ms ease, border-color 120ms ease, color 120ms ease;
 }
-.starter:hover {
-  border-style: solid;
-  border-color: var(--accent);
-  color: var(--accent);
-  transform: translateY(-1px);
+.railSaveAll:hover { border-color: color-mix(in oklab, var(--accent) 45%, var(--border)); }
+
+/* ── Chats, over the conversation ──
+   The narrow widths' drawer: a dim over the conversation, the list standing on
+   it, in from the left edge where a list beside the thing it describes
+   belongs. Inside the page at 861-900px; below FULLSCREEN the page portals it
+   to <body> and it takes the window. The width must match FULLSCREEN. */
+.drawerLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  background: color-mix(in oklab, var(--shadow) 45%, transparent);
+  animation: drawerDim 220ms ease-out both;
 }
 
+.drawer {
+  flex: none;
+  width: min(320px, 88vw);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  background: var(--bg);
+  box-shadow: 10px 0 32px color-mix(in oklab, var(--shadow) 45%, transparent);
+  animation: drawerIn 320ms var(--ease-settle) both;
+}
+
+.drawerHead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 12px 8px 18px;
+}
+
+.drawerTitle {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* In from the left, settling; the dim fades up under it. Going away is the
+   same trip reversed and faster. Kept in step with EXIT_MS in the page. */
+@keyframes drawerIn {
+  from { transform: translateX(-30px); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+@keyframes drawerDim {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes drawerOut {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateX(-22px); }
+}
+
+.drawerClosing .drawer { animation: drawerOut 200ms ease-in both; }
+.drawerClosing { animation: drawerDim 160ms ease-in reverse both; }
+
+/* Nothing travels, but the two states still have to be told apart. */
 @media (prefers-reduced-motion: reduce) {
-  .starter { transition: none; }
-  .starter:hover { transform: none; }
+  .drawerLayer { animation: drawerDim 160ms ease-out both; }
+  .drawer { animation: drawerDim 160ms ease-out both; }
+  .drawerClosing .drawer { animation: drawerDim 120ms ease-in reverse both; }
+  .drawerClosing { animation: none; }
 }
 
-/* Where /reference gets taught. On the blank page rather than in the composer's
-   placeholder, which can only hold one sentence and is already spending it on
-   an example question. */
-
+/* ── No model, and errors ── */
 
 .empty {
   max-width: 460px;
-  margin: 60px auto;
+  margin: 80px auto;
+  padding: 0 20px;
   text-align: center;
 }
 
 .emptyHeading {
   margin: 0 0 10px;
-  font-size: 20px;
-  font-weight: 700;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 24px;
+  font-weight: 600;
   color: var(--text);
 }
 
@@ -1373,6 +1892,23 @@ button.refChipTitle:hover { color: var(--accent); }
   line-height: 1.6;
   color: var(--muted);
 }
+
+.primaryBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ctl-h);
+  padding: 0 18px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.primaryBtn:hover { filter: brightness(1.08); }
 
 .error {
   margin: 10px 0;
@@ -1384,1018 +1920,55 @@ button.refChipTitle:hover { color: var(--accent); }
   border-radius: 9px;
 }
 
-/* ── Narrow ──────────────────────────────────────────────────────────────── */
+/* ── Narrow ── */
 
-/* The shell's side padding halves below here, which the newt-button clearance
-   above needs to know about. */
-@media (max-width: 900px) {
-  .wrap { --shell-gutter: 16px; }
-}
-
-/* ── The overlay takes the window ──
-   A phone has no bookmarks rail to be careful of and no room to stand the list
-   beside the chat: below here it is raised over the conversation, and over the
-   whole window it is — full bleed, over the shell bar rather than beside it,
-   which is what every other overlay in this app does at this width.
-   The page renders it through a portal to <body> at these widths, and it has
-   to — a fixed layer inside the shell's body grid is fixed to the grid. The
-   width must match FULLSCREEN in the page. */
+/* The overlay takes the window: full bleed over the shell bar, the way every
+   other overlay in the app behaves at this width. The page portals it to
+   <body> here - a fixed layer inside the shell's body grid is fixed to the
+   grid. */
 @media (max-width: 860px) {
   .drawerLayer {
     position: fixed;
-    /* Over the shell bar, under the dialogs. The share sheet (--z-modal) and
-       the article reader (--z-top) both open from inside a conversation and
-       both have to land on top of it. */
+    /* Over the shell bar, under the dialogs: the share sheet and the article
+       reader both open from inside a conversation. */
     z-index: var(--z-content-overlay);
-    /* The radius goes with the edges: a dim rounded over a screenful of
-       window is a dim with a fault in it. */
-    border-radius: 0;
   }
-
-  /* Clears the notch, which otherwise sits over the title and the controls —
-     in the chat's header, and in the drawer's, which starts at the same edge
-     of the window. */
-  .head { padding-top: calc(16px + env(safe-area-inset-top, 0px)); }
-  .drawer { padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
-
-  .chat { --gutter: 16px; }
-
-  .heading { font-size: 16.5px; }
-
-  .transcript { padding: 18px var(--gutter) 22px; }
-
-  .transcriptInner { gap: 24px; }
-
-  .dock {
-    /* Clears the home indicator, which otherwise sits over the send button. */
-    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  }
+  .drawerHead { padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
 }
 
-/* The chat's header carries the list button at these widths, and once there
-   is an answer share and condense join the new-ask button — more things than a
-   phone's first row has room for. The title shares the first row with the list
-   button and yields what it can (it ellipses); the controls take the second,
-   with the new-ask button pushed to its far end, which is where a primary
-   action is looked for. */
 @media (max-width: 900px) {
-  .head { flex-wrap: wrap; row-gap: 10px; }
-  .headText { flex: 1 1 140px; }
+  .chat { --gutter: 16px; }
+  .head { padding: 6px 8px; gap: 2px; }
+  .head .heading { padding-left: 4px; font-size: 16px; }
+  .head .headMark { margin-left: 8px; }
+  .transcript { padding: 16px var(--gutter); }
+  .transcriptInner { gap: 20px; }
+  .dock {
+    gap: 8px;
+    /* Clears the home indicator, which otherwise sits over the send. */
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .suggestion { font-size: 12.5px; }
+  .suggestions .depthToggle { background: var(--surface); }
 }
 
-@media (max-width: 640px) {
-  .shareBtn, .sharedBtn, .head .primaryBtn { flex: 0 1 auto; }
-  .head > :last-child { margin-left: auto; }
+/* The phone: the depth dial steps out of the strip (the board's phone has
+   none - Quick is the right answer on a phone), and the answer's actions are
+   glyphs alone. */
+@media (max-width: 620px) {
+  .suggestions .depthToggle { display: none; }
+  .actionLabel { display: none; }
+  .answerActions { gap: 4px 18px; }
+  .homeLead { font-size: 27px; }
+  .suggestCard { padding: 12px 12px 14px; }
+  .suggestText { font-size: 15px; }
+  .turnUser .turnBody { max-width: 88%; }
+  .slashPop { width: 100%; }
 }
 
 /* Touch: 16px is the threshold under which iOS Safari zooms the page to meet a
-   focused field, and it does not zoom back out. Every tap on the composer left
-   the viewport scaled up with the input running off both sides of the screen -
-   the same symptom as the dock above, arrived at from the other direction.
-   The invisible sizer takes the same size, or it would go on measuring the
-   field at 14px while the text in it is set at 16. */
+   focused field, and it does not zoom back out. The sizer takes the same size
+   or it would measure the field at 15px while the text in it is set at 16. */
 @media (hover: none) {
   .input, .grow::after { font-size: 16px; }
 }
-
-/* ── Feed articles consulted for an answer ───────────────────────────────── */
-
-/* A label and a row of cards, with no frame of its own.
- *
- * It used to be a bordered, filled box holding bordered, filled cards — three
- * nested rectangles to say "here are two links", and the heaviest thing in a
- * transcript that is mostly prose. The cards are already objects; what they
- * needed was a heading, not a crate. */
-.sources {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.sourcesLabel {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-/* Cards rather than the one-line chips these used to be. They are articles from
-   your own subscriptions and the reader can open every one of them, so they are
-   sized to be picked from: two per row where there is width for it, one on a
-   phone. auto-fill with a min track means the count does the layout — three
-   sources do not stretch to fill a row meant for six. */
-.sourceGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 8px;
-}
-
-.feedCard {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  padding: 10px 12px;
-  text-align: left;
-  font: inherit;
-  color: var(--text);
-  text-decoration: none;
-  background: color-mix(in oklab, var(--surface) 60%, transparent);
-  border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
-  border-radius: 11px;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-.feedCard:hover {
-  border-color: color-mix(in oklab, var(--accent) 55%, var(--border));
-  background: color-mix(in oklab, var(--surface) 85%, transparent);
-}
-.feedCard:hover .feedCardTitle { color: var(--accent); }
-
-/* The part that opens the reader. A reset region, not the card itself: the
-   footer under it holds buttons of its own, and a cursor sitting over "Save"
-   promising "opens" would be a small lie in a place people notice. */
-.feedCardMain {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-/* What the model saw, when a card offers to show it. Publisher-sourced plain
-   text, capped by the server where it was cut. */
-.feedCardSnippet {
-  margin: 4px 0 0;
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 10;
-  line-clamp: 10;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.feedCardActions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 5px;
-}
-
-.feedCardAction {
-  padding: 2px 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted);
-  cursor: pointer;
-  transition: color 0.14s ease;
-}
-.feedCardAction:hover:not(:disabled) { color: var(--accent); }
-.feedCardAction:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 3px;
-}
-.feedCardAction:disabled { opacity: 0.7; cursor: default; }
-.feedCardActionOn { color: var(--accent); }
-
-.feedCardKicker {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  font-size: 10.5px;
-  color: var(--muted);
-}
-
-.feedCardFavicon {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  flex: none;
-}
-
-.feedCardSource {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.feedCardTitle {
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.35;
-  /* Two lines, then ellipsis. A headline needs more than one line to be
-     recognisable and rarely needs a third, and a fixed cap keeps the cards in a
-     row the same height. */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  transition: color 0.15s ease;
-}
-
-.cost {
-  margin: -8px 0 0;
-  font-size: 11.5px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-/* ── The article this thread came from ───────────────────────────────────── */
-
-/* A thread started from an article used to link back with one grey line of
-   text under the title, which is the least the app knew about it: there is an
-   image, a standfirst, a publisher, a comment thread. So it gets the card it
-   would get anywhere else, pinned at the top of the transcript — the thing the
-   conversation is about, still openable six weeks later. */
-.card {
-  display: flex;
-  align-items: stretch;
-  gap: 0;
-  overflow: hidden;
-  border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
-  border-radius: 14px;
-  background: color-mix(in oklab, var(--surface) 62%, transparent);
-}
-
-/* A hairline of the brand gradient down the leading edge, tying the card to the
-   thread rather than letting it read as a feed card that wandered in. */
-.cardRail {
-  flex: none;
-  width: 3px;
-  background: linear-gradient(180deg, var(--pile-3), var(--pile-2) 55%, var(--pile-1));
-}
-
-.cardThumb {
-  /* Rendered as either a button or an anchor, depending on whether there is a
-     reader to open — so the display mode is stated rather than inherited. */
-  display: block;
-  flex: none;
-  width: 132px;
-  padding: 0;
-  border: none;
-  background: var(--surface2);
-  cursor: pointer;
-  overflow: hidden;
-}
-.cardThumb img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 220ms ease;
-}
-.cardThumb:hover img { transform: scale(1.04); }
-
-@media (prefers-reduced-motion: reduce) {
-  .cardThumb img { transition: none; }
-  .cardThumb:hover img { transform: none; }
-}
-
-.cardBody {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
-}
-
-.cardKicker {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--muted);
-  min-width: 0;
-}
-
-.cardKickerLabel {
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-
-.cardFavicon {
-  flex: none;
-  width: 13px;
-  height: 13px;
-  border-radius: 3px;
-  object-fit: contain;
-}
-
-.cardSource {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cardDot { opacity: 0.5; }
-
-.cardTitle {
-  border: none;
-  background: none;
-  padding: 0;
-  font: inherit;
-  font-size: 14.5px;
-  font-weight: 700;
-  line-height: 1.35;
-  color: var(--text);
-  text-align: left;
-  text-decoration: none;
-  cursor: pointer;
-  /* Two lines: this is a reference to the article, not the article. */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.cardTitle:hover { color: var(--accent); }
-
-.cardSnippet {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.cardActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 2px;
-}
-
-.cardAction {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
-  background: color-mix(in oklab, var(--bg) 55%, transparent);
-  color: var(--text);
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 5px 10px;
-  border-radius: 999px;
-  text-decoration: none;
-  cursor: pointer;
-}
-.cardAction:hover { border-color: var(--accent); color: var(--accent); }
-
-@media (max-width: 560px) {
-  .card { flex-wrap: wrap; }
-  .cardRail { width: 100%; height: 3px; }
-  .cardThumb { width: 100%; height: 132px; }
-}
-
-/* ── The inline sources chip ──
-   One pill that says how much reading went into the answer and opens the card
-   grid on a press, replacing an always-on grid that pushed the answer down. */
-.srcChipWrap { display: flex; flex-direction: column; gap: 8px; }
-
-.srcChip {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 12px 5px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface2);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.srcChip:hover { border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
-
-.srcChipFavicons { display: inline-flex; }
-
-.srcChipFavicon {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  margin-right: -6px;
-  border: 1.5px solid var(--surface2);
-  object-fit: cover;
-}
-
-.srcChipChevron { color: var(--muted); transition: transform 0.15s ease; }
-
-/* ── What you do with an answer ── */
-.answerActions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 6px;
-}
-
-.answerAction {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.answerAction:hover:not(:disabled) { color: var(--accent); }
-.answerAction:disabled { opacity: 0.5; cursor: default; }
-
-/* ── The composer's foot: depth toggle at the left, the send at the right ── */
-.composer { flex-direction: column; align-items: stretch; }
-
-.composerFoot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.depthToggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface2);
-}
-
-.depthOn, .depthOff {
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 650;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-
-.depthOn {
-  color: var(--accent);
-  background: color-mix(in oklab, var(--accent) 14%, transparent);
-}
-
-/* The board's send: a round ember button, not a labelled pill. */
-.sendRound {
-  flex: none;
-  width: 38px;
-  height: 38px;
-  border: none;
-  border-radius: 50%;
-  background: var(--ember);
-  color: var(--ember-ink);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: filter 0.15s ease, transform 0.1s ease;
-}
-
-.sendRound:hover:not(:disabled) { filter: brightness(1.06); }
-.sendRound:active:not(:disabled) { transform: scale(0.94); }
-.sendRound:disabled { opacity: 0.45; cursor: default; }
-
-/* ── The sources rail, beside the conversation ── */
-.sourcesRail {
-  flex: none;
-  width: 260px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px 14px;
-  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
-  border-radius: 20px;
-  background: color-mix(in oklab, var(--surface) 55%, transparent);
-  max-height: calc(100dvh - var(--shellbar-h, 56px) - 32px);
-  overflow-y: auto;
-}
-
-.railHead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.railTitle {
-  margin: 0;
-  font-family: 'Fraunces', Georgia, serif;
-  font-size: 15px;
-  font-weight: 650;
-  color: var(--text);
-}
-
-.railCount { font-size: 11px; color: var(--muted); }
-
-.railList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.railItem {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-}
-
-.railNum {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 6px;
-  display: grid;
-  place-items: center;
-  background: color-mix(in oklab, var(--accent) 14%, transparent);
-  color: var(--accent);
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.railMain {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  border: none;
-  background: none;
-  padding: 0;
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-}
-
-.railTitleText {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-  line-height: 1.3;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.railMain:hover .railTitleText { text-decoration: underline; }
-
-.railSite {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 10.5px;
-  color: var(--muted);
-}
-
-.railFavicon { width: 12px; height: 12px; border-radius: 3px; }
-
-.railSave {
-  flex: none;
-  border: none;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-  padding: 2px;
-  border-radius: 6px;
-}
-
-.railSave:hover { color: var(--accent); }
-
-.railSaveAll {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--surface2);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.railSaveAll:hover { border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
-
-/* ── The chats column's recency buckets ── */
-.groupLabel {
-  margin: 10px 4px 6px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-/* ── The new-chat suggestion cards ── */
-.suggestCards {
-  display: flex;
-  gap: 10px;
-  justify-content: center;
-  flex-wrap: wrap;
-  margin-top: 18px;
-}
-
-.suggestCard {
-  flex: 1 1 200px;
-  max-width: 260px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-}
-
-.suggestCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
-
-.suggestKicker {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-
-.suggestText { font-size: 13px; font-weight: 600; color: var(--text); line-height: 1.35; }
-
-/* ── The composer's scope chip + Add article ── */
-.footLeft { display: flex; align-items: center; gap: 8px; }
-
-.scopeChipWrap { position: relative; }
-
-.scopeChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface2);
-  color: var(--text);
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.scopeChip:hover { border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
-
-.scopePop {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 0;
-  z-index: 30;
-  min-width: 150px;
-  padding: 4px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: 0 10px 26px rgb(0 0 0 / 0.16);
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.scopeOn, .scopeOff {
-  border: none;
-  border-radius: 7px;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 6px 9px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.scopeOn { color: var(--accent); background: color-mix(in oklab, var(--accent) 12%, transparent); }
-.scopeOff:hover { background: color-mix(in oklab, var(--accent) 8%, transparent); }
-
-.addArticle {
-  border: none;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 650;
-  cursor: pointer;
-  padding: 4px 6px;
-  border-radius: 8px;
-}
-
-.addArticle:hover:not(:disabled) { color: var(--text); }
-.addArticle:disabled { opacity: 0.5; cursor: default; }
-
-/* The depth toggle rides to the right of the scope chip. */
-.depthToggle { margin-left: auto; }
-
-/* ── The slash-command popover ── */
-.slashPop {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-bottom: 8px;
-  padding: 6px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
-}
-
-.slashRow {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 7px 10px;
-  border: none;
-  border-radius: 8px;
-  background: none;
-  cursor: pointer;
-  text-align: left;
-  font: inherit;
-}
-
-.slashRow:hover:not(:disabled) { background: color-mix(in oklab, var(--accent) 8%, transparent); }
-.slashRow:disabled { opacity: 0.45; cursor: default; }
-
-.slashCmd {
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent);
-  flex: none;
-}
-
-.slashDesc { font-size: 12px; color: var(--muted); }
-
-/* ── The phone home's recent chats, beneath the suggestions ── */
-.recentWrap {
-  margin-top: 22px;
-  width: 100%;
-  max-width: 420px;
-  text-align: left;
-}
-
-.recentLabel {
-  margin: 0 4px 8px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-/* ── The phone pass ──
-   The board's phone screens are narrower statements of the same pieces:
-   two suggestions side by side, icon-only actions, and a composer that is
-   just the field and the send — the scope and depth dials step aside where
-   there is no room for them. */
-@media (max-width: 640px) {
-  .suggestCard { flex: 1 1 45%; max-width: none; }
-
-  .answerAction .actionLabel { display: none; }
-
-  .composerFoot .depthToggle,
-  .composerFoot .scopeChipWrap,
-  .composerFoot .addArticle { display: none; }
-
-  /* The header keeps its way in and its way out; the share and the post
-     door step aside on a phone, where the answer's own action row carries
-     make-a-post and the list carries the rest. */
-  .head .shareBtn,
-  .head .sharedBtn,
-  .head .primaryBtn { display: none; }
-}
-
-/* ── The scheduled brief's surfaces ── */
-.convMuted { opacity: 0.55; }
-
-.briefCard {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  max-width: 420px;
-  margin: 14px auto 0;
-  padding: 10px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  cursor: pointer;
-  text-align: left;
-  font: inherit;
-}
-
-.briefCard:hover { border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
-
-.briefIcon { display: inline-flex; color: var(--accent); flex: none; }
-
-.briefText { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-
-.briefTitle { font-size: 13px; font-weight: 650; color: var(--text); }
-
-.briefMeta { font-size: 11.5px; color: var(--muted); }
-
-.briefArrow { color: var(--muted); flex: none; }
-
-/* The runs-at line under the composer, with its Edit. */
-.schedLine {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  font-size: 11.5px;
-  color: var(--muted);
-  flex-wrap: wrap;
-}
-
-.schedLine svg { color: var(--muted); flex: none; }
-
-.schedTime {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 11.5px;
-  padding: 3px 6px;
-}
-
-.schedSave, .schedCancel, .schedEdit {
-  border: none;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 650;
-  cursor: pointer;
-  padding: 2px 4px;
-}
-
-.schedCancel { color: var(--muted); }
-
-/* ── The [n] citations, as superscripts ──
-   The number is the door: pressing it opens the source the rail lists under
-   that number, so a claim in the answer is one press from its evidence. */
-.citeSup button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border: none;
-  border-radius: 6px;
-  background: color-mix(in oklab, var(--accent) 14%, transparent);
-  color: var(--accent);
-  font: inherit;
-  font-size: 0.68em;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  vertical-align: 0.15em;
-  margin: 0 1px;
-}
-
-.citeSup button:hover { background: color-mix(in oklab, var(--accent) 24%, transparent); }
-
-/* The hairline between the standing scopes and the reader's folders. */
-.scopeSep {
-  height: 1px;
-  margin: 4px 6px;
-  background: var(--border);
-}
-
-/* ── The user's turn, as the board draws it ──
-   A right-aligned bubble rather than a full-width block with a rule beside it:
-   the question is the reader's own voice, set to the side the conversation
-   flows from, and the label steps aside because the bubble's position already
-   says whose it is. */
-.turnUser { align-items: flex-end; }
-.turnUser .turnRole { display: none; }
-.turnUser .turnBody { max-width: 80%; }
-.turnUser .userText {
-  border-left: none;
-  border-radius: 14px;
-  background: color-mix(in oklab, var(--accent) 9%, var(--surface2));
-}
-
-/* The board's action row: the copy glyph carries no words, the two
-   keeping-words doors do. */
-.answerActionIcon .actionLabel { display: none; }
-
-/* ── The board's Ask chrome ──
-   The chats column's round orange plus, the assistant's mark, and the
-   sentence-case turn label. */
-.chatNewBtn {
-  flex: none;
-  width: 34px;
-  height: 34px;
-  border: none;
-  border-radius: 12px;
-  background: var(--ember);
-  color: var(--ember-ink);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.chatNewBtn:hover { filter: brightness(1.06); }
-
-.roleMarkIcon { width: 16px; height: 16px; flex: none; }
-
-.turnRole {
-  text-transform: none;
-  letter-spacing: normal;
-  font-size: 12px;
-}
-
-/* ── The retrieval notes, as the board shows them ──
-   Checkmarked lines above the words while Newt writes: what it looked through
-   and read, in the real counts, so the pause is explained. */
-.writingTag {
-  margin-left: 6px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--muted);
-}
-
-.progressList {
-  list-style: none;
-  margin: 2px 0 6px;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.progressRow {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-.progressRow svg { color: var(--accent); flex: none; }
-
-.headMark { width: 22px; height: 22px; flex: none; }
-
-/* ── The new chat's hero, centred the way the board draws it ──
-   A large Fraunces question over the composer, centred in the window, with
-   the suggestions beneath. The recent-chats list on a phone stays left. */
-.blank { text-align: center; }
-.blankMark { margin: 0 auto; }
-.blankLead { font-size: 34px; }
-.blankSub { margin-left: auto; margin-right: auto; max-width: 520px; }
-.recentWrap { text-align: left; }
