@@ -10,7 +10,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  /* The reader ends at the keyboard while one is up, so the end of the thread -
+     and the composer's send - can still be scrolled to rather than sitting
+     behind it. Padding, not `bottom`: the backdrop has to keep covering the
+     page, which shows around the edges of an iOS keyboard. */
+  padding: 24px 24px calc(24px + var(--kb-inset, 0px));
   animation: fadeIn 0.15s ease;
 }
 
@@ -473,12 +477,14 @@
 }
 
 @media (max-width: 640px) {
-  .backdrop { padding: 0; }
+  /* Paper rather than a scrim: the reader is the whole screen here, so the only
+     backdrop ever seen is the strip a keyboard leaves. */
+  .backdrop { padding: 0 0 var(--kb-inset, 0px); background: var(--surface); }
   .modal { width: 100%; height: 100%; border-radius: 0; }
   .article { padding: 18px 20px 8px; }
   .actionBar { padding: 16px 20px 0; }
   .pathsWrap { padding: 0 20px; }
-  .commentsWrap { padding: 22px 20px 32px; }
+  .commentsWrap { padding: 22px 20px calc(32px + env(safe-area-inset-bottom, 0px)); }
   .title { font-size: 24px; }
   .prose { font-size: 15.5px; }
 }
@@ -605,6 +611,10 @@
   border-top: 1px solid var(--border);
   background: var(--float-surface);
 }
+
+/* Not while a keyboard is up: the reader ends at the keyboard now, so the dock
+   would ride up with it and take its height from the comment being written. */
+:global(html.kb-open) .dock { display: none; }
 
 .dockComment {
   flex: 1;

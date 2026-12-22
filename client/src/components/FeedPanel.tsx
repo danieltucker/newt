@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef, memo, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { apiFetch } from '../services/api';
 import { canonicalArticleKey } from '../utils/articleKey';
 import { FeedArticle, CommentPrefs, ReadingFolder, FeedSubscription } from '../types';
@@ -1498,7 +1499,10 @@ function FeedPanel({ subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO
         </div>
       )}
 
-      {reading && (
+      {/* Hoisted to <body>: the page column is a stacking context (z-index 1)
+          with the phone's tab bar beside it, so a reader left in here paints
+          under the bar whatever z-index it claims. Same as ReadingPage's. */}
+      {reading && createPortal(
         <ArticleDetailModal
           url={reading.link}
           title={reading.title}
@@ -1537,7 +1541,8 @@ function FeedPanel({ subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO
               })}
             />
           }
-        />
+        />,
+        document.body,
       )}
     </div>
   );

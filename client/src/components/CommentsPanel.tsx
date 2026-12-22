@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, type ReactNode, type RefObject } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { apiGet, apiPost, apiPatch, apiDelete } from '../services/api';
@@ -10,6 +10,7 @@ import { fetchPageMeta } from '../utils/pageMeta';
 import { VIS_ORDER, VIS_META } from './VisibilityMeta';
 import SplitMenuButton, { MenuItem } from './SplitMenuButton';
 import PersonaCommentControl from './PersonaCommentControl';
+import { opensUp, visibleBand } from '../utils/menuSide';
 import { copyShareLink, COPIED_OK } from '../utils/shareLink';
 import styles from './CommentsPanel.module.css';
 
@@ -170,33 +171,41 @@ function useDismiss(open: boolean, wrapRef: RefObject<HTMLDivElement | null>, on
   }, [open, wrapRef]);
 }
 
+// Both hang off something that is often the last thing on the screen - a
+// comment's own row, the foot of the composer - where opening downward puts
+// the rows out of sight. Measured from the menu itself, before it paints, so
+// it knows its real height and never shows on the wrong side first.
+function useOpensUp(
+  open: boolean, wrapRef: RefObject<HTMLDivElement | null>, popRef: RefObject<HTMLDivElement | null>,
+): boolean {
+  const [up, setUp] = useState(false);
+  useLayoutEffect(() => {
+    if (!open || !wrapRef.current || !popRef.current) return;
+    setUp(opensUp(
+      wrapRef.current.getBoundingClientRect(),
+      popRef.current.offsetHeight,
+      visibleBand(wrapRef.current),
+    ));
+  }, [open, wrapRef, popRef]);
+  return up;
+}
+
 /** One menu, three tiers. The chip names the current one; the list explains
     all three - the three radio buttons this replaced asked the reader to know
     the vocabulary before choosing it. */
 function VisMenu({ value, onChange }: { value: CommentVisibility; onChange: (v: CommentVisibility) => void }) {
   const [open, setOpen] = useState(false);
-  const [up, setUp] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const up = useOpensUp(open, wrapRef, popRef);
   useDismiss(open, wrapRef, () => setOpen(false));
-
-  // The chip lives at the foot of the composer, and on a docked page the foot
-  // of the page is where the dock lives: opening downward there would put the
-  // three tiers under the dock's bar. Measured once per opening - the room
-  // below, against the room the rows want.
-  function toggle() {
-    if (!open) {
-      const r = wrapRef.current?.getBoundingClientRect();
-      setUp(!!r && window.innerHeight - r.bottom < 250);
-    }
-    setOpen(o => !o);
-  }
 
   return (
     <div className={styles.visMenu} ref={wrapRef}>
       <button
         type="button"
         className={`${styles.visChip} ${open ? styles.visChipOpen : ''}`}
-        onClick={toggle}
+        onClick={() => setOpen(o => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
         title="Who can see this comment"
@@ -207,6 +216,7 @@ function VisMenu({ value, onChange }: { value: CommentVisibility; onChange: (v: 
       </button>
       {open && (
         <div
+          ref={popRef}
           className={`${styles.visPop} ${up ? styles.visPopUp : ''}`}
           role="menu"
           aria-label="Who can see this comment"
@@ -243,6 +253,8 @@ interface ItemAction { label: string; icon?: ReactNode; danger?: boolean; onClic
 function OverflowMenu({ actions }: { actions: ItemAction[] }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const up = useOpensUp(open, wrapRef, popRef);
   useDismiss(open, wrapRef, () => setOpen(false));
   if (actions.length === 0) return null;
   return (
@@ -258,7 +270,7 @@ function OverflowMenu({ actions }: { actions: ItemAction[] }) {
         <MoreIcon />
       </button>
       {open && (
-        <div className={styles.overflowPop} role="menu">
+        <div ref={popRef} className={`${styles.overflowPop} ${up ? styles.overflowPopUp : ''}`} role="menu">
           {actions.map((a, i) => (
             <button
               key={i}
