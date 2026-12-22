@@ -538,8 +538,9 @@
 
 /* ── The comment's overflow ──
    Edit, Delete, Report, Remove - everything but Reply - behind one glyph. Not
-   portalled: the row it hangs from lives in the thread, and the pop is small
-   and opens down, into the thread's own flow. */
+   portalled: the row it hangs from lives in the thread, and the pop is small.
+   It opens down, or up when the row is at the foot of the screen (see
+   useOpensUp). */
 .overflowWrap { position: relative; flex: none; }
 
 .overflowBtn {
@@ -572,6 +573,8 @@
   flex-direction: column;
   gap: 1px;
 }
+
+.overflowPopUp { top: auto; bottom: calc(100% + 4px); }
 
 .overflowRow {
   display: flex;
@@ -755,6 +758,24 @@
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+
+.promptBtn {
+  min-height: var(--ctl-h);
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.promptBtn:hover:not(:disabled) { border-color: color-mix(in oklab, var(--accent) 45%, var(--border)); }
+.promptBtn:disabled { opacity: 0.5; cursor: default; }
 
 /* The same green the trend badges and the 2FA mark use: a confirmation, not
    an alert, and not the accent's job. */
@@ -1014,7 +1035,7 @@
 
 .visRowCheck { display: inline-flex; color: var(--accent); margin-top: 2px; }
 
-/* Opened upward when the room below is the dock's (see VisMenu). */
+/* Opened upward when the rows would not fit below (see useOpensUp). */
 .visPopUp { top: auto; bottom: calc(100% + 6px); }
 
 /* One box for both, so Cancel and Post are the same button in two colours

@@ -16,9 +16,8 @@
   position: fixed;
   left: 12px;
   right: 12px;
-  /* Above the home indicator, and above the keyboard while one is up - the
-     hook publishes --kb-inset for exactly this (see tokens.css). */
-  bottom: calc(14px + max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px)));
+  /* Above the home indicator. */
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   z-index: var(--z-sticky);
   height: var(--dock-h);
   border-radius: 24px;
@@ -28,6 +27,11 @@
   align-items: center;
   justify-content: space-around;
 }
+
+/* Gone while a keyboard is up. It used to ride above the keys, which on what
+   is left of a phone's screen put it over the field being typed in. The hook
+   that measures the keyboard sets the class (see useKeyboardInset). */
+:global(html.kb-open) .bar { display: none; }
 
 .slot {
   border: 0;
