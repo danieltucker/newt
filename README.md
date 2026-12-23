@@ -147,8 +147,10 @@ Save articles with tags, notes and an estimated read time. The reading list is
 a page of its own (`/reading`) that asks **how long you have**: pick 5, 15 or
 30 minutes and it packs a queue to fit, then holds that queue still while you
 work through it - "1 of 4 done", a card for the one in front of you (tap to
-read, swipe right for done, left to remove, or press E / X / C / S / Enter on a
-keyboard) and a finish line when the last one lands. The card opens the article
+read, swipe right for done, left for later, or press E / X / C / S / Enter on a
+keyboard) and a finish line when the last one lands. **Read later** takes an
+article out of this batch and puts it at the front of the next one. X takes it
+off the list unread, and **Share** sends Newt's page for it. The card opens the article
 at the publisher in a new tab; Comment opens Newt's own reader, with the
 conversation and a Done press at the foot.
 Finished pieces go to the Library, which is organized with shelves of your own.

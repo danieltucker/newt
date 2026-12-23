@@ -144,8 +144,8 @@ export default function ArticleDetailModal({
   // for: either changing opens it, and a second press after a close reopens.
   const [dockTick, setDockTick] = useState(0);
   // "Mark as done when I send" - on by default, the way the board draws it: a
-  // comment is the usual last thing one does with an article, and the switch is
-  // there for the time it is not.
+  // comment is the usual last thing one does with an article, and the check is
+  // there to clear for the time it is not.
   const [doneOnSend, setDoneOnSend] = useState(true);
   // Bumped to remount the comment thread after a moderation action from the
   // admin row. See the `key` on CommentsPanel below.
@@ -539,15 +539,19 @@ export default function ArticleDetailModal({
               hidePrompt={!!context}
               composerExtra={context && !context.done ? (
                 <label className={styles.doneOnSend}>
-                  <span>Mark as done when I send</span>
                   <input
                     type="checkbox"
-                    role="switch"
-                    className={styles.switchInput}
+                    className={styles.doneInput}
                     checked={doneOnSend}
                     onChange={e => setDoneOnSend(e.target.checked)}
                   />
-                  <span className={styles.switchTrack} aria-hidden><span className={styles.switchKnob} /></span>
+                  <span className={styles.doneBox} aria-hidden>
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                      strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M20 6L9 17l-5-5" />
+                    </svg>
+                  </span>
+                  <span>Mark as done when I send</span>
                 </label>
               ) : undefined}
               onPosted={context && doneOnSend && !context.done ? context.onDone : undefined}

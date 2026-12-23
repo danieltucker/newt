@@ -132,8 +132,9 @@
   gap: 6px;
 }
 
-/* Done lives on the left edge in the board's fern wash; Remove on the right in
-   the danger wash. Each is bared by the flick that means it. */
+/* Done lives on the left edge in the board's fern wash; Read later on the right
+   in an ember one - not the danger wash it had when left meant Remove, because
+   nothing is lost by it. Each is bared by the flick that means it. */
 .upBeneathDone {
   justify-content: flex-start;
   padding-left: 28px;
@@ -141,11 +142,11 @@
   color: var(--accent);
 }
 
-.upBeneathRemove {
+.upBeneathLater {
   justify-content: flex-end;
   padding-right: 28px;
-  background: color-mix(in oklab, var(--danger) 16%, var(--surface));
-  color: var(--danger);
+  background: color-mix(in oklab, var(--ember) 18%, var(--surface));
+  color: var(--ember-text);
 }
 
 .upBody {
@@ -266,20 +267,66 @@
   font-weight: 500;
 }
 
+/* The hint and the two lesser actions share the card's last line: Read later
+   and Share are glyphs without boxes, so the row still reads as two buttons. */
 .upHint {
+  margin-left: auto;
   font-size: 12px;
+  line-height: 1.35;
   color: var(--muted);
 }
 
-/* "Click the card to read" rides the action row on a wide screen; on a phone
-   the footnote sits under the presses and says the flick too. */
-.upHintWide { margin-left: auto; text-align: right; }
-.upHintNarrow { display: none; margin-top: 12px; text-align: center; }
+.upHintNarrow { display: none; }
+
+.upIcons {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  /* The glyph, not its press area, lines up with the card's edge. */
+  margin-right: -10px;
+}
+
+.upIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.upIcon:hover { background: var(--chip-bg); color: var(--text); }
+
+.upIcon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.upShareMsg {
+  position: absolute;
+  right: 6px;
+  bottom: calc(100% + 4px);
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 
 @media (max-width: 700px) {
-  .upDone, .upComment { flex: 1; padding: 0 12px; }
+  .upActions { flex-wrap: wrap; row-gap: 4px; margin-bottom: -10px; }
+  /* Half the row each, gap included, so the hint always starts the next one. */
+  .upDone, .upComment { flex: 1 1 calc(50% - 5px); padding: 0 12px; }
+  .upHint { flex: 1; margin-left: 0; }
   .upHintWide { display: none; }
-  .upHintNarrow { display: block; }
+  .upHintNarrow { display: inline; }
+  .upIcon { width: 44px; height: 44px; }
 }
 
 /* ── The done toast ──

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  startSession, restartIfEmpty, recordOutcome, clearOutcome, deferItem, viewSession,
+  startSession, restartIfEmpty, recordOutcome, clearOutcome, viewSession,
   positionOf, capacityPhrase,
 } from './readingSession';
 import type { ReadingListItem } from '../types';
@@ -108,22 +108,27 @@ describe('viewSession', () => {
   });
 });
 
-describe('deferItem', () => {
-  it('sends the row to the back and leaves the next one in front', () => {
-    let s = startSession(PILE, '15');
-    s = deferItem(s, 'a');
+describe('read later', () => {
+  it('leaves the sitting without being read or removed', () => {
+    const s = recordOutcome(startSession(PILE, '15'), 'a', 'later');
     const v = viewSession(s, PILE);
     expect(v.upNext?.id).toBe('c');
-    expect(ids(v.rows)).toEqual(['c', 'd', 'e', 'a']);
-    // Idempotent.
-    expect(deferItem(s, 'a')).toBe(s);
+    expect(ids(v.rows)).toEqual(['c', 'd', 'e']);
+    expect(v).toMatchObject({ done: 0, later: 1, total: 3, doneMinutes: 0, remainingMinutes: 8 });
+    expect(viewSession(clearOutcome(s, 'a'), PILE).upNext?.id).toBe('a');
   });
 
-  it('a deferred row still has to be dealt with before the sitting ends', () => {
-    let s = deferItem(startSession(PILE, '15'), 'a');
+  it('does not hold the finish up', () => {
+    let s = recordOutcome(startSession(PILE, '15'), 'a', 'later');
     for (const id of ['c', 'd', 'e']) s = recordOutcome(s, id, 'done');
-    expect(viewSession(s, PILE).finished).toBe(false);
-    expect(viewSession(s, PILE).upNext?.id).toBe('a');
+    expect(viewSession(s, PILE)).toMatchObject({ finished: true, done: 3, later: 1 });
+  });
+
+  it('opens the next batch, ahead of anything newer, whatever its window', () => {
+    expect(startSession(PILE, '15', ['e', 'd']).ids).toEqual(['e', 'd', 'a', 'c']);
+    // Twenty minutes does not fit in fifteen: it waits for a window it fits.
+    expect(startSession(PILE, '15', ['f']).ids).toEqual(['a', 'c', 'd', 'e']);
+    expect(startSession(PILE, '30', ['f']).ids[0]).toBe('f');
   });
 });
 
@@ -149,11 +154,10 @@ describe('restartIfEmpty', () => {
 });
 
 describe('positionOf / capacityPhrase', () => {
-  it('names where a row stands, in the deferred order', () => {
-    const s = deferItem(startSession(PILE, '15'), 'a');
-    const v = viewSession(s, PILE);
-    expect(positionOf(v, 'c')).toBe('1 of 4');
-    expect(positionOf(v, 'a')).toBe('4 of 4');
+  it('names where a row stands', () => {
+    const v = viewSession(startSession(PILE, '15'), PILE);
+    expect(positionOf(v, 'a')).toBe('1 of 4');
+    expect(positionOf(v, 'e')).toBe('4 of 4');
     expect(positionOf(v, 'zz')).toBeNull();
   });
 

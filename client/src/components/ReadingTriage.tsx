@@ -7,6 +7,8 @@ import type { ReadingListItem } from '../types';
 import { QUEUE_CAPACITIES, parseMinutes } from '../utils/readingQueue';
 import { capacityPhrase } from '../utils/readingSession';
 import { savedAgo } from '../utils/savedAgo';
+import { shareOrCopy } from '../utils/share';
+import { COPIED_FAIL, COPIED_OK, shareLinkFor } from '../utils/shareLink';
 import CloseButton from './CloseButton';
 import styles from './ReadingTriage.module.css';
 
@@ -17,8 +19,8 @@ import styles from './ReadingTriage.module.css';
  * the capacity chips (which window the sitting is packed to), the queue line
  * (with its progress once something has landed), the UP NEXT card (the head of
  * the sitting, with the board's gestures - Done and Comment as presses, the
- * card itself as the way in, and the flick: right marks done, left removes),
- * the toast that answers a Done, the finish when the sitting is over, the week
+ * card itself as the way in, and the flick: right marks done, left puts it off
+ * to the next batch), the toasts that answer both, the finish when the sitting is over, the week
  * grid, and the Pond cleanup card with its review sheet.
  *
  * None of them own a list. The arithmetic behind the chips, the sitting and
@@ -40,10 +42,17 @@ const CheckGlyph = ({ size = 12 }: { size?: number }) => (
   </svg>
 );
 
-const CrossGlyph = ({ size = 12 }: { size?: number }) => (
+const ShareGlyph = ({ size = 13 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-    <path d="M18 6L6 18M6 6l12 12" />
+    strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+  </svg>
+);
+
+const ClockGlyph = ({ size = 13 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
   </svg>
 );
 
@@ -119,14 +128,21 @@ export function QueueLine({ capacity, done, total, remaining, remainingMinutes }
  * The head of the sitting. One story, its length and age, the lead, and the
  * board's three ways in: the card itself opens the article at the publisher,
  * Done marks it read without opening, Comment goes to Newt's reader for the
- * conversation. And the flick: right marks done, left removes - both commit,
- * neither springs back into a decision you have to make twice.
+ * conversation. And the flick: right marks done, left is read later - both
+ * commit, neither springs back into a decision you have to make twice.
+ *
+ * Left used to remove. A flick is the quick answer to "not now", and the quick
+ * answer should not be the one that takes the article off the list. The card
+ * has no Remove at all now: X still does it from a keyboard, and cleanup
+ * sweeps what was never opened. Read later is an icon as well as a flick, for
+ * anyone who can't or doesn't swipe, with Share beside it.
  */
-export function UpNextCard({ item, commentCount, onArchive, onOpen, onDone, onComment }: {
+export function UpNextCard({ item, commentCount, onLater, onOpen, onDone, onComment }: {
   item: ReadingListItem;
   /** How much discussion there is to come back for; absent until counted. */
   commentCount?: number;
-  onArchive: () => void;
+  /** Out of this batch and into the next one. */
+  onLater: () => void;
   /** Opens the publisher's page in a new tab (and stamps the row opened). */
   onOpen: () => void;
   /** Marking it read without opening it: the board's Done press. */
@@ -139,6 +155,20 @@ export function UpNextCard({ item, commentCount, onArchive, onOpen, onDone, onCo
   const moved = useRef(false);
 
   const mins = parseMinutes(item.readTime);
+
+  // The system's share sheet where there is one, the clipboard where there
+  // isn't. The link is Newt's page for the article, as Share sends everywhere.
+  const [shareMsg, setShareMsg] = useState('');
+  const shareTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (shareTimer.current !== null) window.clearTimeout(shareTimer.current); }, []);
+  const share = async () => {
+    const sheet = typeof navigator.share === 'function';
+    const outcome = await shareOrCopy(item.title, shareLinkFor(item.url));
+    if (sheet) return;
+    setShareMsg(outcome === 'copied' ? COPIED_OK : COPIED_FAIL);
+    if (shareTimer.current !== null) window.clearTimeout(shareTimer.current);
+    shareTimer.current = window.setTimeout(() => setShareMsg(''), 1600);
+  };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -157,7 +187,7 @@ export function UpNextCard({ item, commentCount, onArchive, onOpen, onDone, onCo
         // Capture only once the gesture has committed sideways. Capturing on
         // pointerdown instead retargets every later event - up and the click it
         // implies - to this container, which silently swallows presses meant
-        // for the buttons underneath: Done and Remove stopped firing outright.
+        // for the buttons underneath: Done and Comment stopped firing outright.
         try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* older engines */ }
       }
       else if (Math.abs(my) > 10) { drag.current = null; return; }
@@ -172,7 +202,7 @@ export function UpNextCard({ item, commentCount, onArchive, onOpen, onDone, onCo
     drag.current = null;
     setDragging(false);
     if (!d || d.id !== e.pointerId || d.axis !== 'x') { setDx(0); return; }
-    if (dx <= -FLICK_COMMIT) onArchive();
+    if (dx <= -FLICK_COMMIT) onLater();
     else if (dx >= FLICK_COMMIT) onDone();
     setDx(0);
   };
@@ -221,16 +251,16 @@ export function UpNextCard({ item, commentCount, onArchive, onOpen, onDone, onCo
         onClickCapture={onClickCapture}
       >
         {/* What the flick uncovers. A rightward slide bares the left edge, which
-            is where Done lives; leftward bares the right, which is Remove. Each
+            is where Done lives; leftward bares the right, which is Read later. Each
             shows only for its own direction, and brightens as the flick nears
             the point where it will mean it. */}
         <div className={`${styles.upBeneath} ${styles.upBeneathDone}`} aria-hidden
           style={{ opacity: dx > 0 ? 0.55 + reach * 0.45 : 0 }}>
           <span className={styles.beneathMark}><CheckGlyph size={18} /><span>Done</span></span>
         </div>
-        <div className={`${styles.upBeneath} ${styles.upBeneathRemove}`} aria-hidden
+        <div className={`${styles.upBeneath} ${styles.upBeneathLater}`} aria-hidden
           style={{ opacity: dx < 0 ? 0.55 + reach * 0.45 : 0 }}>
-          <span className={styles.beneathMark}><CrossGlyph size={18} /><span>Remove</span></span>
+          <span className={styles.beneathMark}><ClockGlyph size={18} /><span>Read later</span></span>
         </div>
 
         <div
@@ -265,9 +295,21 @@ export function UpNextCard({ item, commentCount, onArchive, onOpen, onDone, onCo
                 <span className={styles.upCommentCount}>{commentCount}</span>
               )}
             </button>
-            <span className={`${styles.upHint} ${styles.upHintWide}`}>Click the card to read</span>
+            <span className={styles.upHint}>
+              <span className={styles.upHintWide}>Click the card to read</span>
+              <span className={styles.upHintNarrow}>Tap to read · swipe left for later</span>
+            </span>
+            <span className={styles.upIcons}>
+              <button type="button" className={styles.upIcon} onClick={onLater} aria-label="Read later" title="Read later">
+                <ClockGlyph size={17} />
+              </button>
+              <button type="button" className={styles.upIcon} onClick={share} aria-label="Share" title={shareMsg || 'Share'}>
+                {shareMsg === COPIED_OK ? <CheckGlyph size={17} /> : <ShareGlyph size={17} />}
+              </button>
+              {/* Only the copy speaks: a share sheet is its own answer. */}
+              {shareMsg && <span className={styles.upShareMsg} role="status">{shareMsg}</span>}
+            </span>
           </div>
-          <div className={`${styles.upHint} ${styles.upHintNarrow}`}>tap the card to read · swipe left to remove</div>
         </div>
       </div>
     </div>
@@ -303,15 +345,30 @@ export function DoneToast({ onUndo, onComment, onPost }: {
   );
 }
 
+/** What answers a Read later: where it went, and the way back. */
+export function LaterToast({ onUndo }: { onUndo: () => void }) {
+  return (
+    <div className={styles.toast} role="status">
+      <div className={styles.toastHead}>
+        <span className={styles.toastCheck} aria-hidden><ClockGlyph size={12} /></span>
+        <span className={styles.toastText}>Saved for your next batch.</span>
+        <button type="button" className={styles.toastUndo} onClick={onUndo}>Undo</button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * The end of the sitting. Says what happened in it, offers another of the
  * same, and the door back to the feed. Whatever is passed as children sits
  * underneath - the page puts the week grid there on a phone, where there is no
  * rail to hold it.
  */
-export function FinishedCard({ capacity, done, minutes, left, onAnother, onBackToToday, children }: {
+export function FinishedCard({ capacity, done, later, minutes, left, onAnother, onBackToToday, children }: {
   capacity: string;
   done: number;
+  /** Put off during it; they open the next one. */
+  later: number;
   minutes: number;
   left: number;
   /** Absent when there is nothing left to pack another sitting from. */
@@ -325,10 +382,13 @@ export function FinishedCard({ capacity, done, minutes, left, onAnother, onBackT
     <div className={styles.finished}>
       <div className={styles.finishedMark} aria-hidden><CheckGlyph size={26} /></div>
       <h2 className={styles.finishedTitle}>
-        {timed ? `That’s your ${minutesCap} minutes.` : 'That’s the whole list.'}
+        {done === 0 && later > 0 ? 'Saved for later.'
+          : timed ? `That’s your ${minutesCap} minutes.` : 'That’s the whole list.'}
       </h2>
       <p className={styles.finishedSub}>
-        {done} article{done === 1 ? '' : 's'} done · {minutes} min of reading · {left} left on the list
+        {done > 0 || later === 0 ? `${done} article${done === 1 ? '' : 's'} done · ${minutes} min of reading · ` : ''}
+        {later > 0 ? `${later} first in your next batch · ` : ''}
+        {left} left on the list
       </p>
       {onAnother && (
         <button type="button" className={styles.finishedAnother} onClick={onAnother}>
