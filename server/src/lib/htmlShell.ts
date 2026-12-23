@@ -121,23 +121,44 @@ export async function renderShell(head: string, body = ''): Promise<string> {
     if (html) cached = { html, at: Date.now() };
     else if (!cached) return fallbackDocument(head, body);
   }
+  return inject(cached!.html, head, body);
+}
 
+/**
+ * The same document for `/`, or null when the template can't be fetched now.
+ *
+ * The front door is held to a stricter rule than a shared link. It is every
+ * signed-in reader's new tab as well as the page a crawler wants, so neither of
+ * renderShell's compromises will do: a minute-old template can name asset files
+ * the last deploy removed, and the last-resort document has no application in
+ * it. So it is always built on a fresh template, and when there isn't one the
+ * route answers 503 and nginx serves its own index.html (see client/nginx.conf).
+ * nginx caches the result, so "always fresh" is one local request a minute.
+ */
+export async function renderFrontShell(head: string, body: string): Promise<string | null> {
+  const html = await fetchShell();
+  if (!html) return null;
+  cached = { html, at: Date.now() };
+  return inject(html, head, body);
+}
+
+function inject(html: string, head: string, body: string): string {
   // Only when a real one is going in. Stripping unconditionally would leave a
   // response that injects no head — an error page, or a future route that wants
   // the plain shell — with no title whatsoever, which is worse than the generic
   // one it was carrying.
   let out = /<title[\s>]/i.test(head)
-    ? cached!.html.replace(STATIC_TITLE, '').replace(FALLBACK_META, '')
-    : cached!.html;
+    ? html.replace(STATIC_TITLE, '').replace(FALLBACK_META, '')
+    : html;
 
   out = out.includes(HEAD_MARKER)
-    ? out.replace(HEAD_MARKER, head)
-    : out.replace(/<\/head>/i, `${head}\n</head>`);
+    ? out.replace(HEAD_MARKER, () => head)
+    : out.replace(/<\/head>/i, () => `${head}\n</head>`);
 
   if (body) {
     out = out.includes(BODY_MARKER)
-      ? out.replace(BODY_MARKER, body)
-      : out.replace(/<\/body>/i, `${body}\n</body>`);
+      ? out.replace(BODY_MARKER, () => body)
+      : out.replace(/<\/body>/i, () => `${body}\n</body>`);
   }
 
   return out;

@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../lib/prisma';
-import { renderShell } from '../lib/htmlShell';
+import { renderShell, renderFrontShell } from '../lib/htmlShell';
 import { renderHead, renderNoscript, ogImageFrom, absoluteUrl, firstImageIn } from '../lib/seoMeta';
 import { escapeHtml } from '../lib/htmlEscape';
 import { publicOrigin, postPathFor, postUrlFor, profileUrlFor, excerptOf } from '../lib/blog';
@@ -10,6 +10,8 @@ import { eligibleAuthorIds } from '../lib/recent';
 import { PUBLIC_USER_SELECT, displayNameOf } from '../lib/friends';
 import { canonicalArticleKey, articleHost, TRACKING_PARAMS } from '../lib/comments';
 import { assembleThread } from '../lib/commentTree';
+import { publicFeedPage, FrontPageArticle } from '../lib/frontPage';
+import { PUBLIC_PAGES } from '../lib/publicPages';
 import logger from '../lib/logger';
 
 // Server-rendered <head> (and a crawlable copy of the content) for the pages a
@@ -52,6 +54,81 @@ async function plainShell(res: Response, status: number, robots = 'noindex, foll
 function notFound(res: Response): Promise<void> {
   return plainShell(res, 404);
 }
+
+// ── The front page: / ────────────────────────────────────────────────────────
+
+// The page's <title>, and FRONT_TITLE in client/src/pages/FrontPage.tsx: the
+// app sets the same one when it mounts, or the tab would change its name.
+const FRONT_TITLE = 'A visual RSS reader for the sites you choose';
+const FRONT_DESCRIPTION = 'Today’s stories from across the web in one calm place. Follow the sites '
+  + 'you like, newest first and never ranked, with a reading list, notes and a blog of your own. Free.';
+const FRONT_STORIES = 30;
+
+function renderFrontStory(a: FrontPageArticle): string {
+  const when = a.pubDate?.toISOString();
+  return `<li><h3><a href="${escapeHtml(a.link)}">${escapeHtml(a.title)}</a></h3>`
+    + `<p>${escapeHtml(a.source)}`
+    + (when ? ` · <time datetime="${when}">${when.slice(0, 10)}</time>` : '')
+    + `</p></li>`;
+}
+
+/**
+ * The page a search for "RSS reader" should find, and until now the one public
+ * page with no document of its own: nginx served the bare shell.
+ *
+ * The stories come from the same call the app makes, over the reviewed
+ * directory and nothing else. They are headlines and links, with no snippets: a
+ * copy of publishers' text is not what this page should rank for, and the links
+ * go to the people who wrote it. Below them are links to every page about Newt,
+ * which are otherwise reached only through script.
+ *
+ * A feed that won't load costs the page its stories, not its head. A missing
+ * template is different; see renderFrontShell.
+ */
+router.get('/', async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const origin = publicOrigin();
+    const articles = await publicFeedPage(0, FRONT_STORIES).then(p => p.articles, err => {
+      logger.warn({ err }, 'Front page document rendered without stories');
+      return [] as FrontPageArticle[];
+    });
+
+    const head = renderHead({
+      title: FRONT_TITLE,
+      description: FRONT_DESCRIPTION,
+      canonical: `${origin}/`,
+      image: '/shots/hero.png',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          { '@type': 'WebSite', '@id': `${origin}/#website`, name: 'Newt', url: `${origin}/`, description: FRONT_DESCRIPTION },
+          {
+            '@type': 'WebApplication', name: 'Newt', url: `${origin}/`,
+            description: FRONT_DESCRIPTION, applicationCategory: 'NewsApplication',
+            operatingSystem: 'Any', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+          },
+        ],
+      },
+    });
+
+    const body = renderNoscript(
+      `<h1>The Newt Edition</h1>\n<p>${escapeHtml(FRONT_DESCRIPTION)}</p>`
+      + `\n<p><a href="/signup">Create your Newt</a> or <a href="/signin">sign in</a>.</p>`
+      + (articles.length > 0
+        ? `\n<h2>Today’s stories</h2>\n<ul>\n${articles.map(renderFrontStory).join('\n')}\n</ul>` : '')
+      + `\n<h2>What Newt does</h2>\n<ul>\n`
+      + PUBLIC_PAGES.map(p => `<li><a href="${p.path}">${escapeHtml(p.label)}</a></li>`).join('\n')
+      + `\n</ul>`,
+    );
+
+    const html = await renderFrontShell(head, body);
+    if (!html) { res.status(503).type('text/plain').send('Page template unavailable'); return; }
+    res.type('html').send(html);
+  } catch (err) {
+    logger.error(err, 'Front page document error');
+    res.status(500).type('text/plain').send('Server error');
+  }
+});
 
 // ── Author profile: /u/<username> ────────────────────────────────────────────
 

@@ -1,207 +1,507 @@
-/* The signed-out front page. The cards and their grids come from
-   FeedPanel.module.css, unchanged, so the feed here is drawn exactly as the
-   signed-in one is; this file is only the frame around it. */
+/* The signed-out front page. The feed's own views bring their styles from
+   TodayViews.module.css; this file is the edition above them and the frame. */
 
 .page {
+  --gutter-l: max(24px, env(safe-area-inset-left));
+  --gutter-r: max(24px, env(safe-area-inset-right));
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: var(--bg-gradient, var(--bg));
+  background: var(--bg);
+  color: var(--text);
+  /* The footer has to be readable above the offer that floats over it. */
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+.skip {
+  position: absolute;
+  left: 16px;
+  top: -60px;
+  z-index: var(--z-top);
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface);
   color: var(--text);
 }
+
+.skip:focus { top: 12px; }
 
 /* ── Header ── */
 .bar {
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
+  padding-top: env(safe-area-inset-top);
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--bg) 90%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+.barInner {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: max(10px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 10px max(20px, env(safe-area-inset-left));
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in oklab, var(--bg) 82%, transparent);
-  backdrop-filter: blur(12px);
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 12px var(--gutter-r) 12px var(--gutter-l);
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   color: var(--text);
   text-decoration: none;
-  cursor: default;
 }
 
-.brandMark { width: 28px; height: 28px; }
+.brandMark { width: 32px; height: 32px; }
 
 .brandName {
   font-family: 'Fraunces', Georgia, serif;
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-.about {
-  height: var(--ctl-h-sm);
-  margin-left: 6px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
+  font-size: 23px;
   font-weight: 600;
-  cursor: pointer;
+  letter-spacing: -0.03em;
 }
 
-.about:hover { color: var(--text); background: var(--surface); }
+.nav { display: flex; align-items: center; gap: 6px; }
 
-.spacer { flex: 1; }
-
-.signIn,
-.signUp {
+.navLink {
   display: inline-flex;
   align-items: center;
-  height: var(--ctl-h);
+  min-height: var(--ctl-h-lg);
   padding: 0 14px;
-  border-radius: var(--ctl-r);
+  border-radius: 10px;
+  color: var(--text);
   font-size: 14px;
-  font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
 }
 
-.signIn { color: var(--text); }
-.signIn:hover { background: var(--surface); }
+.navLink:hover { background: var(--chip-bg); }
+.navStrong { font-weight: 600; }
 
-.signUp {
-  background: var(--accent);
-  color: var(--on-accent);
+/* The way in, wherever the page offers it. */
+.cta,
+.offerBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ctl-h-lg);
+  padding: 0 20px;
+  border: none;
+  border-radius: 12px;
+  background: var(--ember);
+  color: var(--ember-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.signUp:hover { filter: brightness(1.08); }
+.cta:hover,
+.offerBtn:hover { filter: brightness(1.06); }
 
-.about:focus-visible,
-.signIn:focus-visible,
-.signUp:focus-visible,
-.siteFollow:focus-visible,
-.retry:focus-visible {
+.page a:focus-visible,
+.page button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* ── Body ── */
+/* ── The head ── */
 .main {
   flex: 1;
   width: 100%;
   max-width: 1240px;
   margin: 0 auto;
-  padding: 28px max(20px, env(safe-area-inset-right)) 48px max(20px, env(safe-area-inset-left));
-  box-sizing: border-box;
+  padding: 32px var(--gutter-r) 48px var(--gutter-l);
 }
 
-.intro {
+.eyebrow {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  color: var(--muted);
+}
+
+.titleRow {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
+  align-items: center;
   flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 4px;
 }
 
 .title {
-  margin: 0 0 6px;
   font-family: 'Fraunces', Georgia, serif;
-  font-size: clamp(28px, 4vw, 38px);
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: clamp(34px, 4vw, 46px);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
 }
 
 .lede {
-  margin: 0;
-  max-width: 560px;
-  font-size: 15px;
-  line-height: 1.5;
+  flex: 1 1 320px;
+  max-width: 480px;
+  font-size: 15.5px;
+  line-height: 1.45;
   color: var(--muted);
 }
 
-/* The sites the cards below came from, each with a Follow that needs an
-   account. A strip rather than a sidebar: a visitor has no sidebar yet, and a
-   sidebar of somebody else's sites would read as an account they had walked
-   into. */
-.sites {
+.topics {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 18px;
+  align-items: baseline;
+  gap: 12px;
+  margin: 16px 0 24px;
 }
 
-.site {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: var(--ctl-h);
-  padding: 0 4px 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: 13px;
-}
-
-.siteIcon {
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-}
-
-.siteName {
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.siteFollow {
-  height: calc(var(--ctl-h) - 8px);
-  padding: 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--accent) 16%, transparent);
-  color: var(--accent);
-  font: inherit;
+.tryIt {
+  flex: none;
   font-size: 12px;
   font-weight: 600;
-  cursor: pointer;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ember-text);
 }
 
-.siteFollow:hover { background: var(--accent); color: var(--on-accent); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.retry {
-  border: 0;
-  background: none;
-  color: var(--accent);
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 38px;
+  padding: 0 15px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
   font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
   cursor: pointer;
-  text-decoration: underline;
+  transition: border-color 0.16s ease, background 0.16s ease;
 }
+
+.chip:hover { border-color: color-mix(in oklab, var(--text) 35%, transparent); }
+
+.chipOn,
+.chipOn:hover {
+  border-color: var(--fern-fill);
+  background: var(--chip-bg);
+}
+
+.chipOn svg { color: var(--accent); }
+
+/* ── The edition ── */
+.edition {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 36px 28px;
+  align-items: start;
+}
+
+.stories { min-width: 0; outline: none; }
+
+.refreshing { opacity: 0.5; transition: opacity 0.2s ease 0.15s; }
+
+.lead {
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.leadArtWrap { position: relative; }
+.leadArt { display: block; }
+
+.leadArt img,
+.leadArt.blankArt {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2.6;
+  object-fit: cover;
+}
+
+.badge {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ember-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.leadBody { padding: 20px 22px 22px; }
+
+.leadHead, .rowHead { font: inherit; }
+
+.leadTitle,
+.rowTitle {
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.leadTitle:hover,
+.rowTitle:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.leadTitle {
+  font-size: 30px;
+  line-height: 1.18;
+  letter-spacing: -0.01em;
+}
+
+.leadMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.leadMeta img { width: 17px; height: 17px; }
+
+.leadBtns { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn:hover { border-color: color-mix(in oklab, var(--text) 35%, transparent); }
+.btnRead { border-color: transparent; background: var(--chip-bg); font-weight: 600; }
+
+.rows { list-style: none; }
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 93px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.rowText { flex: 1; min-width: 0; }
+.rowTitle { font-size: 18px; line-height: 1.28; }
+
+.meta {
+  margin-top: 5px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.rowThumb {
+  flex: 0 0 92px;
+  height: 62px;
+  border-radius: 9px;
+  overflow: hidden;
+}
+
+.rowThumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+.blank, .blankArt { background: var(--surface2); }
+.blank { border-radius: 8px; }
+
+/* ── Beside it ── */
+.aside { min-width: 0; }
+
+.offer {
+  padding: 22px 20px;
+  border: 1.5px solid color-mix(in oklab, var(--fern-fill) 45%, var(--border));
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.offerTitle {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.offerText {
+  margin: 8px 0 16px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.offerBtn { width: 100%; min-height: 46px; }
+
+.offerFoot {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.offerFoot a { font-weight: 600; color: var(--text); text-decoration: none; }
+.offerFoot a:hover { text-decoration: underline; }
+
+.toolsHead,
+.feedHead {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.sectionTitle {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.more { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: none; }
+.more:hover { text-decoration: underline; }
+
+@media (min-width: 1000px) {
+  .page { --gutter-l: max(40px, env(safe-area-inset-left)); --gutter-r: max(40px, env(safe-area-inset-right)); }
+  .edition { grid-template-columns: minmax(0, 1fr) 296px; }
+  .aside, .tools { display: grid; gap: 14px; }
+  /* The rail explains itself; the heading is for the row it becomes below. It
+     stays in the outline either way, since the cards under it are h3s. */
+  .toolsHead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .toolsHead .more { display: none; }
+}
+
+/* Without room for a rail the demonstrations are a row to swipe, between the
+   edition and the feed. The offer goes: the bar at the foot is making it. */
+@media (max-width: 999px) {
+  .offer { display: none; }
+
+  .tools {
+    display: flex;
+    gap: 12px;
+    margin: 14px calc(-1 * var(--gutter-r)) 0 calc(-1 * var(--gutter-l));
+    padding: 2px var(--gutter-r) 2px var(--gutter-l);
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding-left: var(--gutter-l);
+    scrollbar-width: none;
+  }
+
+  .tools::-webkit-scrollbar { display: none; }
+  .tools > * { flex: 0 0 min(280px, 78vw); scroll-snap-align: start; }
+}
+
+/* ── The feed ── */
+.feedHead { flex-wrap: wrap; margin: 40px 0 16px; }
+.feedSub { font-size: 13px; color: var(--muted); }
+.feedSwitch { margin-left: auto; }
 
 .end {
-  margin: 36px auto 0;
-  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 48px auto 0;
+  max-width: 420px;
   text-align: center;
-  color: var(--muted);
   font-size: 14px;
   line-height: 1.5;
+  color: var(--muted);
 }
 
-.end p { margin: 0 0 14px; }
+.end h2 { color: var(--text); }
+.endMark { width: 56px; height: 56px; }
 
-/* A phone keeps all four controls. "What is Newt?" is the one a first-time
-   visitor most needs, so the wordmark goes first and the buttons tighten. */
-@media (max-width: 560px) {
-  .brandName { display: none; }
-  .about { margin-left: 0; padding: 0 10px; }
-  .signIn, .signUp { padding: 0 10px; font-size: 13px; }
-  .bar { gap: 4px; }
+/* ── The offer that floats ── */
+.sample {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  z-index: var(--z-page-float);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(730px, calc(100vw - 32px));
+  padding: 12px 14px 12px 20px;
+  border: 1.5px solid color-mix(in oklab, var(--fern-fill) 45%, var(--border));
+  border-radius: 18px;
+  background: var(--float-surface);
+  box-shadow: 0 10px 34px var(--shadow);
+  animation: fade 0.25s ease;
+}
+
+.sampleText { flex: 1; min-width: 0; font-size: 13px; line-height: 1.4; }
+.sampleText strong { display: block; font-size: 14px; font-weight: 600; }
+.sampleText span { color: var(--muted); }
+
+/* ── Phone ── */
+@media (max-width: 620px) {
+  .page { --gutter-l: max(16px, env(safe-area-inset-left)); --gutter-r: max(16px, env(safe-area-inset-right)); }
+  .barInner { padding-top: 8px; padding-bottom: 8px; }
+  .brandMark { width: 28px; height: 28px; }
+  .navWide { display: none; }
+  .main { padding-top: 18px; }
+  .titleRow { display: block; }
+  .lede { margin-top: 4px; font-size: 14px; }
+
+  /* One row that runs off the edge, which is what says there are more. */
+  .tryIt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .topics { margin: 14px calc(-1 * var(--gutter-r)) 14px calc(-1 * var(--gutter-l)); }
+  .chips {
+    flex-wrap: nowrap;
+    padding: 3px var(--gutter-r) 3px var(--gutter-l);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { min-height: 44px; }
+
+  .leadArt img, .leadArt.blankArt { aspect-ratio: 2.1; }
+  .leadBody { padding: 16px; }
+  .leadTitle { font-size: 22px; }
+  .leadBtns { flex-wrap: nowrap; }
+  .btn { flex: 1 1 auto; justify-content: center; min-height: 44px; padding: 0 10px; font-size: 13px; white-space: nowrap; }
+
+  .rowActs { display: none; }
+  .row { min-height: 0; }
+  .rowTitle { font-size: 16.5px; }
+  .rowThumb { flex-basis: 78px; height: 58px; }
+
+  .edition { gap: 28px; }
+  .sectionTitle { font-size: 21px; }
+  .feedHead { margin-top: 28px; flex-wrap: nowrap; }
+  .feedSub { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  .sample { bottom: calc(10px + env(safe-area-inset-bottom)); width: calc(100vw - 20px); padding: 10px 10px 10px 14px; }
+  .sampleText { font-size: 12px; }
+  .sampleText strong { font-size: 13px; }
+  .sampleSignIn { display: none; }
+  .sample .cta { padding: 0 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sample { animation: none; }
 }

@@ -39,6 +39,11 @@ export default defineConfig({
         target: 'http://localhost:3001',
         changeOrigin: true,
       },
+      // The front page. Its query string is part of what Vite matches on.
+      '^/(\\?.*)?$': {
+        target: 'http://localhost:3001',
+        changeOrigin: true,
+      },
       '^/(recent|robots\\.txt|sitemap[a-z0-9-]*\\.xml)$': {
         target: 'http://localhost:3001',
         changeOrigin: true,

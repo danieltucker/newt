@@ -35,6 +35,7 @@ beforeEach(() => {
 describe('security headers', () => {
   // Every path in client/nginx.conf's `location ~` regex, one per branch.
   const documentPaths = [
+    '/',
     '/u/someone',
     '/u/someone/a-post',
     '/a/abc123',
@@ -93,6 +94,14 @@ describe('security headers', () => {
  * loudly rather than quietly passing on a regex it never found.
  */
 describe('nginx and Express agree on which routes are documents', () => {
+  it('gives the front page a location of its own, with the document headers and a fallback', () => {
+    const conf = readFileSync(join(__dirname, '..', '..', 'client', 'nginx.conf'), 'utf8');
+    const front = conf.match(/location = \/ \{([\s\S]*?)\n    \}/)?.[1] ?? '';
+    expect(front).toContain('proxy_pass http://server:3001;');
+    expect(front).toContain('include /etc/nginx/security-headers.conf;');
+    expect(front).toMatch(/error_page [\d ]*503[\d ]*=200 @app_shell;/);
+  });
+
   it('uses the same pattern in both files', () => {
     const conf = readFileSync(
       join(__dirname, '..', '..', 'client', 'nginx.conf'),

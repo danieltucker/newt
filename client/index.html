@@ -80,8 +80,8 @@
          overwrites both with the theme the user actually chose, which the media
          queries can't know about (theme is a setting, not just an OS
          preference). Keep the values in step with --bg in styles/tokens.css. -->
-    <meta name="theme-color" content="#F2F3F9" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#08090F" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#F6F5EE" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0F1411" media="(prefers-color-scheme: dark)">
     <!-- Installed to the home screen, the status bar follows theme-color above
          rather than being a black slab. `default` (not black-translucent) so
          iOS keeps reserving the strip and the safe-area insets stay honest. -->
@@ -97,7 +97,7 @@
     -->
     <script>
       (function () {
-        var t = localStorage.getItem('theme') || 'dark';
+        var t = localStorage.getItem('theme') || 'auto';
         if (t === 'auto') t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
         document.documentElement.setAttribute('data-theme', t);
       })();

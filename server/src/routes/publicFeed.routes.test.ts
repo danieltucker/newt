@@ -9,7 +9,7 @@ vi.mock('../lib/prisma', async () => {
 import app from '../app';
 import { prismaMock, resetPrismaMock } from '../test/prismaMock';
 import { invalidateBlockCache } from '../lib/feedBlocklist';
-import { clearFrontPageCache, PER_FEED_CAP, publicFeedPage, frontPageCacheSize } from '../lib/frontPage';
+import { clearFrontPageCache, PER_FEED_DAILY_CAP, publicFeedPage, parseTopics, frontPageCacheSize, OFFSET_MAX } from '../lib/frontPage';
 import { SUGGESTED_FEEDS } from '../lib/suggestedFeeds';
 import { canonicalFeedKey } from '../lib/feedUtils';
 
@@ -37,7 +37,7 @@ function requestedKeys(): string[] {
   return prismaMock.feed.findMany.mock.calls[0][0].where.canonicalKey.in;
 }
 
-/** The value list of the story query: [feedIds, PER_FEED_CAP, offset, limit]. */
+/** The value list of the story query: [feedIds, PER_FEED_DAILY_CAP, offset, limit]. */
 function storyValues(): unknown[] {
   return prismaMock.$queryRaw.mock.calls[0].slice(1);
 }
@@ -68,7 +68,7 @@ describe('GET /api/v1/public/feed', () => {
   it('needs no account', async () => {
     const res = await request(app).get('/api/v1/public/feed');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ articles: [], sites: [], hasMore: false });
+    expect(res.body).toMatchObject({ articles: [], sites: [], hasMore: false });
   });
 
   it('never reads anything that belongs to an account', async () => {
@@ -115,7 +115,7 @@ describe('GET /api/v1/public/feed', () => {
     await request(app).get('/api/v1/public/feed');
     const [feedIds, cap] = storyValues();
     expect(feedIds).toEqual([`feed:${canonicalFeedKey(C.url)}`]);
-    expect(cap).toBe(PER_FEED_CAP);
+    expect(cap).toBe(PER_FEED_DAILY_CAP);
   });
 
   it('credits each article to its directory entry and lists the sites on the page', async () => {
@@ -137,14 +137,59 @@ describe('GET /api/v1/public/feed', () => {
 
   it('clamps the page size and the offset', async () => {
     await request(app).get('/api/v1/public/feed?limit=500&offset=99999');
-    expect(storyValues().slice(2)).toEqual([300, 31]);
+    expect(storyValues().slice(2)).toEqual([OFFSET_MAX, 31]);
   });
 
   it('can be cached for a minute, and is', async () => {
     const first = await request(app).get('/api/v1/public/feed');
     expect(first.headers['cache-control']).toBe('public, max-age=60');
+    const queries = prismaMock.$queryRaw.mock.calls.length;
     await request(app).get('/api/v1/public/feed');
-    expect(prismaMock.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(prismaMock.$queryRaw).toHaveBeenCalledTimes(queries);
+  });
+
+  describe('topics', () => {
+    const keysIn = (...cats: string[]) =>
+      SUGGESTED_FEEDS.filter(f => cats.includes(f.category)).map(f => canonicalFeedKey(f.url)).sort();
+
+    it('reads only known names, once each, in one order', () => {
+      expect(parseTopics('Tech,AI,Tech, Nonsense')).toEqual(['AI', 'Tech']);
+      expect(parseTopics(undefined)).toEqual([]);
+      expect(parseTopics(['Tech'])).toEqual([]);
+    });
+
+    it('narrows the page to the sites in those topics, and says which', async () => {
+      const res = await request(app).get('/api/v1/public/feed?topics=Tech,AI');
+      expect(requestedKeys().sort()).toEqual(keysIn('Tech', 'AI'));
+      expect(res.body.edition.topics).toEqual(['AI', 'Tech']);
+      expect(res.body.edition.feeds.map(canonicalFeedKey).sort()).toEqual(keysIn('Tech', 'AI'));
+      expect(res.body.edition.available).toContain('Gaming');
+    });
+
+    it('shows the whole page when no feed on it covers the topics asked for', async () => {
+      prismaMock.frontPageFeed.findMany.mockResolvedValue([{ feedKey: canonicalFeedKey(A.url) }]);
+      const other = SUGGESTED_FEEDS.find(f => f.category !== A.category)!.category;
+      const res = await request(app).get(`/api/v1/public/feed?topics=${encodeURIComponent(other)}`);
+      expect(requestedKeys()).toEqual([canonicalFeedKey(A.url)]);
+      expect(res.body.edition).toMatchObject({ topics: [], available: [A.category] });
+    });
+
+    it('keeps one topic’s page out of another’s cache, and shares it across spellings', async () => {
+      await request(app).get('/api/v1/public/feed?topics=Tech,AI');
+      const queries = prismaMock.$queryRaw.mock.calls.length;
+      await request(app).get('/api/v1/public/feed?topics=AI,Tech');
+      expect(prismaMock.$queryRaw).toHaveBeenCalledTimes(queries);
+      await request(app).get('/api/v1/public/feed?topics=Gaming');
+      expect(prismaMock.$queryRaw.mock.calls.length).toBeGreaterThan(queries);
+    });
+  });
+
+  it('counts the last day on the first page, and leaves the edition off later ones', async () => {
+    prismaMock.$queryRaw.mockResolvedValueOnce([story(A.url, 1)]).mockResolvedValueOnce([{ stories: 212, sites: 14 }]);
+    const first = await request(app).get('/api/v1/public/feed');
+    expect(first.body.edition).toMatchObject({ today: 212, todaySites: 14 });
+    const later = await request(app).get('/api/v1/public/feed?offset=12');
+    expect(later.body.edition).toBeNull();
   });
 
   it('is rate limited per address', async () => {

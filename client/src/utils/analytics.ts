@@ -54,7 +54,7 @@ export function pathTemplate(pathname: string): PathTemplate {
 
 export type EventType =
   | 'page_view' | 'article_click' | 'cards_shown' | 'site_follow' | 'site_unfollow'
-  | 'site_favorite' | 'search' | 'about_open' | 'signup_start' | 'signup_complete'
+  | 'site_favorite' | 'search' | 'signup_prompt' | 'signup_start' | 'signup_complete'
   | 'onboarding_complete';
 
 export type Surface =

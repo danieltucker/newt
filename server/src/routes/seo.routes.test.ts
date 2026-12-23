@@ -85,6 +85,7 @@ describe('sitemap', () => {
     const res = await request(app).get('/sitemap.xml').expect(200);
 
     expect(res.text).toContain('<sitemapindex');
+    expect(res.text).toContain('/sitemap-pages.xml');
     expect(res.text).toContain('/sitemap-posts-1.xml');
     expect(res.text).toContain('/sitemap-profiles-1.xml');
     expect(res.headers['content-type']).toContain('xml');

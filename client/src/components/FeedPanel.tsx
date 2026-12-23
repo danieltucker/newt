@@ -3,19 +3,11 @@ import { createPortal } from 'react-dom';
 import { apiFetch } from '../services/api';
 import { canonicalArticleKey } from '../utils/articleKey';
 import { FeedArticle, CommentPrefs, ReadingFolder, FeedSubscription } from '../types';
-import { faviconUrl } from '../utils/color';
-import { blogAuthorOfUrl } from '../utils/blogUrl';
-import { profilePathFor } from '../utils/profileUrl';
-import { sitePathFor } from '../utils/siteUrl';
 import { useCommentCounts } from '../hooks/useCommentCounts';
 import { useSaveCounts } from '../hooks/useSaveCounts';
 
-import { articleEmbed } from '../utils/noteEmbed';
-import { startRepost } from '../utils/composerSeed';
-import { CommentBar } from './CommentsPanel';
 import ArticleDetailModal from './ArticleDetailModal';
-import LayoutSwitch, { type LayoutOption, ListIcon, CardsIcon, MagazineIcon, MosaicIcon, ReaderIcon, PaperIcon } from './LayoutSwitch';
-import TagChip from './TagChip';
+import LayoutSwitch, { type LayoutOption, ListIcon, MosaicIcon, ReaderIcon, PaperIcon } from './LayoutSwitch';
 import SaveButton from './SaveButton';
 // The Save menu's destinations, out in utils since the search results offer the
 // same button - see the note there.
@@ -23,8 +15,6 @@ import { destinationsFor, READING_LIST_DEST } from '../utils/saveDestinations';
 import { prepareFavorites, favoritesFor, coveringFavorites } from '../utils/favoriteTags';
 import { favoriteSites, siteName } from '../utils/site';
 import { encodeFavorites, decodeFavorites, currentFavorites } from '../utils/favoritesFilter';
-import { hideWithoutMovingThePage } from '../utils/scrollAnchor';
-import { saveCountLabel } from '../utils/saveCount';
 import { track, hostOf } from '../utils/analytics';
 import { pickHighlights } from '../utils/todayHighlights';
 import { isTypingTarget } from '../utils/isTypingTarget';
@@ -34,8 +24,6 @@ import NewtMark from './NewtMark';
 import { TodayWelcome, MosaicView, ReaderView, HeadlinesView, PaperView, type TodayKit, type WelcomeChip } from './TodayViews';
 import viewStyles from './TodayViews.module.css';
 import styles from './FeedPanel.module.css';
-
-export type RssLayout = 'list' | 'cards' | 'magazine';
 
 /** The settings a patch to the feed's appearance can carry - the view, and
     Headlines' density toggle. Kept here rather than imported from the hook so
@@ -54,12 +42,6 @@ export interface FeedAppearance {
   dimRead: boolean;
   onChange: (patch: FeedAppearancePatch) => void;
 }
-
-export const LAYOUT_OPTIONS = [
-  { value: 'list' as const,     title: 'List',     icon: <ListIcon /> },
-  { value: 'cards' as const,    title: 'Cards',    icon: <CardsIcon /> },
-  { value: 'magazine' as const, title: 'Magazine', icon: <MagazineIcon /> },
-];
 
 // Today's switcher: the four views, in the board's order, wearing the board's
 // icons. Names come from FEED_STYLE_META so the switcher and any tooltip say
@@ -179,21 +161,6 @@ interface Props {
   readingCount?: number;
 }
 
-function relativeDate(s: string | null): string {
-  if (!s) return '';
-  const d = new Date(s);
-  if (isNaN(d.getTime())) return '';
-  const diff = Date.now() - d.getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 2) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d ago`;
-  return d.toLocaleDateString('en', { month: 'short', day: 'numeric' });
-}
-
 /** What the "Saved to …" placeholder calls a shelf. '' is Unsorted, a real shelf. */
 function shelfLabel(id: string, folders: ReadingFolder[]): string {
   return folders.find(f => f.id === id)?.name ?? 'Unsorted';
@@ -215,13 +182,6 @@ const BookmarkFilledIcon = () => (
   </svg>
 );
 
-const CheckIcon = () => (
-  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <polyline points="3 13 9 19 21 5" />
-  </svg>
-);
-
 const RefreshIcon = () => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -237,66 +197,6 @@ const ArrowUpIcon = () => (
     <polyline points="5 12 12 5 19 12" />
   </svg>
 );
-
-function domainOf(url: string): string {
-  try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
-}
-
-// The site's front page, for the byline link on an external article: the story
-// itself is one click away on the title, so the source name should go where its
-// name points - the publication, not the article again.
-function siteHomeOf(url: string): string {
-  try { return new URL(url).origin; } catch { return ''; }
-}
-
-// ── Magazine layout variants ──────────────────────────────────────────
-export type MagVariant = 'feature' | 'standard' | 'text' | 'brief';
-
-// Cheap stable hash so a card keeps its look across refreshes
-function hashId(id: string): number {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
-  return Math.abs(h);
-}
-
-// Editorial mix: long reads with artwork become wide features (spaced out so
-// they don't stack), short pieces run as full-text briefs, and the rest
-// alternate between image and text-only cards on a stable per-article hash.
-export function magazineVariants(articles: FeedArticle[]): MagVariant[] {
-  let sinceFeature = 4; // lets the first feature lead the page
-  return articles.map(a => {
-    const readTime = a.readTime ?? 0;
-    const snippetLen = a.snippet?.length ?? 0;
-    // The snippet is essentially the whole piece - run it in full. The server
-    // truncates long content to ~200 chars ending in "…", so a trailing
-    // ellipsis means there's more to read and it is NOT a brief.
-    const complete = snippetLen > 0 && !/(…|\.\.\.)\s*$/.test(a.snippet!);
-    if (complete && snippetLen <= 220 && readTime <= 2) {
-      sinceFeature++;
-      return 'brief';
-    }
-    // Long reads and meaty summaries always qualify; the hash fallback keeps
-    // features appearing (~every screenful) on feeds of uniformly short items
-    // A favorite site's article with artwork always qualifies, and needs only
-    // half the spacing: favorites get more of the page (v2), without every
-    // card in a favorites-only view turning into a feature.
-    //
-    // A favorite's article with more of itself to show (longSnippet - the
-    // server only sends it when the site is a favorite and the snippet was
-    // cut) qualifies without artwork too: the extra words are the feature,
-    // and requiring a picture would hide the very content the rule exists to
-    // give room to.
-    const featureWorthy = (!!a.longSnippet || !!a.imageUrl) &&
-      (a.favorite === true || readTime >= 4 || snippetLen >= 240 || hashId(a.id) % 3 === 0);
-    if (featureWorthy && sinceFeature >= (a.favorite ? 2 : 4)) {
-      sinceFeature = 0;
-      return 'feature';
-    }
-    sinceFeature++;
-    if (!a.imageUrl) return 'text';
-    return hashId(a.id) % 4 === 0 ? 'text' : 'standard';
-  });
-}
 
 // A default that keeps its identity between renders - the effect below is keyed
 // on this set, and a fresh empty one every render would re-run it every render.
@@ -1547,335 +1447,6 @@ function FeedPanel({ subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO
     </div>
   );
 }
-
-/**
- * One card of the river. Exported for the signed-out front page (pages/FrontPage),
- * which shows the same cards in the same layouts so a visitor sees the reader
- * they would be signing up for, not a mock-up of it. Everything that needs an
- * account is a callback, so that page can answer each with a prompt to create
- * one instead of a request that would fail.
- *
- * Memoized, and the callbacks below take the article as their argument rather
- * than closing over it - two halves of one rule. The shell re-renders this
- * panel for reasons that change nothing in a given card (a notes autosave, an
- * arrivals poll), and the river is the biggest tree in the app; inline
- * per-card closures defeated the shallow compare and made every such render
- * reconcile thousands of nodes. Handlers that are stable and data that changes
- * are what the compare actually works with. Callers: keep them stable.
- */
-export const ArticleCard = memo(function ArticleCard({ article, variant, isNew, read, images = true, dimRead = true, saved, cardRef, onSave, onUnsave, readingFolders = [], onCreateFolder, commentCount, saveCount, onOpenReader, onOpenLink, onViewProfile, onOpenSite, onAsk, onRepost, favHits, favoriteTags = [], onToggleFavoriteTag, onToggleFavoriteSite }: {
-  article: FeedArticle; variant?: MagVariant; isNew?: boolean;
-  /**
-   * Replaces the repost the card otherwise starts itself, which opens the
-   * composer. The front page passes one, because a visitor has no composer.
-   */
-  onRepost?: () => void;
-  onToggleFavoriteSite?: (subscriptionId: string, favorite: boolean) => void;
-  /**
-   * You have read this one - scrolled past it, opened the reader on it, or
-   * followed it out to the site. Independent of `isNew`, which is only ever set
-   * when the mark-on-scroll setting is on: with that setting off nothing is
-   * drawn as unread, but an article you actually opened is still read and still
-   * says so.
-   */
-  read?: boolean;
-  /** Whether pictures are on at all - the picker's Show images switch. Off
-      draws every card text-only, whatever the story brought. */
-  images?: boolean;
-  /** Whether read cards fade - the picker's Dim read articles switch. The
-      receipt (the Read chip) stays either way; only the fading is optional. */
-  dimRead?: boolean;
-  /** This article is in the reading list or the Library already. */
-  saved?: boolean;
-  cardRef?: (el: HTMLDivElement | null, id: string) => void;
-  /** Takes the article first, so one stable handler serves every card. */
-  onSave: (article: FeedArticle, dest?: { folderId: string | null; label: string }) => void;
-  /** Takes it back out. Absent leaves Save one-way. */
-  onUnsave?: (article: FeedArticle) => void;
-  readingFolders?: ReadingFolder[];
-  onCreateFolder?: (name: string) => Promise<string>;
-  commentCount: number;
-  /** How many people have saved this article. 0 draws no badge. */
-  saveCount: number;
-  onOpenReader: (article: FeedArticle) => void;
-  /** Followed the article out to its own site - counts as having viewed it. */
-  onOpenLink?: (article: FeedArticle) => void;
-  onViewProfile?: (username: string) => void;
-  onOpenSite?: (domain: string) => void;
-  /** Opens an Explore thread. Undefined when the account has no model. */
-  onAsk?: (url: string, title: string) => void;
-  /** Favorites this article matched, if any - the parent did the matching. */
-  favHits?: string[];
-  favoriteTags?: string[];
-  onToggleFavoriteTag?: (tag: string) => void;
-}) {
-  // A post written on this instance is credited to its author, not to the host
-  // every author here shares - and it needs no favicon, since that would be this
-  // site's own icon on every such card.
-  const blogAuthor = blogAuthorOfUrl(article.link);
-  const domain = domainOf(article.link);
-  const feedDomain = domainOf(article.feedUrl);
-  // Always derive from the domain (same as SiteTile) - stored bookmark favicon
-  // URLs can go stale when the API path changes.
-  const favicon = blogAuthor ? '' : domain ? faviconUrl(domain) : feedDomain ? faviconUrl(feedDomain) : '';
-
-  const destinations = destinationsFor(readingFolders);
-
-  // One line for both, dot-joined only where there are two things to join.
-  const readLine = [
-    article.readTime != null
-      ? (article.readTime === 1 ? '1 minute read' : `${article.readTime} minute read`)
-      : null,
-    saveCountLabel(saveCount),
-  ].filter(Boolean).join(' · ');
-
-  // Following the article out is a view, so the card reports it. Middle click
-  // opens a background tab without firing onClick, which is exactly the habit a
-  // feed encourages - onAuxClick catches that half.
-  const openLink = onOpenLink
-    ? {
-      onClick: () => onOpenLink(article),
-      onAuxClick: (e: React.MouseEvent) => { if (e.button === 1) onOpenLink(article); },
-    }
-    : {};
-
-  // Artwork wherever there is artwork, in every layout that draws a card.
-  //
-  // Cards used to be the text view - `variant` is only set in magazine, so an
-  // undefined one meant no picture and Cards showed none. That was a rule about
-  // which layout you were in rather than about the article, and it left the
-  // densest card view throwing away the one thing that tells two headlines
-  // apart at a glance.
-  //
-  // The two magazine variants that opt out still opt out, and for reasons of
-  // their own: a text card is the variant *for* the articles with no art, and a
-  // brief runs its whole snippet under an accent rule where a banner would push
-  // the piece itself below the fold.
-  const showImage = images && !!article.imageUrl && variant !== 'text' && variant !== 'brief';
-  // Magazine only. The cards view used to pad short titles out with the
-  // snippet, which left it and the magazine view near-identical - the one
-  // difference was how much room the headline got. Cards are for scanning
-  // headlines and the controls under them; the words belong to the magazine,
-  // whose layout has the room for them. The list never showed them at all -
-  // its stylesheet has always hidden the paragraph.
-  const showSnippet = !!article.snippet &&
-    (variant === 'feature' || variant === 'brief' || variant === 'text');
-  // The favorite-site rule: more of the piece, when the server sent one. It
-  // only arrives alongside a truncated snippet, so a complete one is never
-  // replaced, and every other card falls through to `snippet`.
-  const bodySnippet = article.longSnippet ?? article.snippet;
-  const wrapClass = [
-    styles.cardWrap,
-    isNew ? styles.unread : '',
-    // Read cards dim and stay put - the receipt is the fading, not a move.
-    // The picker can turn the fading off; the Read chip below stays either way.
-    read && dimRead ? styles.readCard : '',
-    variant === 'feature' ? styles.featureWrap : '',
-    variant === 'brief' ? styles.briefWrap : '',
-    variant === 'text' ? styles.textWrap : '',
-    favHits && favHits.length > 0 ? styles.favCard : '',
-  ].filter(Boolean).join(' ');
-
-  return (
-    <div className={wrapClass} ref={cardRef ? el => cardRef(el, article.id) : undefined}>
-      <div className={styles.card}>
-        {/* The art is the biggest target on a magazine card and it is the thing
-            people aim at, so it goes where the headline goes. Out of the tab
-            order and hidden from assistive tech on purpose: it leads to exactly
-            the same place as the title two lines below, and a second link with
-            no text of its own is noise to anyone not using a mouse.
-            A broken image hides the link, not just the <img> - hiding only the
-            picture would leave the link's negative margins pulling the card's
-            text up into its own padding.
-
-            It hides it without moving the page, which is a different job: the
-            art is lazy, so it can fail seconds after its card was laid out and
-            long after the reader has scrolled past. Taking 170px out of a card
-            above the viewport slides the article being read up by 170px, and
-            Safari - alone among the engines - will not correct for it. That is
-            the feed "skipping content" on a phone. See utils/scrollAnchor. */}
-        {showImage && article.imageUrl && (
-          <a
-            href={article.link}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.heroLink}
-            tabIndex={-1}
-            aria-hidden="true"
-            {...openLink}
-          >
-            <img
-              src={article.imageUrl}
-              alt=""
-              className={styles.hero}
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              onError={e => { const img = e.currentTarget; hideWithoutMovingThePage(img.parentElement ?? img); }}
-            />
-          </a>
-        )}
-        {article.categories.length > 0 && (
-          <div className={styles.cats}>
-            {article.categories.slice(0, 3).map(c => {
-              const covering = onToggleFavoriteTag ? coveringFavorites(favoriteTags, c) : [];
-              return onToggleFavoriteTag ? (
-                <TagChip
-                  key={c}
-                  tag={c}
-                  starred={covering.length > 0}
-                  coveredBy={covering[0]}
-                  onToggle={onToggleFavoriteTag}
-                  className={styles.cat}
-                />
-              ) : (
-                <span key={c} className={styles.cat}>{c}</span>
-              );
-            })}
-          </div>
-        )}
-        <a href={article.link} target="_blank" rel="noopener noreferrer" className={styles.title} {...openLink}>
-          {article.title}
-        </a>
-        {showSnippet && (
-          <p className={`${styles.snippet} ${article.longSnippet ? styles.snippetLong : ''}`}>
-            {bodySnippet}
-          </p>
-        )}
-        {/* How long it takes, and what everyone else did with it. Both are
-            facts about the article rather than things the card can do, which is
-            why the save count reads here and not as a badge on the Save pill -
-            see saveCountLabel for why the small numbers stay unprinted. */}
-        {readLine && <span className={styles.readTime}>{readLine}</span>}
-        <div className={styles.cardBottom}>
-          <div className={`${styles.meta} ${article.favorite ? styles.metaFavorite : ''}`}>
-            {onToggleFavoriteSite && article.subscriptionId ? (
-              <button
-                type="button"
-                className={`${styles.favSite} ${styles.favSiteBtn} ${article.favorite ? styles.favSiteOn : ''}`}
-                aria-pressed={article.favorite === true}
-                title={article.favorite ? 'Remove this site from favorites' : 'Add this site to favorites'}
-                onClick={() => onToggleFavoriteSite(article.subscriptionId!, !article.favorite)}
-              >
-                {article.favorite ? '★' : '☆'}
-              </button>
-            ) : article.favorite && (
-              <span className={styles.favSite} title="From one of your favorite sites" aria-label="Favorite site">★</span>
-            )}
-            {favicon && <img src={favicon} alt="" className={styles.favicon} onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />}
-            {/* The byline is a link either way, and both now lead *into* the
-                app: an @handle opens that person's profile, a hostname opens
-                that publisher's page. It used to send you straight out to the
-                site's front page, which was the one destination the card
-                already offered - the title is the article, and the article is
-                on the site. What the byline can answer instead is "what else
-                has this lot published, and what have I kept from them". The
-                site's own home is one button away there. */}
-            {blogAuthor ? (
-              <a
-                className={styles.handle}
-                href={profilePathFor(blogAuthor)}
-                title={`View @${blogAuthor}’s profile`}
-                onClick={onViewProfile
-                  ? e => { e.preventDefault(); onViewProfile(blogAuthor); }
-                  : undefined}
-              >
-                @{blogAuthor}
-              </a>
-            ) : domain ? (
-              onOpenSite ? (
-                <a
-                  className={styles.domain}
-                  href={sitePathFor(domain)}
-                  title={`Everything from ${domain}`}
-                  onClick={e => { e.preventDefault(); onOpenSite(domain); }}
-                >
-                  {domain}
-                </a>
-              ) : (
-                <a
-                  className={styles.domain}
-                  href={siteHomeOf(article.link) || `https://${domain}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={`Visit ${domain}`}
-                >
-                  {domain}
-                </a>
-              )
-            ) : null}
-          </div>
-          <div className={styles.cardRight}>
-            {/* The two are exclusive by definition, and the dot is the louder of
-                them on purpose: unread is a call to look, read is a receipt. */}
-            {isNew ? (
-              <span className={styles.newDot} role="img" aria-label="Unread" title="Unread" />
-            ) : read ? (
-              <span className={styles.readChip} title="You've read this">
-                <CheckIcon />
-                Read
-              </span>
-            ) : null}
-            <span className={styles.date}>{relativeDate(article.pubDate)}</span>
-          </div>
-        </div>
-
-        {/* The card's action strip. Saving used to be an 11px bookmark icon in
-            the corner cluster, which was both hard to explain and hard to hit;
-            it is a labelled pill down here now, matched to the comment bar
-            beside it and to the identical control on a reading list card. */}
-        <div className={styles.commentRow}>
-          {/* Explore and Repost hang off the comment pill's caret. Neither
-              needs the article open - you can tell from the card whether it is
-              one to quote or one to dig into - and the reader still carries
-              both at the foot of the text for the times you decide after
-              reading. Repost quotes what the card is showing, which is the same
-              metadata the reader would embed. */}
-          <CommentBar
-            count={commentCount}
-            onClick={() => onOpenReader(article)}
-            onAsk={onAsk && (() => onAsk(article.link, article.title))}
-            onRepost={onRepost ?? (() => startRepost({
-              title: article.title,
-              embed: articleEmbed({
-                url: article.link,
-                title: article.title,
-                source: article.source || domain,
-                imageUrl: article.imageUrl,
-                readTime: article.readTime != null ? `${article.readTime} min read` : null,
-              }),
-            }))}
-            shareUrl={article.link}
-          />
-          {/* The one thing on the card that reports a state rather than doing
-              something new: once the article is saved the pill says so and
-              pressing it takes the save back. The caret keeps its whole menu
-              either way, so a saved article can still be filed onto a shelf. */}
-          <SaveButton
-            className={styles.rowSave}
-            label="Save"
-            icon={<BookmarkIcon />}
-            savedIcon={<BookmarkFilledIcon />}
-            saved={saved}
-            onUnsave={onUnsave && (() => onUnsave(article))}
-            menuLabel="Save to…"
-            defaultId={READING_LIST_DEST}
-            destinations={destinations}
-            onSelect={id => onSave(
-              article,
-              id === READING_LIST_DEST
-                ? undefined
-                : { folderId: id || null, label: destinations.find(d => d.id === id)?.label ?? 'Unsorted' }
-            )}
-            onCreateDestination={onCreateFolder && (async name => {
-              const folderId = await onCreateFolder(name);
-              onSave(article, { folderId, label: name });
-            })}
-          />
-        </div>
-      </div>
-    </div>
-  );
-});
 
 // Memoized: the shell above re-renders whenever any of its state moves - and a
 // notes autosave landing does exactly that, repeatedly while someone writes.
