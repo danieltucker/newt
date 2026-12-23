@@ -115,9 +115,10 @@ async function main(): Promise<void> {
     });
 
     await check('GET /api/v1/public/feed (raw SQL: front-page stories)', async () => {
-      const res = await fetch(base + '/api/v1/public/feed');
+      const res = await fetch(base + '/api/v1/public/feed?topics=Tech,AI');
       if (res.status !== 200) fail(`status ${res.status}`);
-      await res.json();
+      const body = await res.json() as { edition: { today: number } | null };
+      if (typeof body.edition?.today !== 'number') fail('no edition on the first page');
       return 'front page served';
     });
 

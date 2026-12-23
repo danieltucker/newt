@@ -38,8 +38,8 @@ export const QUEUE_CAPACITIES: readonly QueueCapacity[] = [
   { key: 'all', label: 'All', minutes: Infinity },
 ];
 
-export interface Queue {
-  items: ReadingListItem[];
+export interface Queue<T = ReadingListItem> {
+  items: T[];
   /** Total packed reading time, for the "N articles · M min" line. */
   totalMinutes: number;
   /** How much of the budget the pack actually used. */
@@ -53,9 +53,9 @@ export interface Queue {
  * whose length nobody measured would be the one lie this screen could not
  * afford - but rides along under All.
  */
-export function buildQueue(items: readonly ReadingListItem[], capacityKey: string): Queue {
+export function buildQueue<T extends { readTime: string }>(items: readonly T[], capacityKey: string): Queue<T> {
   const cap = QUEUE_CAPACITIES.find(c => c.key === capacityKey) ?? QUEUE_CAPACITIES[QUEUE_CAPACITIES.length - 1];
-  const packed: ReadingListItem[] = [];
+  const packed: T[] = [];
   let used = 0;
   for (const item of items) {
     const mins = parseMinutes(item.readTime);

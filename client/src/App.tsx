@@ -69,8 +69,11 @@ function resolveTheme(setting: ThemeSetting): ResolvedTheme {
   return setting === 'auto' ? (prefersDark() ? 'dark' : 'light') : setting;
 }
 
+// Until somebody chooses, the system's. A first visit used to open dark on every
+// machine, which is a setting nobody had set. Keep in step with the
+// pre-hydration script in index.html.
 function getInitialSetting(): ThemeSetting {
-  return (localStorage.getItem('theme') as ThemeSetting) || 'dark';
+  return (localStorage.getItem('theme') as ThemeSetting) || 'auto';
 }
 
 // --bg for each theme, duplicated here because a <meta> can't read a custom
@@ -351,7 +354,7 @@ export default function App() {
     // The public feed (v2.0). Every other address a signed-out visitor can't
     // have (/s/, /ask, /settings, /search, /admin) lands here too, as it landed
     // on the landing page before: the honest answer, rather than a sign-in wall.
-    return <FrontPage navigate={navigate} />;
+    return <FrontPage navigate={navigate} onRegister={register} />;
   }
 
   // Signed in from here down.

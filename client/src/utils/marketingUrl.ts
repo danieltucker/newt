@@ -35,8 +35,8 @@ export function isSelfHostPath(pathname: string): boolean {
 
 /**
  * The full landing page. It was the whole of `/` for a signed-out visitor until
- * v2.0, when `/` became the public feed and this content moved behind the
- * "What is Newt?" button. It keeps an address of its own so the links and the
+ * v2.0, when `/` became the public feed. It is "Features" in the front page's
+ * header, and it keeps an address of its own so the links and the
  * search results that pointed at the tour still have somewhere to land.
  */
 export function isAboutPath(pathname: string): boolean {

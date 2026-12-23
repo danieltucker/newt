@@ -12,10 +12,18 @@ vi.mock('../lib/prisma', async () => {
 vi.mock('../lib/htmlShell', () => ({
   renderShell: vi.fn(async (head: string, body = '') =>
     `<!DOCTYPE html><html><head>${head}</head><body><div id="root"></div>${body}</body></html>`),
+  renderFrontShell: vi.fn(async (head: string, body: string) =>
+    `<!DOCTYPE html><html><head>${head}</head><body><div id="root"></div>${body}</body></html>`),
   clearShellCache: vi.fn(),
+}));
+vi.mock('../lib/frontPage', async importOriginal => ({
+  ...await importOriginal<typeof import('../lib/frontPage')>(),
+  publicFeedPage: vi.fn(),
 }));
 
 import app from '../app';
+import { renderFrontShell } from '../lib/htmlShell';
+import { publicFeedPage } from '../lib/frontPage';
 import { prismaMock, resetPrismaMock } from '../test/prismaMock';
 
 const AUTHOR = {
@@ -40,6 +48,46 @@ const POST = {
 beforeEach(() => {
   resetPrismaMock();
   prismaMock.user.findFirst.mockResolvedValue(AUTHOR);
+});
+
+describe('GET /', () => {
+  const page = (title: string) => ({
+    edition: null, sites: [], hasMore: false,
+    articles: [{
+      id: '1', feedUrl: 'https://a.example/feed', title, link: 'https://a.example/story?a=1&b=2',
+      source: 'A Site', pubDate: new Date('2026-12-21T10:00:00Z'), fetchedAt: new Date(),
+      readTime: 3, snippet: 'The publisher’s own words', imageUrl: null, categories: [],
+    }],
+  });
+
+  it('describes itself and carries today’s headlines, without the publishers’ text', async () => {
+    vi.mocked(publicFeedPage).mockResolvedValue(page('A story'));
+    const res = await request(app).get('/').expect(200);
+    expect(res.text).toMatch(/<link rel="canonical" href="https?:\/\/[^/"]+\/">/);
+    expect(res.text).toContain('name="description"');
+    expect(res.text).not.toContain('name="robots"');
+    expect(res.text).toContain('<a href="https://a.example/story?a=1&amp;b=2">A story</a>');
+    expect(res.text).not.toContain('own words');
+    expect(res.text).toContain('href="/features/feeds"');
+  });
+
+  it('escapes a headline that tries to be markup', async () => {
+    vi.mocked(publicFeedPage).mockResolvedValue(page('</noscript><script>alert(1)</script>'));
+    const res = await request(app).get('/').expect(200);
+    expect(res.text).not.toContain('<script>alert(1)');
+  });
+
+  it('still describes itself when the feed fails', async () => {
+    vi.mocked(publicFeedPage).mockRejectedValue(new Error('no database'));
+    const res = await request(app).get('/').expect(200);
+    expect(res.text).toContain('<h1>The Newt Edition</h1>');
+  });
+
+  it('answers 503 with no template, so nginx serves the app itself', async () => {
+    vi.mocked(publicFeedPage).mockResolvedValue(page('A story'));
+    vi.mocked(renderFrontShell).mockResolvedValueOnce(null);
+    await request(app).get('/').expect(503);
+  });
 });
 
 describe('GET /u/:username/:slug', () => {

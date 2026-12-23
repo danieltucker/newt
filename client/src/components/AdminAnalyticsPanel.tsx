@@ -64,7 +64,7 @@ const SURFACE_LABELS: Record<string, string> = {
 };
 const LAYOUT_LABELS: Record<string, string> = { list: 'List', cards: 'Cards', magazine: 'Magazine', '': '-' };
 const FUNNEL_LABELS: Record<string, string> = {
-  about_open: 'Opened “What is Newt?”',
+  signup_prompt: 'Asked to create a Newt',
   signup_start: 'Saw the signup form',
   signup_complete: 'Created an account',
   onboarding_complete: 'Finished picking sites',

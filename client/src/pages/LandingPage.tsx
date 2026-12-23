@@ -7,7 +7,7 @@ import styles from './LandingPage.module.css';
 // The full tour, at /about. Until v2.0 this was the whole of "/" for a visitor
 // who wasn't signed in; now "/" is the public feed (pages/FrontPage), which
 // shows what Newt is before saying it, and this page is one click away behind
-// "What is Newt?" for anyone who wants the argument as well as the evidence.
+// "Features" for anyone who wants the argument as well as the evidence.
 //
 // Positioning: Newt is a visual RSS reader for the sites a person already likes,
 // and a way of sending traffic back to them. That's the argument the whole page

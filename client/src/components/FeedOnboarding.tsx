@@ -16,7 +16,7 @@ interface Props {
    * arriving as a pop-up on the first page load.
    */
   afterSignup?: boolean;
-  /** Feeds to tick in advance: what the visitor tried to follow while signed out. */
+  /** Feeds to tick in advance: the sites behind the edition they signed up from. */
   preselect?: string[];
 }
 
@@ -131,7 +131,7 @@ export default function FeedOnboarding({ suggested, onFollow, onDone, afterSignu
           <p className={styles.sub}>
             New articles from every site you follow land in your feed. Pick as many
             or as few as you like. You can change all of this later.
-            {preTicked > 0 && ' The ones you tried to follow are already ticked.'}
+            {preTicked > 0 && ' The ones from your sample edition are already ticked.'}
           </p>
         </div>
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-  hasSeenAbout, markAboutSeen, rememberFollowIntent, followIntents, clearFollowIntents,
+  rememberFollowIntents, followIntents, rememberSaveIntent, takeSaveIntents, clearFollowIntents,
   markJustSignedUp, isJustSignedUp, clearJustSignedUp, preselectedFeeds,
 } from './welcome';
 
@@ -23,37 +23,39 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('about box', () => {
-  it('has not been seen on a first visit, and has once marked', () => {
-    expect(hasSeenAbout()).toBe(false);
-    markAboutSeen();
-    expect(hasSeenAbout()).toBe(true);
+const saved = (url: string) => ({
+  url, title: 'A story', source: 'A Site', readTime: '4 min', tag: '', imageUrl: '', snippet: '',
+});
+
+describe('save intents', () => {
+  it('hands over what was saved, once', () => {
+    rememberSaveIntent(saved('https://a.example/1'));
+    rememberSaveIntent(saved('https://a.example/2'));
+    rememberSaveIntent(saved('https://a.example/1'));
+    expect(takeSaveIntents().map(a => a.url)).toEqual(['https://a.example/2', 'https://a.example/1']);
+    expect(takeSaveIntents()).toEqual([]);
   });
 
-  it('stays unseen, without throwing, when storage is unavailable', () => {
-    vi.stubGlobal('localStorage', {
+  it('reads garbage as nothing, and does without storage', () => {
+    sessionStorage.setItem('newt:saveIntents', '[null, {"url": 3}]');
+    expect(takeSaveIntents()).toEqual([]);
+    vi.stubGlobal('sessionStorage', {
       getItem: () => { throw new Error('denied'); },
       setItem: () => { throw new Error('denied'); },
       removeItem: () => { throw new Error('denied'); },
     });
-    expect(() => markAboutSeen()).not.toThrow();
-    expect(hasSeenAbout()).toBe(false);
+    expect(() => rememberSaveIntent(saved('https://a.example/1'))).not.toThrow();
+    expect(takeSaveIntents()).toEqual([]);
   });
 });
 
 describe('follow intents', () => {
-  it('keeps the feeds in the order they were tried, without repeats', () => {
-    rememberFollowIntent('https://a.example/feed');
-    rememberFollowIntent('https://b.example/feed');
-    rememberFollowIntent('https://a.example/feed');
-    expect(followIntents()).toEqual(['https://b.example/feed', 'https://a.example/feed']);
-  });
-
-  it('holds at most twenty', () => {
-    for (let i = 0; i < 25; i++) rememberFollowIntent(`https://${i}.example/feed`);
-    const list = followIntents();
-    expect(list).toHaveLength(20);
-    expect(list[19]).toBe('https://24.example/feed');
+  it('keeps the edition the visitor left from, not the ones before it', () => {
+    rememberFollowIntents(['https://a.example/feed', 'https://b.example/feed']);
+    rememberFollowIntents(['https://c.example/feed']);
+    expect(followIntents()).toEqual(['https://c.example/feed']);
+    rememberFollowIntents([]);
+    expect(followIntents()).toEqual([]);
   });
 
   it('reads garbage as nothing', () => {
@@ -64,7 +66,7 @@ describe('follow intents', () => {
   });
 
   it('clears', () => {
-    rememberFollowIntent('https://a.example/feed');
+    rememberFollowIntents(['https://a.example/feed']);
     clearFollowIntents();
     expect(followIntents()).toEqual([]);
   });
@@ -83,7 +85,7 @@ describe('just signed up', () => {
 describe('preselectedFeeds', () => {
   const dir = ['https://a.example/feed', 'https://www.b.example/rss/', 'https://c.example/atom'];
 
-  it('ticks the directory entries the visitor tried to follow, in directory order', () => {
+  it('ticks the directory entries behind the edition, in directory order', () => {
     expect(preselectedFeeds(dir, ['https://c.example/atom', 'https://a.example/feed']))
       .toEqual(['https://a.example/feed', 'https://c.example/atom']);
   });

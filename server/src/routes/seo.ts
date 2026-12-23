@@ -3,6 +3,7 @@ import prisma from '../lib/prisma';
 import { publicOrigin, postPathFor } from '../lib/blog';
 import { renderUrlset, renderSitemapIndex, SITEMAP_PAGE_SIZE, SitemapUrl } from '../lib/sitemap';
 import { indexableAuthorWhere } from '../lib/trust';
+import { PUBLIC_PAGES } from '../lib/publicPages';
 import logger from '../lib/logger';
 
 // robots.txt and the sitemap: how a crawler is told what exists and what it may
@@ -138,7 +139,7 @@ router.get('/sitemap.xml', async (_req: Request, res: Response): Promise<void> =
         prisma.blogPost.findFirst({ where, orderBy: { updatedAt: 'desc' }, select: { updatedAt: true } }),
       ]);
 
-      const shards = [];
+      const shards: { loc: string; lastmod?: Date | null }[] = [{ loc: `${origin}/sitemap-pages.xml` }];
       for (let i = 0; i < Math.max(1, Math.ceil(postCount / SITEMAP_PAGE_SIZE)); i++) {
         shards.push({ loc: `${origin}/sitemap-posts-${i + 1}.xml`, lastmod: newest?.updatedAt ?? null });
       }
@@ -152,6 +153,16 @@ router.get('/sitemap.xml', async (_req: Request, res: Response): Promise<void> =
     logger.error(err, 'Sitemap index error');
     res.status(500).type('text/plain').send('');
   }
+});
+
+// The front page and the pages about Newt. No lastmod on any of them: these
+// change with a release rather than a row, so there is no honest date to give.
+router.get('/sitemap-pages.xml', (_req: Request, res: Response): void => {
+  const origin = publicOrigin();
+  sendXml(res, renderUrlset([
+    { loc: `${origin}/`, changefreq: 'hourly' },
+    ...PUBLIC_PAGES.map(p => ({ loc: `${origin}${p.path}` })),
+  ]));
 });
 
 // The page number out of a shard name, 1-based, or null if it is not one.

@@ -3,7 +3,7 @@ import styles from './AuthPage.module.css';
 import SiteFooter from '../components/SiteFooter';
 import NewtMark from '../components/NewtMark';
 import CloseButton from '../components/CloseButton';
-import { markJustSignedUp, clearJustSignedUp } from '../utils/welcome';
+import { createAccount } from '../utils/signup';
 import { track } from '../utils/analytics';
 
 interface Props {
@@ -62,17 +62,7 @@ export default function AuthPage({
           setTotpPending({ token: result.totpToken, username: result.username });
         }
       } else {
-        // Set before the account exists, because the app swaps to the signed-in
-        // shell the moment it does, and the feed picker there reads this on its
-        // first render to present itself as step two (see utils/welcome).
-        markJustSignedUp();
-        try {
-          await onRegister(username, password);
-          track('signup_complete');
-        } catch (err) {
-          clearJustSignedUp();
-          throw err;
-        }
+        await createAccount(onRegister, username, password);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong');

@@ -52,14 +52,14 @@ describe('GET /api/v1/admin/analytics', () => {
       { day: yesterday, metric: 'out', key: 'theverge.com', events: 5, visitors: 4 },
       { day: yesterday, metric: 'click', key: 'feed|magazine', events: 6, visitors: 3 },
       { day: yesterday, metric: 'shown', key: 'feed|magazine', events: 120, visitors: 3 },
-      { day: yesterday, metric: 'type', key: 'about_open', events: 9, visitors: 8 },
+      { day: yesterday, metric: 'type', key: 'signup_prompt', events: 9, visitors: 8 },
       { day: yesterday, metric: 'type', key: 'signup_complete', events: 2, visitors: 2 },
       { day: yesterday, metric: 'user', key: 'all', events: 30, visitors: 9 },
     ]);
     prismaMock.$queryRaw.mockResolvedValue([
       { metric: 'view', key: 'all', events: 10n, visitors: 4n },
       { metric: 'path', key: '/', events: 5n, visitors: 3n },
-      { metric: 'type', key: 'about_open', events: 1n, visitors: 1n },
+      { metric: 'type', key: 'signup_prompt', events: 1n, visitors: 1n },
       { metric: 'user', key: 'all', events: 8n, visitors: 3n },
     ]);
     const { body } = await request(app).get('/api/v1/admin/analytics?days=7').set(auth);
@@ -70,7 +70,7 @@ describe('GET /api/v1/admin/analytics', () => {
     expect(body.outbound[0].key).toBe('theverge.com');
     expect(body.ctr[0]).toEqual({ surface: 'feed', layout: 'magazine', clicks: 6, shown: 120 });
     expect(body.funnel.map((f: { step: string; visitors: number }) => [f.step, f.visitors])).toEqual([
-      ['about_open', 9], ['signup_start', 0], ['signup_complete', 2], ['onboarding_complete', 0],
+      ['signup_prompt', 9], ['signup_start', 0], ['signup_complete', 2], ['onboarding_complete', 0],
     ]);
   });
 

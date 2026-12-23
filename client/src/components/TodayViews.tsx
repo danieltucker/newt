@@ -47,7 +47,7 @@ export interface TodayKit {
 
 // ── Small parts ──────────────────────────────────────────────────────────
 
-function Favicon({ link, className }: { link: string; className?: string }) {
+export function Favicon({ link, className }: { link: string; className?: string }) {
   return (
     <img
       className={`${styles.fav} ${className ?? ''}`}
@@ -59,7 +59,7 @@ function Favicon({ link, className }: { link: string; className?: string }) {
   );
 }
 
-function CommentIcon() {
+export function CommentIcon() {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
@@ -67,7 +67,7 @@ function CommentIcon() {
   );
 }
 
-function BookmarkIcon({ filled }: { filled?: boolean }) {
+export function BookmarkIcon({ filled }: { filled?: boolean }) {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M6 4h12v17l-6-4-6 4z" />
@@ -76,21 +76,23 @@ function BookmarkIcon({ filled }: { filled?: boolean }) {
 }
 
 /** The comment glyph and the bookmark, the pair every row and card ends in. */
-function RowActions({ a, kit }: { a: FeedArticle; kit: TodayKit }) {
+export function RowActions({ a, kit, discuss = true }: { a: FeedArticle; kit: TodayKit; discuss?: boolean }) {
   const saved = kit.isSaved(a.link);
   const count = kit.commentCount(a.link);
   return (
     <span className={styles.acts}>
-      <button
-        type="button"
-        className={styles.iconBtn}
-        onClick={() => kit.openReader(a)}
-        aria-label={count > 0 ? `Discuss ${a.title} - ${count} comment${count === 1 ? '' : 's'}` : `Discuss ${a.title}`}
-        title="Discuss"
-      >
-        <CommentIcon />
-        {count > 0 && <span className={styles.iconCount}>{count}</span>}
-      </button>
+      {discuss && (
+        <button
+          type="button"
+          className={styles.iconBtn}
+          onClick={() => kit.openReader(a)}
+          aria-label={count > 0 ? `Discuss ${a.title} - ${count} comment${count === 1 ? '' : 's'}` : `Discuss ${a.title}`}
+          title="Discuss"
+        >
+          <CommentIcon />
+          {count > 0 && <span className={styles.iconCount}>{count}</span>}
+        </button>
+      )}
       <button
         type="button"
         className={`${styles.iconBtn} ${saved ? styles.iconOn : ''}`}
@@ -106,7 +108,7 @@ function RowActions({ a, kit }: { a: FeedArticle; kit: TodayKit }) {
 }
 
 /** A link out to the publisher that reports itself without taking over. */
-function Out({ a, kit, className, children, hidden }: {
+export function Out({ a, kit, className, children, hidden }: {
   a: FeedArticle; kit: TodayKit; className?: string; children: ReactNode; hidden?: boolean;
 }) {
   return (
@@ -124,7 +126,7 @@ function Out({ a, kit, className, children, hidden }: {
   );
 }
 
-function byline(a: FeedArticle, opts: { age?: 'ago' | 'short'; length?: boolean; source?: boolean } = {}) {
+export function byline(a: FeedArticle, opts: { age?: 'ago' | 'short'; length?: boolean; source?: boolean } = {}) {
   const { age = 'ago', length = true, source = true } = opts;
   return [
     source ? a.source : null,
@@ -134,7 +136,7 @@ function byline(a: FeedArticle, opts: { age?: 'ago' | 'short'; length?: boolean;
 }
 
 /** A broken picture hides its frame, so no empty box is left behind. */
-function Art({ a, kit, className }: { a: FeedArticle; kit: TodayKit; className: string }) {
+export function Art({ a, kit, className }: { a: FeedArticle; kit: TodayKit; className: string }) {
   return (
     <Out a={a} kit={kit} className={className} hidden>
       <img
@@ -165,6 +167,11 @@ function greetingFor(hour: number): string {
   return 'Good evening';
 }
 
+/** "MONDAY, 21 DEC", over Today and over the signed-out front page. */
+export function dateEyebrow(now: Date): string {
+  return `${WEEKDAYS[now.getDay()]}, ${now.getDate()} ${MONTHS[now.getMonth()].slice(0, 3)}`.toUpperCase();
+}
+
 /**
  * The top of Today: the date, a greeting, the favorites as chips, one story
  * to lead and three to follow - and, on a wide screen, the reading list's
@@ -185,7 +192,6 @@ export function TodayWelcome({ name, chips, chip, onChip, lead, more, kit, aside
 }) {
   // Read once per mount: the greeting is when the reader arrived, not a clock.
   const [now] = useState(() => new Date());
-  const eyebrow = `${WEEKDAYS[now.getDay()]}, ${now.getDate()} ${MONTHS[now.getMonth()].slice(0, 3)}`;
 
   return (
     <section className={`${styles.welcome} ${aside ? styles.welcomeWithAside : ''}`} aria-label="Welcome">
@@ -193,7 +199,7 @@ export function TodayWelcome({ name, chips, chip, onChip, lead, more, kit, aside
           so the rail beside it starts level with the lead card, not with the
           greeting. The same grid the reading page uses for the same reason. */}
       <div className={styles.welcomeHead}>
-        <div className={styles.eyebrow}>{eyebrow.toUpperCase()}</div>
+        <div className={styles.eyebrow}>{dateEyebrow(now)}</div>
         <h1 className={styles.greeting}>{greetingFor(now.getHours())}{name ? `, ${name}` : ''}</h1>
         {switcher && <div className={styles.switcherRow}>{switcher}</div>}
 
@@ -298,8 +304,12 @@ const MOSAIC_GAP = 16;
  * covers, and `grid-auto-flow: dense` lets a short card fill the hole a wide
  * one left. One ResizeObserver watches every card, so a late picture or a
  * font arriving re-packs the grid instead of overlapping it.
+ *
+ * `plain` is the front page's: picture, headline, byline and Save, without the
+ * tag, the lead or the comment glyph. A visitor is scanning for whether any of
+ * this is for them, and the shorter card answers with more headlines a screen.
  */
-export function MosaicView({ items, kit }: { items: FeedArticle[]; kit: TodayKit }) {
+export function MosaicView({ items, kit, plain = false }: { items: FeedArticle[]; kit: TodayKit; plain?: boolean }) {
   const gridRef = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(3);
   const [rows, setRows] = useState<Record<string, number>>({});
@@ -365,15 +375,15 @@ export function MosaicView({ items, kit }: { items: FeedArticle[]; kit: TodayKit
             >
               {cell.art && <Art a={a} kit={kit} className={styles.mArt} />}
               <div className={styles.mBody}>
-                {a.categories[0] && <span className={styles.tag}>{a.categories[0]}</span>}
+                {!plain && a.categories[0] && <span className={styles.tag}>{a.categories[0]}</span>}
                 <Out a={a} kit={kit} className={styles.mTitle}>{a.title}</Out>
-                {cell.lead && <p className={styles.mLead}>{text}</p>}
+                {!plain && cell.lead && <p className={styles.mLead}>{text}</p>}
                 <div className={styles.mFoot}>
                   <span className={styles.metaLine}>
                     <Favicon link={a.link} />
                     <span className={styles.metaText}>{byline(a, { age: cell.span > 1 ? 'ago' : 'short' })}</span>
                   </span>
-                  <RowActions a={a} kit={kit} />
+                  <RowActions a={a} kit={kit} discuss={!plain} />
                 </div>
               </div>
             </article>
@@ -396,7 +406,7 @@ type PaneDetail = { content: string | null; snippet: string | null; categories: 
  * there isn't. Cached per link for the life of the view: J and K through a
  * page of stories must not fire a page of refetches.
  */
-function ReaderPane({ a, kit }: { a: FeedArticle | null; kit: TodayKit }) {
+function ReaderPane({ a, kit, keys }: { a: FeedArticle | null; kit: TodayKit; keys: boolean }) {
   const cache = useRef(new Map<string, PaneDetail>());
   const [detail, setDetail] = useState<PaneDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -470,7 +480,7 @@ function ReaderPane({ a, kit }: { a: FeedArticle | null; kit: TodayKit }) {
           </p>
         )}
       </div>
-      <p className={styles.rdKeys}>Keyboard: J and K move through the list, E marks read and moves on, S saves, O opens the original.</p>
+      {keys && <p className={styles.rdKeys}>Keyboard: J and K move through the list, E marks read and moves on, S saves, O opens the original.</p>}
     </div>
   );
 }
@@ -480,12 +490,14 @@ function ReaderPane({ a, kit }: { a: FeedArticle | null; kit: TodayKit }) {
  * for the right, so the list is the view and a row opens Newt's reader - the
  * same pane, in the place a phone puts one.
  */
-export function ReaderView({ items, kit, wide, selectedId, onSelect }: {
+export function ReaderView({ items, kit, wide, selectedId, onSelect, keys = true }: {
   items: FeedArticle[];
   kit: TodayKit;
   wide: boolean;
   selectedId: string | null;
   onSelect: (a: FeedArticle) => void;
+  /** The host listens for J, K, E, S and O. Off, the pane doesn't offer them. */
+  keys?: boolean;
 }) {
   const selected = items.find(a => a.id === selectedId) ?? null;
   return (
@@ -519,7 +531,7 @@ export function ReaderView({ items, kit, wide, selectedId, onSelect }: {
       </div>
       {wide && (
         <div className={styles.rdPaneWrap}>
-          <ReaderPane a={selected} kit={kit} />
+          <ReaderPane a={selected} kit={kit} keys={keys} />
         </div>
       )}
     </div>

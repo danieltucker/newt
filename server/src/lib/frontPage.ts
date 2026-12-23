@@ -23,10 +23,20 @@ import { loadBlockRules, matchRule, hostOf } from './feedBlocklist';
 // worst first impression there is. Flags that no longer match a directory entry
 // (it was removed in a later release) count as no flag.
 
-/** How many of one feed's newest stories the front page will carry. */
-export const PER_FEED_CAP = 4;
+/**
+ * How many stories one feed may put on any one day of the front page.
+ *
+ * Per day rather than in total. The cap exists so a wire service posting forty
+ * times a day can't be the whole of the first three screens, and a cap on the
+ * day does that job just as well. In total, it also meant the page ran dry
+ * after four stories a site - about fifty cards for a two-topic edition - and
+ * the page's promise is the reader's own endless scroll.
+ */
+export const PER_FEED_DAILY_CAP = 4;
 export const PAGE_MAX = 30;
-export const OFFSET_MAX = 300;
+export const OFFSET_MAX = 600;
+/** The window behind "212 new today". A rolling day, so it needs no timezone. */
+const TODAY_MS = 24 * 60 * 60 * 1000;
 /**
  * How long one page of the front page is reused for. Anonymous traffic is the
  * one kind with no account to meter, so the work behind a page (a query across
@@ -65,7 +75,24 @@ export interface FrontPageSite {
   access?: SuggestedFeed['access'];
 }
 
+/** What this edition is made of. First page only: later pages don't redraw it. */
+export interface FrontPageEdition {
+  /** Directory categories this instance can fill a front page from. */
+  available: string[];
+  /** The topics applied. Empty means everything. */
+  topics: string[];
+  /** Stories dated in the last day, and how many sites they came from. */
+  today: number;
+  todaySites: number;
+  /**
+   * Every feed this edition draws on, by directory address. Handed to the site
+   * picker after signup, so "your picks come with you" means these sites.
+   */
+  feeds: string[];
+}
+
 export interface FrontPage {
+  edition: FrontPageEdition | null;
   articles: FrontPageArticle[];
   /** The sites with an article on this page, in first-appearance order. */
   sites: FrontPageSite[];
@@ -135,14 +162,27 @@ export function frontPageCacheSize(): number {
   return cache.size;
 }
 
-export function publicFeedPage(offset: number, limit: number): Promise<FrontPage> {
-  const key = `${offset}:${limit}`;
+const CATEGORIES = new Set(SUGGESTED_FEEDS.map(f => f.category));
+
+/**
+ * Topics out of a query string: known directory categories, once each, sorted.
+ * Sorted because the list is part of the cache key, and "Tech,AI" and "AI,Tech"
+ * are the same page. Unknown names are dropped rather than refused, so a link
+ * from before a category was renamed still opens a front page.
+ */
+export function parseTopics(raw: unknown): string[] {
+  if (typeof raw !== 'string') return [];
+  return [...new Set(raw.split(',').map(t => t.trim()))].filter(t => CATEGORIES.has(t)).sort();
+}
+
+export function publicFeedPage(offset: number, limit: number, topics: string[] = []): Promise<FrontPage> {
+  const key = `${offset}:${limit}:${topics.join(',')}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.page;
   // The promise is cached, not the result, so a burst of visitors arriving
   // together while the first is still being answered share that one query
   // rather than each starting their own.
-  const page = buildPage(offset, limit);
+  const page = buildPage(offset, limit, topics);
   sweep();
   cache.set(key, { at: Date.now(), page });
   // A failure must not be reused for a minute.
@@ -150,9 +190,18 @@ export function publicFeedPage(offset: number, limit: number): Promise<FrontPage
   return page;
 }
 
-async function buildPage(offset: number, limit: number): Promise<FrontPage> {
-  const { feeds: entries } = await frontPageFeeds();
-  if (entries.length === 0) return { articles: [], sites: [], hasMore: false };
+async function buildPage(offset: number, limit: number, wanted: string[]): Promise<FrontPage> {
+  const { feeds: all } = await frontPageFeeds();
+  const available = [...new Set(all.map(e => e.category))];
+  // Topics this instance's front page has no site for are dropped, and with
+  // none left it is the whole page: an admin's picks may not include Tech, and
+  // "nothing here" is the wrong answer to a default the visitor didn't choose.
+  const topics = wanted.filter(t => available.includes(t));
+  const entries = topics.length > 0 ? all.filter(e => topics.includes(e.category)) : all;
+  const edition = (today = 0, todaySites = 0): FrontPageEdition | null => offset > 0 ? null : {
+    available, topics, today, todaySites, feeds: entries.map(e => e.url),
+  };
+  if (entries.length === 0) return { edition: edition(), articles: [], sites: [], hasMore: false };
 
   // ensureFeeds creates the Feed rows a fresh instance doesn't have yet, and
   // stamps demand, which is what keeps the scheduler polling these feeds while
@@ -172,13 +221,13 @@ async function buildPage(offset: number, limit: number): Promise<FrontPage> {
     if (entry) entryByFeedId.set(f.id, entry);
   }
   const feedIds = [...entryByFeedId.keys()];
-  if (feedIds.length === 0) return { articles: [], sites: [], hasMore: false };
+  if (feedIds.length === 0) return { edition: edition(), articles: [], sites: [], hasMore: false };
 
   // One card per story, as the signed-in river does (DISTINCT ON linkKey), and
-  // at most PER_FEED_CAP stories per feed. Without the cap the page is whoever
-  // publishes most often: a car-news wire posting forty times a day would be
-  // the whole of the first three screens, and the point of the page is to show
-  // the range of what can be followed.
+  // at most PER_FEED_DAILY_CAP stories per feed per day. Without the cap the
+  // page is whoever publishes most often: a car-news wire posting forty times a
+  // day would be the whole of the first three screens, and the point of the
+  // page is to show the range of what can be followed.
   //
   // NULLS LAST, where the signed-in river doesn't say: an undated item sorts
   // first under a plain DESC, and the top of a front page is the wrong place
@@ -189,7 +238,7 @@ async function buildPage(offset: number, limit: number): Promise<FrontPage> {
            r."readTime", r."snippet", r."imageUrl", r."categories"
     FROM (
       SELECT s.*, ROW_NUMBER() OVER (
-               PARTITION BY s."feedId"
+               PARTITION BY s."feedId", s."pubDate"::date
                ORDER BY s."pubDate" DESC NULLS LAST, s."firstSeenAt" DESC, s."id" ASC
              ) AS n
       FROM (
@@ -201,10 +250,24 @@ async function buildPage(offset: number, limit: number): Promise<FrontPage> {
         ORDER BY i."linkKey", i."pubDate" DESC, i."firstSeenAt" DESC, i."id" ASC
       ) s
     ) r
-    WHERE r.n <= ${PER_FEED_CAP}
+    WHERE r.n <= ${PER_FEED_DAILY_CAP}
     ORDER BY r."pubDate" DESC NULLS LAST, r."firstSeenAt" DESC, r."id" ASC
     OFFSET ${offset} LIMIT ${limit + 1}
   `;
+
+  // Counted without the cap: it is how much these sites published, not how
+  // much of it this page chose to show.
+  let counts = { stories: 0, sites: 0 };
+  if (offset === 0) {
+    const now = new Date();
+    const [row] = await prisma.$queryRaw<{ stories: number; sites: number }[]>`
+      SELECT COUNT(DISTINCT i."linkKey")::int AS stories, COUNT(DISTINCT i."feedId")::int AS sites
+      FROM "FeedItem" i
+      WHERE i."feedId" = ANY(${feedIds}::text[])
+        AND i."pubDate" > ${new Date(now.getTime() - TODAY_MS)} AND i."pubDate" <= ${now}
+    `;
+    if (row) counts = row;
+  }
 
   const page = rows.slice(0, limit);
   const sites: FrontPageSite[] = [];
@@ -233,5 +296,5 @@ async function buildPage(offset: number, limit: number): Promise<FrontPage> {
     };
   });
 
-  return { articles, sites, hasMore: rows.length > limit };
+  return { edition: edition(counts.stories, counts.sites), articles, sites, hasMore: rows.length > limit };
 }

@@ -127,19 +127,28 @@ followed what on a small instance.
 
 ### The front page
 
-Signed out, **`/`** is a public feed: the newest from the suggested directory,
-drawn with the same cards and layouts as the signed-in feed, at most four
-stories per site so no single publisher fills it. Save, Follow and Repost ask
-the visitor to create an account; Discuss opens the article and its public
-discussion. **What is Newt?** in the header (it opens by itself on a first
-visit) explains the rest, and the full tour is at **`/about`**.
+Signed out, **`/`** is a sample edition of Today: a top story and four more,
+then the full feed in the same four views as the signed-in one, scrolling for as
+long as you like. It starts on Tech and AI, and the topic chips change it. The
+stories are the newest from the suggested directory, at most four a day from any
+one site so no single publisher fills it. Beside it, the reading list, Ask and
+reading activity are shown at work on those stories.
+
+Reading needs no account: headlines open the publisher, and Discuss opens the
+article's public discussion. **Save**, and **Save this feed**, open a small
+dialog that creates one on the spot. The full tour is at **`/about`**.
+
+The page is rendered on the server for search engines and link previews, with
+today's headlines in it, and nginx falls back to the plain app if the server
+can't answer.
 
 An admin picks which directory sites lead it under **Admin → System → Front
 page**. With none picked it uses the whole directory, so a new instance has a
 front page from its first visit.
 
-After signing up, picking sites is step two of the same flow, and any site the
-visitor tried to follow on the front page is already ticked.
+After signing up, picking sites is step two of the same flow. The sites behind
+the visitor's edition are already ticked, and an article they pressed Save on is
+on their reading list, whether they made an account or signed in to one.
 
 ### Reading list and Library
 
@@ -330,7 +339,7 @@ A profile is a public page. This one is live at
 active users (the signed-in accounts that did something each day), the pages
 people land on and where they came from, which sites readers are sent to,
 click-through by surface and card layout, follows and favorites, and the signup
-funnel from "What is Newt?" to a finished site picker. It is first-party (no
+funnel from the first "Create a Newt" dialog to a finished site picker. It is first-party (no
 third-party script) and records nothing that identifies a visitor; Security
 Notes has the details. A nightly job, run by the feed scheduler, rolls each day
 up into totals that are kept; the raw events go after 90 days. The console keeps

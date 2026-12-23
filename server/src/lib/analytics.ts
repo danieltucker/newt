@@ -39,7 +39,8 @@ export const EVENT_TYPES = [
   'site_unfollow',
   'site_favorite',
   'search',            // `tab` and `count`, never the query
-  'about_open',        // "What is Newt?" opened; surface auto | header
+  'about_open',        // retired with the "What is Newt?" box; kept so stored rows still read
+  'signup_prompt',     // a "Create a Newt" dialog was opened from the front page
   'signup_start',      // the signup form was shown
   'signup_complete',
   'onboarding_complete', // the site picker after signup was finished; `count` = sites picked
@@ -50,7 +51,9 @@ export const SURFACES = [
   'feed', 'front', 'explore', 'favorites', 'search', 'site', 'sidebar',
   'onboarding', 'manager', 'opml', 'auto', 'header',
 ] as const;
-export const LAYOUTS = ['list', 'cards', 'magazine'] as const;
+// The four views Today and the front page draw, after the three that search and
+// site pages still offer. A name missing here is stored as null, not refused.
+export const LAYOUTS = ['list', 'cards', 'magazine', 'mosaic', 'reader', 'headlines', 'paper'] as const;
 export const SEARCH_TABS = ['all', 'articles', 'posts', 'explores', 'saved', 'sites', 'notes'] as const;
 
 // Every page a page_view may name. Templates for anything that carries an id,
@@ -393,7 +396,7 @@ export interface AnalyticsReport {
   totals: { views: number; visitorDays: number; clicks: number; follows: number };
 }
 
-const FUNNEL = ['about_open', 'signup_start', 'signup_complete', 'onboarding_complete'] as const;
+const FUNNEL = ['signup_prompt', 'signup_start', 'signup_complete', 'onboarding_complete'] as const;
 
 function rank(rows: (RollupRow & { day: string })[], metric: string): Ranked[] {
   const by = new Map<string, Ranked>();

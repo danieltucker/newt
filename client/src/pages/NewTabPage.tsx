@@ -104,7 +104,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useLlm } from '../hooks/useLlm';
 import { apiGet } from '../services/api';
 import { siteAddress, siteName } from '../utils/site';
-import { isJustSignedUp, clearJustSignedUp, followIntents, clearFollowIntents } from '../utils/welcome';
+import { isJustSignedUp, clearJustSignedUp, followIntents, clearFollowIntents, rememberSaveIntent, takeSaveIntents } from '../utils/welcome';
 import { track, Surface } from '../utils/analytics';
 import { FeedFolder, FeedSubscription, CommentPrefs, ArticleMeta } from '../types';
 import { ThemeSetting, ResolvedTheme } from '../App';
@@ -196,9 +196,16 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // copies of that request would be three chances to disagree.
   const llm = useLlm(accessToken);
 
-  // Sync theme setting from server on first load
+  // Sync theme setting from server on first load. The other way round for an
+  // account made a moment ago in this tab: its stored theme is a default nobody
+  // chose, and taking it turned the lights off on a visitor who had signed up
+  // from a light page.
   useEffect(() => {
     if (!settingsLoaded) return;
+    if (isJustSignedUp()) {
+      if (settings.theme !== themeSetting) void updateSetting({ theme: themeSetting }).catch(() => {});
+      return;
+    }
     if (settings.theme !== themeSetting) onSetTheme(settings.theme);
   }, [settingsLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -300,7 +307,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   const needsOnboarding = rssOn && settingsLoaded && feedsLoaded
     && settings.feedOnboarded !== true && subscriptions.length === 0;
   // Read once, on mount: whether this tab has just created the account, and
-  // which sites the visitor tried to follow on the front page beforehand.
+  // which sites were behind the front page's edition when they did.
   // Both are a hand-off from the signed-out side (utils/welcome), and held in
   // state so the picker sees one stable answer for its whole life.
   const [signupHandoff] = useState(() => ({ afterSignup: isJustSignedUp(), preselect: followIntents() }));
@@ -311,6 +318,17 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // second copy that would drift from it.
   const readingListBinding = useReadingList(accessToken);
   const { items: readingList, saveItem, updateItem, setInLibrary, removeItem, restoreItem, moveToFolder, archiveItem, reloadReadingList } = readingListBinding;
+
+  // What was saved on the front page before there was anywhere to save it. The
+  // reload at the end is for the list's own first load, which can be answered
+  // before these land and arrive after them.
+  useEffect(() => {
+    const waiting = takeSaveIntents();
+    if (waiting.length === 0) return;
+    void Promise.all(waiting.map(a => saveItem(a).catch(() => rememberSaveIntent(a))))
+      .then(reloadReadingList)
+      .catch(() => { /* the list's own load reports its failures */ });
+  }, [saveItem, reloadReadingList]);
 
   // ── The phone tab bar ───────────────────────────────────────────────────
   // On a phone the shell's way around lives at the bottom of the screen, where

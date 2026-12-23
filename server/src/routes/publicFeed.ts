@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { publicFeedPage, PAGE_MAX, OFFSET_MAX, CACHE_MS } from '../lib/frontPage';
+import { publicFeedPage, parseTopics, PAGE_MAX, OFFSET_MAX, CACHE_MS } from '../lib/frontPage';
 import logger from '../lib/logger';
 
 // GET /api/v1/public/feed: the signed-out front page.
@@ -35,7 +35,7 @@ router.get('/feed', publicFeedLimiter, async (req: Request, res: Response): Prom
   const offset = Math.min(OFFSET_MAX, Math.max(0, parseInt(String(req.query.offset ?? '0'), 10) || 0));
   const limit = Math.min(PAGE_MAX, Math.max(1, parseInt(String(req.query.limit ?? LIMIT_DEFAULT), 10) || LIMIT_DEFAULT));
   try {
-    const page = await publicFeedPage(offset, limit);
+    const page = await publicFeedPage(offset, limit, parseTopics(req.query.topics));
     // Matches the server-side cache, so a proxy or the browser may reuse it for
     // the same minute the server would have.
     res.set('Cache-Control', `public, max-age=${CACHE_MS / 1000}`);

@@ -14,7 +14,7 @@ const REAL_SHELL = readFileSync(
 const fetchMock = vi.fn();
 vi.mock('node-fetch', () => ({ default: (...args: unknown[]) => fetchMock(...args) }));
 
-import { renderShell, clearShellCache } from './htmlShell';
+import { renderShell, renderFrontShell, clearShellCache } from './htmlShell';
 
 function ok(body: string) {
   return { ok: true, status: 200, text: async () => body };
@@ -24,6 +24,25 @@ beforeEach(() => {
   clearShellCache();
   fetchMock.mockReset();
   fetchMock.mockResolvedValue(ok(REAL_SHELL));
+});
+
+describe('renderFrontShell', () => {
+  it('asks for the template every time, so it never names assets a deploy removed', async () => {
+    await renderFrontShell('<title>One</title>', '');
+    fetchMock.mockResolvedValue(ok(REAL_SHELL.replace('id="root"', 'id="root" data-new')));
+    expect(await renderFrontShell('<title>Two</title>', '')).toContain('data-new');
+  });
+
+  it('is null without a template, even with an old one in hand', async () => {
+    await renderShell('<title>One</title>');
+    fetchMock.mockRejectedValue(new Error('down'));
+    expect(await renderFrontShell('<title>Two</title>', '')).toBeNull();
+  });
+
+  it('writes a headline with a dollar sign as it is', async () => {
+    expect(await renderFrontShell('<title>x</title>', "<p>It cost $& and $' more</p>"))
+      .toContain("<p>It cost $& and $' more</p>");
+  });
 });
 
 describe('renderShell against the real index.html', () => {

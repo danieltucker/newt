@@ -100,10 +100,14 @@ if (process.env.TRUST_PROXY) {
 // server/src/app.test.ts asserts the two agree.
 const DOCUMENT_ROUTE = /^\/(u|a|t|e|s)\/|^\/(recent|robots\.txt|sitemap[a-z0-9-]*\.xml)$/;
 
+// The front page, `/`. Apart from the pattern above because nginx gives it a
+// location of its own: it has a fallback the others don't need.
+const FRONT_ROUTE = '/';
+
 const apiHelmet = helmet();
 
 app.use((req, res, next) => {
-  if (DOCUMENT_ROUTE.test(req.path)) return next();
+  if (req.path === FRONT_ROUTE || DOCUMENT_ROUTE.test(req.path)) return next();
   return apiHelmet(req, res, next);
 });
 
