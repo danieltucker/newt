@@ -682,55 +682,49 @@
 
 .dockDoneOn:hover { filter: none; }
 
-/* "Mark as done when I send", inside the composer. A native checkbox wearing
-   a switch - the board draws a toggle, and a checkbox is the honest control
-   under one. */
+/* "Mark as done when I send", the last line of the composer's card. It wears
+   the card's own paper, gutter and hairline, and a small fern check rather than
+   the board's switch: a switch is a setting's control, and at that size it was
+   the loudest thing in a box whose point is the writing. A real checkbox sits
+   under it, and the whole line is the press. */
 .doneOnSend {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0 0 10px;
+  gap: 9px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-top: 1px solid var(--paper-line);
   font-size: 13px;
-  font-weight: 500;
-  color: var(--text);
+  color: var(--paper-muted);
   cursor: pointer;
 }
 
-.switchInput {
+.doneInput {
   position: absolute;
   width: 1px;
   height: 1px;
-  margin: -1px;
-  padding: 0;
   overflow: hidden;
   clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
 }
 
-.switchTrack {
+.doneBox {
   flex: none;
-  position: relative;
-  width: 40px;
-  height: 24px;
-  border-radius: 12px;
-  background: color-mix(in oklab, var(--text) 18%, var(--surface));
-  transition: background 0.15s ease;
-}
-
-.switchKnob {
-  position: absolute;
-  top: 3px;
-  left: 3px;
+  display: grid;
+  place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 50%;
-  background: var(--surface);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
-  transition: transform 0.15s var(--ease-settle);
+  border: 1.5px solid var(--paper-line-2);
+  border-radius: 6px;
+  color: transparent;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-.switchInput:checked + .switchTrack { background: var(--text); }
-.switchInput:checked + .switchTrack .switchKnob { transform: translateX(16px); }
-.switchInput:focus-visible + .switchTrack { outline: 2px solid var(--accent); outline-offset: 2px; }
+.doneOnSend:hover .doneBox { border-color: var(--accent); }
+.doneInput:checked + .doneBox { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.doneInput:checked ~ span:last-child { color: var(--paper-text-2); }
+.doneInput:focus-visible + .doneBox { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (hover: none) {
+  .doneOnSend { min-height: 44px; }
+}

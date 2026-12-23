@@ -47,8 +47,8 @@ interface Props {
   // view and the caret lands in the body.
   composeTick?: number;
   hidePrompt?: boolean;
-  // One extra row inside the top-level composer, above the editor - the
-  // reading page's "Mark as done when I send" switch. The panel knows nothing
+  // One extra row at the foot of the top-level composer, under the send -
+  // the reading page's "Mark as done when I send" check. The panel knows nothing
   // of what it toggles; it only gives it a place to sit.
   composerExtra?: ReactNode;
   // Fires after a top-level comment has been posted and the thread reread.
@@ -456,7 +456,7 @@ function Composer({
   // "Replying to …" row. Absent for a top-level comment, which needs no
   // introduction.
   contextLabel?: ReactNode;
-  // A caller's own row between the title and the editor; see Props.composerExtra.
+  // A caller's own row at the card's foot, under the send; see Props.composerExtra.
   extra?: ReactNode;
   /** What the empty body says - "Write a reply…", "Add a comment…". */
   placeholder?: string;
@@ -564,7 +564,6 @@ function Composer({
           maxLength={200}
         />
       )}
-      {extra}
       {/* One band at the foot of the writing: the formatting bar and the
           posting controls together, the way the board draws it. The bar pins
           to the shell's bottom by flex order (see .editorShellBelow), so the
@@ -618,6 +617,9 @@ function Composer({
           )}
         />
       </div>
+      {/* Under the bar, not over the writing: what it decides is what sending
+          does, so it sits by the send, after there is something to send. */}
+      {extra}
     </div>
   );
 

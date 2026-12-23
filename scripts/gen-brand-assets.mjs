@@ -75,7 +75,10 @@ function tileSvg({ tile, ink, rx = 0, glyph = 0.62, cut = 'newt-mark-simplified-
   const h = gh * s;
   const tx = (100 - w) / 2 - BBOX.x0 * s;
   const ty = (100 - h) / 2 - BBOX.y0 * s;
-  const rect = rx ? `<rect width="100" height="100" rx="${rx}" fill="${tile}"/>` : '';
+  // Always drawn, square corners included. It was skipped at rx 0 once, which
+  // shipped the touch and maskable icons as dark ink on nothing: iOS paints a
+  // transparent touch icon black, so the newt on the home screen disappeared.
+  const rect = `<rect width="100" height="100" rx="${rx}" fill="${tile}"/>`;
   return `${rect}<g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${s.toFixed(4)})">${recolor(inner(cut), '#9BCB5E', ink)}</g>`;
 }
 
@@ -119,6 +122,28 @@ const pub = (f) => join(root, 'client', 'public', f);
 for (const size of [16, 32, 48, 64]) {
   await render(page, { px: size, out: pub(`favicon/favicon-${size}.png`), markup: markSvg({ ink: DOT }) });
 }
+// /favicon.ico is asked for by address, whatever the page links: by crawlers,
+// feed readers and older browsers. Without a file there, nginx answered with
+// the app's own HTML. An .ico is a directory of images, and each may be a PNG.
+{
+  const images = [16, 32, 48].map(size => ({ size, png: readFileSync(pub(`favicon/favicon-${size}.png`)) }));
+  const head = Buffer.alloc(6 + 16 * images.length);
+  head.writeUInt16LE(1, 2);
+  head.writeUInt16LE(images.length, 4);
+  let offset = head.length;
+  images.forEach(({ size, png }, i) => {
+    const at = 6 + 16 * i;
+    head.writeUInt8(size, at);
+    head.writeUInt8(size, at + 1);
+    head.writeUInt16LE(1, at + 4);
+    head.writeUInt16LE(32, at + 6);
+    head.writeUInt32LE(png.length, at + 8);
+    head.writeUInt32LE(offset, at + 12);
+    offset += png.length;
+  });
+  writeFileSync(pub('favicon.ico'), Buffer.concat([head, ...images.map(i => i.png)]));
+  console.log('  client/public/favicon.ico (16, 32, 48)');
+}
 await render(page, { px: 32, out: pub('favicon/favicon-ember-32.png'), markup: markSvg({ ink: EMBER }) });
 await render(page, { px: 32, out: pub('favicon/favicon-mono-32.png'), markup: markSvg({ ink: MIST }) });
 
@@ -128,6 +153,8 @@ await render(page, { px: 32, out: pub('favicon/favicon-mono-32.png'), markup: ma
 // glyph pulled in to the safe zone (55%), because Android crops what it likes.
 // apple-touch stays square - iOS applies its own mask.
 await render(page, { px: 180, out: pub('app-icons/apple-touch-icon-180.png'), markup: tileSvg({ tile: FERN, ink: GROUND }) });
+// The same icon at the address iOS and link previews try without being told.
+writeFileSync(pub('apple-touch-icon.png'), readFileSync(pub('app-icons/apple-touch-icon-180.png')));
 await render(page, { px: 192, out: pub('app-icons/icon-192.png'), markup: tileSvg({ tile: FERN, ink: GROUND, rx: 26 }) });
 await render(page, { px: 512, out: pub('app-icons/icon-512.png'), markup: tileSvg({ tile: FERN, ink: GROUND, rx: 26 }) });
 await render(page, { px: 512, out: pub('app-icons/icon-512-maskable.png'), markup: tileSvg({ tile: FERN, ink: GROUND, glyph: 0.55 }) });

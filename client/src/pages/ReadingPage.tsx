@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  CleanupCard, DoneToast, FinishedCard, QueueLine, TriageChips, UpNextCard, WeekCard,
+  CleanupCard, DoneToast, FinishedCard, LaterToast, QueueLine, TriageChips, UpNextCard, WeekCard,
   type CleanupRunResult,
 } from '../components/ReadingTriage';
 import ArticleDetailModal from '../components/ArticleDetailModal';
@@ -10,9 +10,10 @@ import type { ReadingListBinding } from '../hooks/useReadingList';
 import type { CommentPrefs, ReadingFolder, ReadingListItem } from '../types';
 import { parseMinutes, staleCandidates } from '../utils/readingQueue';
 import {
-  clearOutcome, deferItem, positionOf, recordOutcome, restartIfEmpty, startSession, viewSession,
+  clearOutcome, positionOf, recordOutcome, restartIfEmpty, startSession, viewSession,
   type ReadingSession,
 } from '../utils/readingSession';
+import { loadReadLater, putOff, storeReadLater } from '../utils/readLater';
 import { relTime } from '../utils/notifications';
 import { articleEmbed } from '../utils/noteEmbed';
 import { startRepost } from '../utils/composerSeed';
@@ -148,16 +149,23 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
     [items, archivedId],
   );
 
+  // What was put off for the next batch, this time or last. See utils/readLater.
+  const [later, setLater] = useState<string[]>(loadReadLater);
+  const changeLater = useCallback((next: string[]) => {
+    setLater(next);
+    storeReadLater(next);
+  }, []);
+
   // The sitting: packed when the pile first arrives, repacked on each chip,
   // and left alone otherwise - see readingSession for why it does not refill.
   useEffect(() => {
     if (session === null) {
-      if (pile.length > 0) setSession(startSession(pile, capacity));
+      if (pile.length > 0) setSession(startSession(pile, capacity, later));
       return;
     }
-    const next = restartIfEmpty(session, pile);
+    const next = restartIfEmpty(session, pile, later);
     if (next !== session) setSession(next);
-  }, [session, pile, capacity]);
+  }, [session, pile, capacity, later]);
 
   const view = useMemo(() => (session ? viewSession(session, items) : null), [session, items]);
   const upNext = useMemo(() => {
@@ -167,9 +175,9 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
 
   const pickCapacity = useCallback((key: string) => {
     setCapacity(key);
-    setSession(startSession(pile, key));
+    setSession(startSession(pile, key, later));
     setCursor(null);
-  }, [pile]);
+  }, [pile, later]);
 
   // How much discussion each row has drawn: the sitting's rows, plus the first
   // screenful of the Done side when it is showing.
@@ -199,12 +207,13 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
 
   // ── The toast ──
   // Marking something done says so once, briefly, with the way back and the
-  // two things one might do with it. Any newer press replaces it; six seconds
+  // two things one might do with it. Read later says where the card went, for
+  // the same reason: it left the screen, and it should not look lost. Any newer press replaces it; six seconds
   // is enough to read it and decide.
   const toastTimer = useRef<number | null>(null);
-  const [toast, setToast] = useState<ReadingListItem | null>(null);
-  const showToast = useCallback((item: ReadingListItem) => {
-    setToast(item);
+  const [toast, setToast] = useState<{ item: ReadingListItem; kind: 'done' | 'later' } | null>(null);
+  const showToast = useCallback((item: ReadingListItem, kind: 'done' | 'later') => {
+    setToast({ item, kind });
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 6000);
   }, []);
@@ -221,8 +230,24 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
     setSession(s => (s ? recordOutcome(s, item.id, 'done') : s));
     setCursor(null);
     void markDoneRemote(item.id);
-    showToast(item);
+    showToast(item, 'done');
   }, [markDoneRemote, showToast]);
+
+  // Nothing for the server to hear: the article stays exactly where it is on
+  // the list. What changes is this sitting, and who leads the next one.
+  const readLater = useCallback((item: ReadingListItem) => {
+    setSession(s => (s ? recordOutcome(s, item.id, 'later') : s));
+    setCursor(null);
+    changeLater(putOff(later, item.id, pile));
+    showToast(item, 'later');
+  }, [later, pile, changeLater, showToast]);
+
+  const undoLater = useCallback((item: ReadingListItem) => {
+    setSession(s => (s ? clearOutcome(s, item.id) : s));
+    setCursor(item.id);
+    changeLater(later.filter(id => id !== item.id));
+    setToast(null);
+  }, [later, changeLater]);
 
   const remove = useCallback((item: ReadingListItem) => {
     setSession(s => (s ? recordOutcome(s, item.id, 'removed') : s));
@@ -234,7 +259,7 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
     delete doneAt.current[item.id];
     setSession(s => (s ? clearOutcome(s, item.id) : s));
     void setInLibrary(item.id, false);
-    setToast(t => (t?.id === item.id ? null : t));
+    setToast(t => (t?.item.id === item.id ? null : t));
   }, [setInLibrary]);
 
   const writePost = useCallback((item: ReadingListItem) => {
@@ -249,8 +274,7 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
 
   // The board's keys, wired to the card in front of the reader: J steps to the
   // next article, E marks this one done, X removes it without reading, C opens
-  // the conversation, S keeps it for later by sending it to the back, Enter
-  // opens it. A key pressed inside a field is somebody typing, not triaging;
+  // the conversation, S leaves it for the next batch, Enter opens it. A key pressed inside a field is somebody typing, not triaging;
   // one pressed with the reader or the Done side up has no card to act on.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -270,14 +294,14 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
       else if (k === 'e') markDone(upNext);
       else if (k === 'x') remove(upNext);
       else if (k === 'c') openComments(upNext);
-      else if (k === 's') { setSession(s => (s ? deferItem(s, upNext.id) : s)); setCursor(null); }
+      else if (k === 's') readLater(upNext);
       else if (k === 'enter') openOriginal(upNext);
       else return;
       e.preventDefault();
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mode, reader, view, upNext, markDone, remove, openOriginal, openComments]);
+  }, [mode, reader, view, upNext, markDone, remove, readLater, openOriginal, openComments]);
 
   // Oldest first: the sheet reads top-down, and the longest-forgotten is the
   // easiest call to make.
@@ -352,11 +376,15 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
   );
 
   const toastEl = toast && createPortal(
-    <DoneToast
-      onUndo={() => undo(toast)}
-      onComment={() => { openComments(toast); setToast(null); }}
-      onPost={() => writePost(toast)}
-    />,
+    toast.kind === 'later' ? (
+      <LaterToast onUndo={() => undoLater(toast.item)} />
+    ) : (
+      <DoneToast
+        onUndo={() => undo(toast.item)}
+        onComment={() => { openComments(toast.item); setToast(null); }}
+        onPost={() => writePost(toast.item)}
+      />
+    ),
     document.body,
   );
 
@@ -458,9 +486,10 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
           <FinishedCard
             capacity={capacity}
             done={view.done}
+            later={view.later}
             minutes={view.doneMinutes}
             left={left}
-            onAnother={left > 0 ? () => { setSession(startSession(pile, capacity)); setCursor(null); } : undefined}
+            onAnother={left > 0 ? () => { setSession(startSession(pile, capacity, later)); setCursor(null); } : undefined}
             onBackToToday={onBackToToday}
           >
             <WeekCard className={styles.weekInFinish} counts={week.counts} total={week.total}
@@ -476,7 +505,7 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
               key={upNext.id}
               item={upNext}
               commentCount={counts[upNext.url]}
-              onArchive={() => remove(upNext)}
+              onLater={() => readLater(upNext)}
               onOpen={() => openOriginal(upNext)}
               onDone={() => markDone(upNext)}
               onComment={() => openComments(upNext)}
@@ -560,7 +589,7 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
         <section className={`${styles.card} ${styles.keysCard}`}>
           <h2 className={styles.cardTitle}>Keyboard</h2>
           <ul className={styles.keys}>
-            {[['J', 'Next article'], ['E', 'Done'], ['X', 'Remove without reading'], ['C', 'Comment'], ['S', 'Keep for later'], ['Enter', 'Open and read']].map(([k, label]) => (
+            {[['J', 'Next article'], ['E', 'Done'], ['X', 'Remove without reading'], ['C', 'Comment'], ['S', 'Read later'], ['Enter', 'Open and read']].map(([k, label]) => (
               <li key={k}>
                 <kbd className={styles.key}>{k}</kbd>
                 <span className={styles.keyLabel}>{label}</span>
