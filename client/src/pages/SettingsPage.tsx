@@ -19,7 +19,7 @@ import {
   settingsPathFor, type SettingsSection, type SettingsGroup,
 } from '../utils/settingsUrl';
 import {
-  prefersReducedMotion, ACCENTS, TEXT_SIZES, appearanceCaption, resolveAppearance,
+  prefersReducedMotion, ACCENTS, accentLabel, TEXT_SIZES, appearanceCaption, resolveAppearance,
 } from '../utils/appearance';
 import { draftOf, profilePatch, isDirty, moveLink, type ProfileDraft } from '../utils/profileDraft';
 import { FEED_STYLES, FEED_STYLE_META, resolveFeedStyle, type FeedStyle } from '../utils/feedStyle';
@@ -936,7 +936,7 @@ export default function SettingsPage({
                             onClick={() => onUpdate({ accent: a.id })}
                           >
                             <span className={styles.accentDot} data-accent-dot={a.id} aria-hidden />
-                            {a.label}
+                            {accentLabel(a.id, previewTheme)}
                           </button>
                         );
                       })}
@@ -1020,6 +1020,17 @@ export default function SettingsPage({
                         label="Dim articles I have read"
                         checked={settings.feedDimRead !== false}
                         onChange={v => onUpdate({ feedDimRead: v })}
+                      />
+                    </div>
+                    <div className={styles.row} data-setting="word-of-day">
+                      <div>
+                        <div className={styles.rowLabel}>Word of the day</div>
+                        <div className={styles.rowHint}>A new word at the top of Today, and what it means</div>
+                      </div>
+                      <Toggle
+                        label="Word of the day"
+                        checked={settings.wordOfDay !== false}
+                        onChange={v => onUpdate({ wordOfDay: v })}
                       />
                     </div>
                     <div className={styles.row} data-setting="feed-images">

@@ -56,6 +56,8 @@ export interface UserSettings {
   feedDensity?: 'comfortable' | 'compact';
   feedShowImages?: boolean;
   feedDimRead?: boolean;
+  /** The word of the day, at the top of Today. On unless switched off. */
+  wordOfDay?: boolean;
   /** Retired with the style sheet in v2.5.0; nothing reads it any more. */
   feedGroupSource?: boolean;
   readingListLayout?: 'list' | 'cards' | 'magazine';

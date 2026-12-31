@@ -72,10 +72,10 @@
     <!-- ?v= because browsers keep icons far longer than anything else on a page,
          and these addresses outlived a rebrand. Raise it here and in
          manifest.webmanifest whenever the artwork changes. -->
-    <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
-    <link rel="icon" href="/favicon/favicon-32.png?v=2" sizes="32x32">
-    <link rel="apple-touch-icon" href="/app-icons/apple-touch-icon-180.png?v=2">
-    <link rel="manifest" href="/manifest.webmanifest?v=2">
+    <link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
+    <link rel="icon" href="/favicon/favicon-32.png?v=3" sizes="32x32">
+    <link rel="apple-touch-icon" href="/app-icons/apple-touch-icon-180.png?v=3">
+    <link rel="manifest" href="/manifest.webmanifest?v=3">
     <!-- The colour mobile browsers paint their own chrome with - the iOS status
          bar strip, Android's toolbar. Left unset it comes out black, which is
          the black bar above the app on a phone, and stays black even in light
@@ -84,7 +84,7 @@
          queries can't know about (theme is a setting, not just an OS
          preference). Keep the values in step with --bg in styles/tokens.css. -->
     <meta name="theme-color" content="#F6F5EE" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#0F1411" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#0B0D17" media="(prefers-color-scheme: dark)">
     <!-- Installed to the home screen, the status bar follows theme-color above
          rather than being a black slab. `default` (not black-translucent) so
          iOS keeps reserving the strip and the safe-area insets stay honest. -->
@@ -111,7 +111,7 @@
          shade on load and, now that the page paints into the safe areas, would
          also tint the notch strip a shade off from the app. -->
     <style>
-      html[data-theme="dark"]  { background: #0F1411; }
+      html[data-theme="dark"]  { background: #0B0D17; }
       html[data-theme="light"] { background: #F6F5EE; }
       body { margin: 0; }
     </style>

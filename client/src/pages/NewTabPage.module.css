@@ -236,3 +236,13 @@
 @media (max-width: 900px) {
   .contentFlush { padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
 }
+
+/* A page whose code is still on its way. Invisible for the first moment - see
+   FEATURE_FALLBACK. */
+.viewLoading {
+  padding: 30vh 24px 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+  animation: fade 0.2s ease 0.4s both;
+}

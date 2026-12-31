@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { apiGet, apiPost } from '../services/api';
+import { apiDelete, apiGet, apiPost } from '../services/api';
 import { AppNotification } from '../types';
 
 const POLL_MS = 60_000;
@@ -36,6 +36,23 @@ export function useNotifications(accessToken: string | null) {
     try { await apiPost('/api/v1/notifications/read-all', {}); } catch { /* re-syncs on next poll */ }
   }, []);
 
+  // Both clears take the rows off the screen first and put the server's own list
+  // back if the write fails, so a clear that didn't happen never looks like one
+  // that did. The newest row showing goes with "clear all": anything that landed
+  // after it hasn't been seen, and is not this press's to delete.
+  const clearAll = useCallback(async () => {
+    const newest = notifications.reduce((m, n) => (n.createdAt > m ? n.createdAt : m), '');
+    if (!newest) return;
+    setNotifications([]);
+    setUnread(0);
+    try { await apiDelete(`/api/v1/notifications?before=${encodeURIComponent(newest)}`); } finally { await loadList(); }
+  }, [notifications, loadList]);
+
+  const clearOne = useCallback(async (id: string) => {
+    setNotifications(prev => prev.filter(n => n.id !== id));
+    try { await apiDelete(`/api/v1/notifications/${encodeURIComponent(id)}`); } catch { await loadList(); }
+  }, [loadList]);
+
   // Poll the badge count while signed in
   const savedRefresh = useRef(refreshCount);
   useEffect(() => { savedRefresh.current = refreshCount; }, [refreshCount]);
@@ -46,5 +63,5 @@ export function useNotifications(accessToken: string | null) {
     return () => clearInterval(id);
   }, [accessToken]);
 
-  return { unread, notifications, loading, refreshCount, loadList, markAllRead };
+  return { unread, notifications, loading, refreshCount, loadList, markAllRead, clearAll, clearOne };
 }

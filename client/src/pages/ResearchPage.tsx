@@ -17,11 +17,11 @@ import { relTime } from '../utils/notifications';
 import { matchSlashCommands, SlashCommand } from '../utils/askSlash';
 import { formatScheduleTime, localToUtc, utcToLocal, MORNING_LOCAL } from '../utils/scheduleTime';
 import { faviconUrl } from '../utils/color';
+import { canonicalArticleKey } from '../utils/articleKey';
 import { useFeedSearch } from '../hooks/useFeedSearch';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import NewtMark from '../components/NewtMark';
 import ExploreShareModal from '../components/ExploreShareModal';
-import CloseButton from '../components/CloseButton';
 import { VIS_META } from '../components/VisibilityMeta';
 // Type only, erased at compile time: the save fields a cited card fills in are
 // the shell's own shape (SearchPage owns it), not a second copy of one.
@@ -43,11 +43,9 @@ import styles from './ResearchPage.module.css';
  *
  * The page is a chat window first: the conversation fills the room under the
  * shell bar, the transcript scrolls inside it, and the composer sits at its
- * foot. Previous asks live beside it — a sidebar at the widths that have room
- * for one, a button and an overlay below them. The line between the two is
- * 900px, the shell's own line (RAIL_NARROW): two columns of chrome above it,
- * overlays below, so the bookmarks rail and the asks list never have to
- * negotiate the same strip of window.
+ * foot. Previous asks live beside it at the widths that have room for a sidebar,
+ * and on the page's own home below them, one press of the back arrow away. The
+ * line between the two is 900px, the shell's own line (RAIL_NARROW).
  *
  * The condense button turns a thread into a private draft post and drops the
  * author into the composer with it. It is the reason the transcript is worth
@@ -64,7 +62,7 @@ interface Props {
    * (the search bar's /ask). Each distinct seed is consumed exactly once — see
    * the effect that reads it, and why "once per mount" was the wrong rule.
    */
-  seed?: { question: string; url?: string } | null;
+  seed?: { question: string; url?: string; generated?: boolean } | null;
   /**
    * Articles to attach to the next question, from `?ref=` — the search bar's
    * /reference. Unlike `seed` this asks nothing: it fills the composer's
@@ -87,6 +85,8 @@ interface Props {
   folders?: { id: string; name: string }[];
   /** False while the account has no model connected — the page says so instead. */
   hasModel: boolean;
+  /** False until that has been looked up, when `hasModel` is not yet an answer. */
+  modelKnown: boolean;
   onOpenSettings: () => void;
   /**
    * Opens the article reader (text, comments) over the page. Undefined only in
@@ -112,43 +112,6 @@ interface Props {
    * the one face whose composer sits at the very foot of the window.
    */
   dockBelow?: boolean;
-}
-
-/**
- * How long the Previous asks overlay takes to go back down, in milliseconds.
- *
- * Kept in step with the drawer's exit animation in the stylesheet by hand,
- * because the animation is CSS and the unmount is React and one of them has to
- * wait for the other. Erring short is the safe direction: an overlay that
- * vanishes a frame early is invisible, while one that lingers is a page that
- * feels stuck.
- */
-const EXIT_MS = 200;
-
-/**
- * Below this the Previous asks overlay stops being a panel over the chat and
- * becomes a screen, the way every other overlay in the app does on a phone:
- * full bleed, square, over the shell bar rather than beside it. There is no
- * bookmarks rail at this width to be careful of, and a list that insets itself
- * from edges the window has no room to spare buys nothing on a 390px screen.
- *
- * Must match the media query of the same width in the stylesheet — the layout
- * is CSS and the portal below is not, and they have to change together.
- */
-const FULLSCREEN = '(max-width: 860px)';
-
-/**
- * A node, either where it was written or lifted out to <body>.
- *
- * Full screen means `position: fixed`, and fixed is only fixed to the window
- * while no ancestor carries a transform — which the shell's body grid does, for
- * good, because its entrance animation is filled both ways. Left in place the
- * "full screen" card would cover the body grid and scroll away with the page.
- * Inset in its own column it has no such problem and stays where it is written,
- * which keeps the rail and the bar live beside it.
- */
-function maybePortal(toBody: boolean, node: React.ReactNode) {
-  return toBody ? createPortal(node, document.body) : node;
 }
 
 /** A turn that is still arriving. Not a ResearchMessage until the server saves it. */
@@ -693,11 +656,11 @@ function SparkGlyph() {
   );
 }
 
-function MenuGlyph() {
+function BackGlyph() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="2" strokeLinecap="round" aria-hidden>
-      <path d="M4 7h16" /><path d="M4 12h16" /><path d="M4 17h16" />
+      strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M19 12H5" /><path d="M12 19l-7-7 7-7" />
     </svg>
   );
 }
@@ -864,7 +827,7 @@ function ChevronGlyph() {
 }
 
 export default function ResearchPage({
-  navigate, threadId, seed, seedRefs, references = [], folders = [], hasModel, onOpenSettings, onOpenArticle,
+  navigate, threadId, seed, seedRefs, references = [], folders = [], hasModel, modelKnown, onOpenSettings, onOpenArticle,
   onSaveSource, onSaveNote, dockBelow = false,
 }: Props) {
   const [threads, setThreads] = useState<ResearchThread[]>([]);
@@ -906,7 +869,11 @@ export default function ResearchPage({
   const [streaming, setStreaming] = useState<Streaming | null>(null);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
+  /** A question whose thread could not be created, kept so it can be sent again. */
+  const [failedAsk, setFailedAsk] = useState<{ text: string; url?: string; refs: ResearchSource[] } | null>(null);
   const [busy, setBusy] = useState(false);
+  /** A kept conversation is on its way from the server. */
+  const [opening, setOpening] = useState(false);
   const [condensing, setCondensing] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameText, setRenameText] = useState('');
@@ -921,19 +888,6 @@ export default function ResearchPage({
   /** Articles attached to the question being typed. Cleared when it is sent. */
   const [refs, setRefs] = useState<ResearchSource[]>([]);
   /**
-   * Whether the Previous asks overlay is up — the narrow-width half of the
-   * thread list.
-   *
-   * Above 900px the list is a sidebar beside the chat and this is never set.
-   * Below it the list has no column to stand in, so the header's button
-   * raises it over the chat and picking an ask puts it back down. The same
-   * line the shell draws at RAIL_NARROW: two columns of chrome above it,
-   * overlays below.
-   */
-  const [listOpen, setListOpen] = useState(false);
-  /** On its way back down. Held for EXIT_MS so the animation can be seen. */
-  const [listClosing, setListClosing] = useState(false);
-  /**
    * The sidebar's width of screen. The inverse of the shell's own RAIL_NARROW,
    * so the page's column-or-overlay decision is made once, by the same number
    * the shell draws its rail at, and the two never disagree about the width.
@@ -946,7 +900,6 @@ export default function ResearchPage({
    * chip is the index, and it was always the whole of it on a phone.
    */
   const roomy = useMediaQuery('(min-width: 1240px)');
-  const fullscreen = useMediaQuery(FULLSCREEN);
   // What the last answer cost, in dollars. Null when the model has no known
   // price — a self-hosted endpoint, or one Newt doesn't have in its catalogue.
   const [lastCost, setLastCost] = useState<number | null>(null);
@@ -954,6 +907,15 @@ export default function ResearchPage({
   // The live stream's cancel function. Held in a ref rather than state because
   // nothing renders from it and replacing it must not schedule a render.
   const cancelRef = useRef<(() => void) | null>(null);
+  /**
+   * Which conversation the page is currently about, as a count.
+   *
+   * Opening a thread, starting one and leaving one each wait on the network, and
+   * the reader does not. Every one of them takes a number on the way out and
+   * checks it on the way back, so an answer to a question the page has moved on
+   * from is dropped rather than shown.
+   */
+  const visitRef = useRef(0);
   /** The scroller, and the box inside it whose height is the content's. */
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const scrollInnerRef = useRef<HTMLDivElement | null>(null);
@@ -965,6 +927,7 @@ export default function ResearchPage({
    * deliberately looking at an older answer.
    */
   const stickRef = useRef(true);
+  const homeRef = useRef(false);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   /**
    * The seed already acted on, as a string, rather than a "have I seeded yet"
@@ -995,64 +958,6 @@ export default function ResearchPage({
   // its transcript fetched first — the dialog exists to show you what you are
   // about to publish, and it has nothing to show until then. Declared after the
   // reset above so that on the commit where both fire, this one wins.
-  // ── Raising and lowering the Previous asks overlay ────────────────────────
-
-  /**
-   * The pending unmount, while the overlay plays its exit.
-   *
-   * A ref rather than state because nothing renders from it: it exists so that
-   * the overlay can be raised again while it is on its way down, which is what
-   * happens whenever somebody taps the button twice in a row.
-   */
-  const exitTimer = useRef<number | null>(null);
-
-  const raiseList = useCallback(() => {
-    if (exitTimer.current !== null) {
-      window.clearTimeout(exitTimer.current);
-      exitTimer.current = null;
-    }
-    setListClosing(false);
-    setListOpen(true);
-  }, []);
-
-  /**
-   * Put the overlay down.
-   *
-   * The chat it was covering never moved — picking an ask or tapping off it
-   * changes nothing but the list — so there is nothing to restore underneath.
-   * The unmount waits for the exit animation for the same reason the old
-   * sheet's did: unmounting first and animating nothing is what "it just
-   * disappears" looks like.
-   */
-  const closeList = useCallback(() => {
-    if (exitTimer.current !== null) return;
-    setListClosing(true);
-    exitTimer.current = window.setTimeout(() => {
-      exitTimer.current = null;
-      setListClosing(false);
-      setListOpen(false);
-    }, EXIT_MS);
-  }, []);
-
-  // A page that goes away mid-exit must not come back to set state on itself.
-  useEffect(() => () => {
-    if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
-  }, []);
-
-  // Growing past the breakpoint brings the sidebar with it, and an overlay
-  // raised below the line would be a list standing in for a list that is now
-  // on screen beside the chat.
-  useEffect(() => {
-    if (wide && listOpen) {
-      if (exitTimer.current !== null) {
-        window.clearTimeout(exitTimer.current);
-        exitTimer.current = null;
-      }
-      setListClosing(false);
-      setListOpen(false);
-    }
-  }, [wide, listOpen]);
-
   // ── References ────────────────────────────────────────────────────────────
 
   /**
@@ -1254,25 +1159,28 @@ export default function ResearchPage({
     // Whatever was streaming belonged to the thread being left.
     cancelRef.current?.();
     cancelRef.current = null;
+    const visit = ++visitRef.current;
     setStreaming(null);
     setActiveId(id);
+    setMessages([]);
+    setOpening(true);
+    setBusy(false);
+    setFailedAsk(null);
     setLastCost(null);
     setError(null);
-    // The overlay, if it is what the pick came from, goes down behind the
-    // conversation that opened — the chat is already showing it.
-    closeList();
     // Keeps the address bar honest about which thread is open, so reloading or
     // sharing gets you this one. `navigate` no-ops when the URL already matches,
     // which is the case when this ran *because* of the URL changing.
     navigate(askPathFor(id));
     try {
       const { messages: msgs } = await getThread(id);
-      setMessages(msgs);
+      if (visitRef.current === visit) setMessages(msgs);
     } catch {
-      setError('Could not open that thread.');
-      setMessages([]);
+      if (visitRef.current === visit) setError('Could not open that conversation.');
+    } finally {
+      if (visitRef.current === visit) setOpening(false);
     }
-  }, [navigate, closeList]);
+  }, [navigate]);
 
   useEffect(() => {
     if (threadId && threadId !== activeId) openThread(threadId);
@@ -1280,6 +1188,18 @@ export default function ResearchPage({
     // changing, not to the page opening a thread of its own accord.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [threadId, openThread]);
+
+  // The other direction: the address was a conversation and is now plain /ask -
+  // Back, or Ask pressed in the rail or the tab bar. The page is still mounted,
+  // so nothing but this puts the conversation away. A seed or a /reference on the
+  // address has plans of its own for what is open.
+  const lastThreadId = useRef(threadId);
+  useEffect(() => {
+    const was = lastThreadId.current;
+    lastThreadId.current = threadId;
+    if (was && !threadId && activeId && !seed && !seedRefs?.length) resetThread();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threadId]);
 
   // ── Asking ────────────────────────────────────────────────────────────────
 
@@ -1367,7 +1287,10 @@ export default function ResearchPage({
       // silently land.
       setActiveId(null);
     }
+    const visit = fresh || !activeId ? ++visitRef.current : visitRef.current;
+    const current = () => mountedRef.current && visitRef.current === visit;
     setError(null);
+    setFailedAsk(null);
     setBusy(true);
     const refUrls = attached.map(r => r.url);
 
@@ -1382,27 +1305,38 @@ export default function ResearchPage({
     // next question to inherit silently.
     const clearRefs = () => { if (refUrls.length > 0) setRefs([]); };
 
+    // Show the question immediately with a placeholder id. The server sends the
+    // real one back on `meta`, but nothing here needs it — the message is
+    // replaced wholesale when the thread reloads.
+    const pending: ResearchMessage = {
+      id: `pending-${Date.now()}`,
+      role: 'user',
+      body: text,
+      suggestions: [],
+      // Shown straight away as the chips under the question, then corrected by
+      // the server's `meta` if any of them didn't resolve.
+      sources: attached,
+      createdAt: new Date().toISOString(),
+    };
+
     try {
       if (activeId && !fresh) {
-        // Show the question immediately with a placeholder id. The server sends
-        // the real one back on `meta`, but nothing here needs it — the message
-        // is replaced wholesale when the thread reloads.
-        setMessages(prev => [...prev, {
-          id: `pending-${Date.now()}`,
-          role: 'user',
-          body: text,
-          suggestions: [],
-          // Shown straight away as the chips under the question, then corrected
-          // by the server's `meta` if any of them didn't resolve.
-          sources: attached,
-          createdAt: new Date().toISOString(),
-        }]);
+        setMessages(prev => [...prev, pending]);
         clearDraftIfSent();
         clearRefs();
         runReply(activeId, text, refUrls);
       } else {
+        // On screen before the thread exists: creating one can take seconds on a
+        // phone, and until it lands the page would otherwise be an empty Ask that
+        // looks as if the press had missed.
+        setMessages([pending]);
         const { thread, messages: msgs } = await startThread(text, url, refUrls);
+        if (!mountedRef.current) return;
         setThreads(prev => [thread, ...prev]);
+        // The reader has gone somewhere else since asking. The conversation is
+        // kept and in the list; what it must not do is take the page - or, from
+        // an Ask that is no longer on screen, the address bar - back from them.
+        if (!current()) return;
         setActiveId(thread.id);
         setMessages(msgs);
         clearDraftIfSent();
@@ -1422,9 +1356,15 @@ export default function ResearchPage({
         runReply(thread.id);
       }
     } catch (err) {
+      if (!current()) return;
       setError(apiErrorText(err, 'Could not start that.'));
+      setMessages([]);
+      setFailedAsk({ text, url, refs: attached });
+      // The retry is on the page now, so the address stops carrying the ask -
+      // which is also what brings the phone's tab bar back.
+      navigate(askPathFor(), true);
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
     }
   }, [activeId, busy, streaming, runReply, navigate]);
 
@@ -1496,10 +1436,23 @@ export default function ResearchPage({
   // the newt button's Ask field. Keyed on the seed rather than on the mount —
   // see `seededRef`.
   useEffect(() => {
-    if (!seed || !hasModel) return;
+    // Spent, and gone from the address: the same article's Ask, pressed again
+    // later, is a new press and has to be heard.
+    if (!seed) { seededRef.current = null; return; }
+    if (!hasModel) return;
     const key = `${seedKey}\n${seedRefsKey}`;
     if (seededRef.current === key) return;
     seededRef.current = key;
+    // Ask on the article this conversation is already about, pressed in the
+    // reader the conversation opened. That is "back to the conversation", not a
+    // second one asking the same canned question.
+    if (seed.generated && seed.url && active
+      && canonicalArticleKey(active.sourceUrl) === canonicalArticleKey(seed.url)) {
+      // The reader's history entry sat on top of this conversation's and became
+      // this address, so the conversation is one step back - not another entry.
+      window.history.back();
+      return;
+    }
     // Articles arriving alongside a question belong *to* that question, so they
     // are resolved before it goes rather than in parallel with it. The effect
     // below would otherwise be racing this one to attach them, and losing: it
@@ -1579,7 +1532,7 @@ export default function ResearchPage({
     // 48px of slack: a scroller is rarely at exactly its end, and a pixel of
     // drift must not be read as "gone back to look at something".
     const onScroll = () => {
-      stickRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
+      stickRef.current = !homeRef.current && box.scrollHeight - box.scrollTop - box.clientHeight < 48;
     };
     box.addEventListener('scroll', onScroll, { passive: true });
     const ro = new ResizeObserver(() => {
@@ -1596,8 +1549,14 @@ export default function ResearchPage({
   }, []);
 
   // A conversation just opened is one you want the end of, whatever you were
-  // doing in the last one.
-  useEffect(() => { stickRef.current = true; }, [activeId]);
+  // doing in the last one. Ask's home is a page like any other, read from its
+  // top - following the newest thing there opened it on the oldest chat.
+  const atHome = !activeId && !threadId && messages.length === 0 && !streaming;
+  useEffect(() => {
+    homeRef.current = atHome;
+    stickRef.current = !atHome;
+    if (atHome && scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [activeId, atHome]);
 
 
   // Stop the upstream call if the page goes away mid-answer.
@@ -1610,7 +1569,8 @@ export default function ResearchPage({
    * and starting a new one are the same clearing-up, and neither has a layer
    * to raise or put down any more — the chat is the page.
    */
-  function clearThread() {
+  function resetThread() {
+    visitRef.current++;
     cancelRef.current?.();
     cancelRef.current = null;
     setStreaming(null);
@@ -1620,6 +1580,13 @@ export default function ResearchPage({
     setRefs([]);
     setLastCost(null);
     setError(null);
+    setFailedAsk(null);
+    setBusy(false);
+    setOpening(false);
+  }
+
+  function clearThread() {
+    resetThread();
     // Back to the bare /explore, dropping both the old thread's id and any
     // spent `?q=`. Without this a reload would reopen the thread just left.
     navigate(askPathFor());
@@ -1632,23 +1599,6 @@ export default function ResearchPage({
     setTimeout(() => inputRef.current?.focus(), 0);
   }
 
-
-  /**
-   * Escape puts the Previous asks overlay down.
-   *
-   * Escape is claimed by the innermost thing that has a use for it, in this
-   * order: a half-typed /reference (handled on the textarea, which sees the key
-   * first), then the share dialog (its own listener), then this. So the guard
-   * is only about the dialog — without it one press would close both.
-   */
-  useEffect(() => {
-    if (!listOpen) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !sharing) closeList();
-    }
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [listOpen, sharing, closeList]);
 
   async function commitRename(id: string) {
     const title = renameText.trim();
@@ -1820,6 +1770,10 @@ export default function ResearchPage({
 
   // ── No model connected ────────────────────────────────────────────────────
 
+  // Not known yet is not "no": a reload of a conversation used to open on the
+  // connect-a-model page for as long as the question took to answer.
+  if (!modelKnown) return <div className={styles.wrap} />;
+
   if (!hasModel) {
     return (
       <div className={styles.wrap}>
@@ -1844,14 +1798,14 @@ export default function ResearchPage({
    *   in the window with the composer under it - the board's first screen.
    * - The narrow home (`mobileHome`): "Ask", the two starters, the brief and the
    *   recent chats, with the composer docked at the foot. Below 900px there is
-   *   no chats column, and a list one drawer deep is too deep for the thing
+   *   no chats column, and a list behind a button is too deep for the thing
    *   people come back to.
    * - A conversation: its title in the header, the transcript, the dock.
    */
   // Keyed on the ids, not on `active`: a deep link's thread is in the URL a
   // render before the list that names it has loaded, and reading `active`
   // flashed the blank page - hero and all - over a conversation on its way in.
-  const blankPage = !activeId && !threadId && messages.length === 0 && !streaming;
+  const blankPage = atHome;
   const mobileHome = !wide && blankPage;
   const desktopNew = wide && blankPage;
   const headingText = active ? active.title : 'Something new';
@@ -1867,9 +1821,8 @@ export default function ResearchPage({
   /**
    * The kept conversations, as rows.
    *
-   * One list, three places it can stand: the chats column beside the chat, the
-   * drawer over it below the breakpoint, and the narrow home under the
-   * starters. The same rows everywhere, so there is one implementation of what
+   * One list, two places it can stand: the chats column beside the chat, and the
+   * narrow home under the starters. The same rows everywhere, so there is one implementation of what
    * a row means. `home` is the narrow home's cut of it: the brief has its own
    * card above, so the scheduled group steps aside, and each row ends in the
    * chevron of a list you tap into.
@@ -2322,11 +2275,14 @@ export default function ResearchPage({
           </header>
         ) : !desktopNew && (
           <header className={styles.head}>
-            {/* The list's way in below the breakpoint, where the chats column
-                has no room to stand. Above it this button does not exist. */}
+            {/* The way out, below the breakpoint. A conversation stands the
+                phone's tab bar down, so without this there was nothing on the
+                screen that left it. It goes to Ask's home, which has the tab bar
+                and every other chat - the drawer of chats that used to be here
+                was the same list with no way past it. */}
             {!wide && (
-              <button type="button" className={styles.iconBtn} onClick={raiseList} aria-haspopup="dialog" aria-label="Chats" title="Chats">
-                <MenuGlyph />
+              <button type="button" className={styles.backBtn} onClick={clearThread} aria-label="Back to all chats" title="All chats">
+                <BackGlyph />
               </button>
             )}
             {/* The title, as the way back into the article a thread started
@@ -2372,7 +2328,21 @@ export default function ResearchPage({
           </header>
         )}
 
-        {error && <div className={styles.error}>{error}</div>}
+        {error && (
+          <div className={styles.error} role="alert">
+            {error}
+            {failedAsk && (
+              <button
+                type="button"
+                className={styles.retryBtn}
+                onClick={() => ask(failedAsk.text, { url: failedAsk.url, refs: failedAsk.refs, fresh: true })}
+              >
+                <RetryGlyph />
+                Try again
+              </button>
+            )}
+          </div>
+        )}
 
         <div className={styles.transcript} ref={scrollRef}>
           <div className={`${styles.transcriptInner} ${desktopNew ? styles.transcriptHero : ''}`} ref={scrollInnerRef}>
@@ -2513,6 +2483,20 @@ export default function ResearchPage({
                 )}
               </article>
             ))}
+
+            {opening && <p className={styles.thinking} role="status">Opening…</p>}
+
+            {/* The question is asked and its thread is still being made. */}
+            {busy && !streaming && lastMessage?.role === 'user' && (
+              <p className={styles.thinking} role="status">
+                <span className={styles.dots} aria-hidden>
+                  <span className={styles.dot} />
+                  <span className={styles.dot} />
+                  <span className={styles.dot} />
+                </span>
+                Thinking…
+              </p>
+            )}
 
             {awaitingAnswer && !streaming && (
               <div className={styles.retryRow}>
@@ -2679,33 +2663,6 @@ export default function ResearchPage({
         </aside>
       )}
 
-      {/* ── Chats, over the conversation ──
-          The narrow widths' list: raised by the header's button, put down by
-          picking a chat, tapping off it, or Escape. Below FULLSCREEN it goes
-          to <body> like every other overlay in the app, because fixed is only
-          fixed to the window while no ancestor carries a transform — and the
-          shell's body grid does. */}
-      {!wide && listOpen && maybePortal(fullscreen, (
-        <div
-          className={`${styles.drawerLayer} ${listClosing ? styles.drawerClosing : ''}`}
-          /* mousedown rather than click: a selection that starts inside the
-             list and ends outside it is a drag, not a dismissal, and
-             `click` fires on the backdrop for exactly that gesture. */
-          onMouseDown={e => { if (e.target === e.currentTarget) closeList(); }}
-        >
-          <div className={styles.drawer} role="dialog" aria-modal="true" aria-label="Chats">
-            <header className={styles.drawerHead}>
-              <h2 className={styles.drawerTitle}>Chats</h2>
-              <button type="button" className={styles.chatNewBtn} onClick={() => { closeList(); newThread(); }} aria-label="New chat" title="New chat">
-                <PlusGlyph />
-              </button>
-              <CloseButton onClick={closeList} label="Close" />
-            </header>
-            {renderThreadList()}
-          </div>
-        </div>
-      ))}
-
       {/* The share dialog keeps a portal to <body>, and the reason is not taste.
           `position: fixed` is only fixed to the window while no ancestor has a
           transform — and the shell's body grid animates in with one, which
@@ -2721,6 +2678,7 @@ export default function ResearchPage({
           title={active.title}
           visibility={active.visibility}
           messages={messages}
+          hasArticle={Boolean(active.sourceUrl)}
           onChanged={v => {
             // Patch both copies: the list reads it, the chat header reads
             // the active thread, and they must not disagree about whether

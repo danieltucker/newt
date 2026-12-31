@@ -116,9 +116,9 @@
 .glyph {
   display: grid;
   place-items: center;
-  width: 1em;
-  height: 1em;
-  font-size: 24px;
+  width: 1.5em;
+  height: 1.5em;
+  font-size: 22px;
   pointer-events: none;
   user-select: none;
 }
@@ -133,15 +133,9 @@
     transform 0.28s cubic-bezier(0.34, 1.42, 0.5, 1);
 }
 
-.letter {
-  font-family: 'Fraunces', Georgia, serif;
-  font-size: 1em;
-  font-weight: 700;
-  line-height: 1;
-  /* Flat fern. The rebrand took the tri-colour gradient text with it - one
-     calm mark colour beats three shouting ones, and --mark flips with the
-     theme the same way every other brand surface does. */
-  color: var(--mark);
+.mark {
+  width: 1.5em;
+  height: 1.5em;
 }
 
 .cross {
@@ -152,7 +146,7 @@
   transform: rotate(-90deg) scale(0.5);
 }
 
-.glyphOpen .letter {
+.glyphOpen .mark {
   opacity: 0;
   /* The opposite direction to the cross: the two counter-rotate, which is what
      sells it as one mark turning rather than two glyphs swapping. */
@@ -550,8 +544,8 @@
     height: 52px;
   }
 
-  /* On .glyph, not .letter: both glyphs are sized in em off it. */
-  .glyph { font-size: 27px; }
+  /* On .glyph, not .mark: both glyphs are sized in em off it. */
+  .glyph { font-size: 25px; }
 
   /* 44px is the thumb target the rest of the app holds itself to; the menu is
      wider to match, so four of them don't read as a cramped strip. */
@@ -575,7 +569,7 @@
   /* The mark still becomes a cross - that is information, not decoration - it
      just stops spinning to get there. */
   .glyph > * { transition: opacity 0.12s ease; transform: none; }
-  .glyphOpen .letter { transform: none; }
+  .glyphOpen .mark { transform: none; }
   .glyphOpen .cross { transform: none; }
 
   .askClosing, .menuClosing {

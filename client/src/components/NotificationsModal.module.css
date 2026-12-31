@@ -27,12 +27,46 @@
 .head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 10px;
   padding: 20px 22px 12px;
   border-bottom: 1px solid var(--border);
 }
 
+.clearBtn {
+  min-height: var(--ctl-h);
+  padding: 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.clearBtn:hover { color: var(--text); border-color: color-mix(in oklab, var(--text) 30%, transparent); }
+
+.clearError { padding: 10px 22px 0; font-size: 12.5px; color: var(--danger); }
+
+/* Always drawn, not only on hover: nothing hovers on a phone, and a panel whose
+   rows look permanent is the thing this fixes. */
+.rowClear {
+  flex: none;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: var(--ctl-h);
+  height: var(--ctl-h);
+  border: none;
+  border-radius: var(--ctl-r);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.rowClear:hover { color: var(--text); background: var(--chip-bg); }
+
 .title {
+  margin-right: auto;
   font-family: 'Fraunces', Georgia, serif;
   font-size: 20px;
   font-weight: 600;

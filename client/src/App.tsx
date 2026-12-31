@@ -48,6 +48,7 @@ import { isSourcePath } from './utils/sourcePath';
 import { isSearchPath, parseSearchQuery, parseSearchFilter } from './utils/searchUrl';
 import { isAdminPath, parseAdminTab, parseAdminReportId } from './utils/adminUrl';
 import { track } from './utils/analytics';
+import { prefersReducedMotion } from './utils/appearance';
 
 // The outside page that sent this visitor, sent with the first page view only.
 // Every later view in the tab came from this app, and document.referrer would
@@ -80,7 +81,7 @@ function getInitialSetting(): ThemeSetting {
 // property. Keep in step with styles/tokens.css (and with the pre-hydration
 // copies in index.html).
 const THEME_COLOR: Record<ResolvedTheme, string> = {
-  dark: '#0F1411',
+  dark: '#0B0D17',
   light: '#F6F5EE',
 };
 
@@ -149,6 +150,12 @@ export default function App() {
     const q = beforeHash.indexOf('?');
     const toPath = q === -1 ? beforeHash : beforeHash.slice(0, q);
     const toSearch = q === -1 ? '' : beforeHash.slice(q);
+    // Home while already home: there is nowhere to go, so the press means the
+    // top of the page. Every door to Today comes through here - the wordmark,
+    // the rail, the phone's tab bar - which is why it is answered once.
+    if (!replace && to === '/' && window.location.pathname === '/' && !window.location.search) {
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    }
     if (replace) {
       window.history.replaceState({}, '', to);
     } else if (

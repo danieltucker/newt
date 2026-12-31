@@ -12,6 +12,7 @@ import SplitMenuButton, { MenuItem } from './SplitMenuButton';
 import PersonaCommentControl from './PersonaCommentControl';
 import { opensUp, visibleBand } from '../utils/menuSide';
 import { copyShareLink, COPIED_OK } from '../utils/shareLink';
+import { mountYouTubePlayers } from '../utils/youtube';
 import styles from './CommentsPanel.module.css';
 
 // The comment thread, always open. It lives at the foot of the article reader
@@ -775,6 +776,7 @@ function CommentItem({
               is no /reference command here, but the allowlist permits the
               markup, so the themed skin has to be on. */}
           <div
+            ref={el => { if (el) mountYouTubePlayers(el); }}
             className={`${styles.body} note-embed-read`}
             onClick={openImageAt}
             dangerouslySetInnerHTML={{ __html: node.body }}

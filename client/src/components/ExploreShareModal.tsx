@@ -2,51 +2,39 @@ import { useEffect, useMemo, useState } from 'react';
 import styles from './ExploreShareModal.module.css';
 import { CommentVisibility } from '../types';
 import { ResearchMessage, setThreadVisibility, apiErrorText } from '../services/llm';
-import { VIS_ORDER, VIS_META } from './VisibilityMeta';
 import { sharedExplorePathFor } from '../utils/exploreShareUrl';
 import CloseButton from './CloseButton';
 
-// Sharing an explore thread.
+// Sharing an Ask conversation: its link, and one switch that makes it public.
 //
-// This is a dialog rather than a menu item, and the reason is the whole design:
-// **an explore transcript is not only what you typed.** The server feeds the
-// model your own comments on the article - including the `private` tier, which
-// this app calls a Personal Note - and, when the article's text can't be found,
-// your reading-list notes. The model quotes that material back as a matter of
-// course. A thread can therefore contain writing you never meant anyone to see
-// and have long forgotten was in scope.
+// It was a transcript to read through and three audiences to choose between,
+// with a button to commit the choice, and people could not find the link in it.
+// The reason for all that is real - an answer can quote your private comments
+// and notes back at you, so a conversation may hold writing you forgot was in
+// scope - and it is one sentence now, next to the switch it is about, with the
+// messages themselves a press away for anyone who wants to check.
 //
-// So the control is not a switch. It is a preview of every turn that is about
-// to become visible, with the tiers underneath it. Flipping a toggle labelled
-// "Public" would have been one click to publish a private note, and no amount
-// of warning copy makes that an acceptable way to ask.
+// Turning the switch on is the publishing, at once, and off takes it back at
+// once. Nothing is published by opening this or by pressing Ask's Share button.
 //
-// The wording of the tiers themselves comes from VisibilityMeta, the same
-// source the comment and post composers read, so the three tiers cannot come to
-// mean different things in different corners of the app.
+// The Friends tier is not offered here any more. A thread that already has it
+// keeps it, and says so, until its owner changes it.
 
 interface Props {
   threadId: string;
   title: string;
   visibility: CommentVisibility;
   messages: ResearchMessage[];
+  /** Whether it started from an article, whose page lists its public asks. */
+  hasArticle: boolean;
   /** Told the new tier once it has been saved, so the page can update. */
   onChanged: (v: CommentVisibility) => void;
   onClose: () => void;
 }
 
-// Explore threads are published writing rather than notes, so they read the way
-// posts do: 'private' is not a "personal note" here, it is simply unshared.
-const TIER_COPY: Record<CommentVisibility, { label: string; hint: string }> = {
-  public:  { label: 'Anyone',  hint: 'Readable by anyone with the link, signed in or not, and listed on the article' },
-  friends: { label: 'Friends', hint: 'Only your accepted friends, and listed on the article for them' },
-  private: { label: 'Just me', hint: 'Nobody else can open it and it is listed nowhere' },
-};
-
 export default function ExploreShareModal({
-  threadId, title, visibility, messages, onChanged, onClose,
+  threadId, title, visibility, messages, hasArticle, onChanged, onClose,
 }: Props) {
-  const [choice, setChoice] = useState<CommentVisibility>(visibility);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
@@ -58,24 +46,23 @@ export default function ExploreShareModal({
   }, [onClose]);
 
   const shareHref = `${window.location.origin}${sharedExplorePathFor(threadId)}`;
-  const shared = visibility !== 'private';
+  const isPublic = visibility === 'public';
+  const isShared = visibility !== 'private';
 
-  // Both halves of every exchange. Deliberately not trimmed to the answers:
-  // what makes a transcript risky to publish is usually the question, and a
-  // preview that hid them would be showing the safe half.
+  // Both halves of every exchange: what is risky to publish is as often the
+  // question as the answer.
   const turns = useMemo(
     () => messages.filter(m => m.body.trim().length > 0),
     [messages],
   );
 
-  async function save() {
-    if (busy || choice === visibility) return;
+  async function setTier(next: CommentVisibility) {
+    if (busy) return;
     setBusy(true);
     setError('');
     try {
-      await setThreadVisibility(threadId, choice);
-      onChanged(choice);
-      if (choice === 'private') onClose();
+      await setThreadVisibility(threadId, next);
+      onChanged(next);
     } catch (e) {
       setError(apiErrorText(e, 'Could not change who can see this'));
     } finally {
@@ -84,9 +71,12 @@ export default function ExploreShareModal({
   }
 
   function copy() {
-    navigator.clipboard?.writeText(shareHref).then(
+    const failed = () => setError('Could not copy the link - select it and copy by hand');
+    // Absent over plain http, which is how a self-hosted Newt is often reached.
+    if (!navigator.clipboard) { failed(); return; }
+    navigator.clipboard.writeText(shareHref).then(
       () => { setCopied(true); setTimeout(() => setCopied(false), 1600); },
-      () => setError('Could not copy the link - select it and copy by hand'),
+      failed,
     );
   }
 
@@ -97,7 +87,7 @@ export default function ExploreShareModal({
         onClick={e => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label="Share this thread"
+        aria-label="Share this conversation"
       >
         <div className={styles.head}>
           <div className={styles.title}>Share “{title}”</div>
@@ -105,79 +95,69 @@ export default function ExploreShareModal({
         </div>
 
         <div className={styles.body}>
-          {/* Stated plainly and first, because it is the thing the reader
-              cannot work out for themselves. Everything else on this screen is
-              visible; this is the part that isn't. */}
-          <div className={styles.warn}>
-            <strong>Read it through before you share it.</strong> An Ask thread is answered
-            with your own material: your comments on the article - including private
-            ones - and your notes about it can be quoted back inside these answers.
-            Sharing publishes the conversation exactly as it appears below.
+          <div className={styles.linkRow}>
+            <input
+              className={`${styles.linkField} ${isShared ? '' : styles.linkOff}`}
+              readOnly
+              value={shareHref}
+              aria-label="Link to this conversation"
+              onFocus={e => e.currentTarget.select()}
+            />
+            {/* Not while it is private: that address answers nobody, its owner
+                included, and handing over a dead link is worse than none. */}
+            <button className={styles.primaryBtn} onClick={copy} disabled={!isShared}>
+              {copied ? 'Copied' : 'Copy link'}
+            </button>
           </div>
 
-          <div className={styles.previewLabel}>
-            {turns.length} message{turns.length === 1 ? '' : 's'}, all of which become visible
-          </div>
-          <div className={styles.preview}>
-            {turns.map(m => (
-              <div key={m.id} className={m.role === 'user' ? styles.turnUser : styles.turnAssistant}>
-                <div className={styles.turnWho}>{m.role === 'user' ? 'You asked' : 'Answer'}</div>
-                {/* Plain text on purpose. This is a safety review, not a
-                    reading view - rendered markdown invites skimming, and the
-                    point is to actually look at the words. */}
-                <div className={styles.turnBody}>{m.body}</div>
-              </div>
-            ))}
-            {turns.length === 0 && (
-              <div className={styles.empty}>Nothing in this thread yet.</div>
-            )}
-          </div>
+          <label className={styles.publicRow}>
+            <span className={styles.publicText}>
+              <span className={styles.publicLabel}>Public</span>
+              <span className={styles.publicHint}>
+                {isPublic
+                  ? `Anyone with the link can read it.${hasArticle ? ' It is also listed on the article.' : ''}`
+                  : visibility === 'friends'
+                    ? 'Only your friends can open the link.'
+                    : 'Only you can see this. Turn on to make the link work.'}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              className={styles.switchInput}
+              checked={isPublic}
+              disabled={busy}
+              onChange={e => setTier(e.target.checked ? 'public' : 'private')}
+            />
+            <span className={styles.switchTrack} aria-hidden><span className={styles.switchKnob} /></span>
+          </label>
 
-          <div className={styles.tiers} role="radiogroup" aria-label="Who can see this">
-            {VIS_ORDER.map(v => (
-              <button
-                key={v}
-                type="button"
-                role="radio"
-                aria-checked={choice === v}
-                className={`${styles.tier} ${choice === v ? styles.tierActive : ''}`}
-                onClick={() => setChoice(v)}
-              >
-                <span className={styles.tierIcon} aria-hidden>{VIS_META[v].icon}</span>
-                <span className={styles.tierText}>
-                  <span className={styles.tierLabel}>{TIER_COPY[v].label}</span>
-                  <span className={styles.tierHint}>{TIER_COPY[v].hint}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-
-          {error && <div className={styles.error}>{error}</div>}
-
-          {/* The link is only worth showing once there is something behind it.
-              Offering it while the thread is private would hand over an address
-              that 404s for everyone it is sent to. */}
-          {shared && (
-            <div className={styles.linkRow}>
-              <input className={styles.linkField} readOnly value={shareHref} onFocus={e => e.currentTarget.select()} />
-              <button className={styles.ghostBtn} onClick={copy}>
-                {copied ? 'Copied' : 'Copy link'}
-              </button>
-            </div>
+          {visibility === 'friends' && (
+            <button className={styles.textBtn} onClick={() => setTier('private')} disabled={busy}>
+              Stop sharing with friends
+            </button>
           )}
-        </div>
 
-        <div className={styles.foot}>
-          <button className={styles.ghostBtn} onClick={onClose}>Close</button>
-          <button
-            className={styles.primaryBtn}
-            disabled={busy || choice === visibility}
-            onClick={save}
-          >
-            {busy ? 'Saving…'
-              : choice === 'private' ? 'Make it private'
-              : shared ? 'Update' : 'Share it'}
-          </button>
+          {error && <div className={styles.error} role="alert">{error}</div>}
+
+          <p className={styles.note}>
+            Answers can quote your private notes and comments, so read it over first.
+          </p>
+          <details className={styles.details}>
+            <summary>
+              See what is shared · {turns.length} message{turns.length === 1 ? '' : 's'}
+            </summary>
+            <div className={styles.preview}>
+              {turns.map(m => (
+                <div key={m.id} className={m.role === 'user' ? styles.turnUser : styles.turnAssistant}>
+                  <div className={styles.turnWho}>{m.role === 'user' ? 'You asked' : 'Answer'}</div>
+                  {/* Plain text on purpose: this is for checking the words,
+                      and rendered markdown invites skimming. */}
+                  <div className={styles.turnBody}>{m.body}</div>
+                </div>
+              ))}
+            </div>
+          </details>
         </div>
       </div>
     </div>

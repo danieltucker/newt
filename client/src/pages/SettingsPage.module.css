@@ -554,10 +554,9 @@
 }
 
 /* The dots show each accent as it would be in the theme on screen. */
-.accentDot[data-accent-dot='fern'] { background: var(--fern-fill); }
+.accentDot[data-accent-dot='fern'] { background: var(--accent-own); }
 .accentDot[data-accent-dot='ember'] { background: var(--ember); }
 .accentDot[data-accent-dot='mono'] { background: color-mix(in oklab, var(--text) 45%, var(--bg)); }
-:global([data-accent]) .accentDot[data-accent-dot='fern'] { background: #7FB241; }
 
 /* ── Feed view ── */
 .viewCards {

@@ -13,7 +13,7 @@ README is for running your own instance.
 
 ![Newt signed in: favorite sites as tiles with unread counts and folders in the sidebar, the reading list banner, "New from your favorites", and the feed as cards below its filter bar](client/public/shots/hero.png)
 
-Current release: **v2.7.0**. [CHANGELOG.md](CHANGELOG.md) has the release notes,
+Current release: **v2.8.0**. [CHANGELOG.md](CHANGELOG.md) has the release notes,
 newest first, and is where the reasoning behind each change lives.
 
 ## Features
@@ -57,6 +57,10 @@ it, with your reading list's rail beside them on a wide screen - how much is
 saved, what is up next, what cleanup would name. The picks hold still while
 you scroll, and the view underneath never repeats them.
 
+Under the lead is a **word of the day** and what it means: the same word for
+everybody on a date, from a list that ships with the app, so it needs no model.
+Settings → Appearance turns it off.
+
 **Four views, the same on every screen**, switched from the control under the
 greeting:
 
@@ -77,9 +81,10 @@ greeting:
 Above every view: **All**, **Unread** and **Favorites**, and Mark all read,
 which marks only what the filter is showing. Every headline opens the
 publisher in a new tab; the comment glyph opens Newt's reader, where the
-conversation is. Settings → Appearance holds the theme, an accent (Fern,
-Ember or Mono), Today's view, density and text size, Show images, Dim read
-articles and Reduce motion, beside a small Today drawn the way you've chosen. Duplicates are folded, so one story that reaches you through two
+conversation is. Settings → Appearance holds the theme, an accent (the
+theme's own - Fern by day, Starlight by night - Ember or Mono), Today's view,
+density and text size, Word of the day, Show images, Dim read articles and
+Reduce motion, beside a small Today drawn the way you've chosen. Duplicates are folded, so one story that reaches you through two
 subscriptions is one card, and nothing is inserted into the page while you are
 reading it: new arrivals show up as a pill you can take or ignore.
 
@@ -90,7 +95,7 @@ Repost and Share. Share copies this instance's page for the piece,
 can read before opening, and which lands where the conversation is rather than at
 the bare source.
 
-![The feed article list with unread outlines and gold favorite bylines](client/public/shots/feeds.png)
+![Today's Mosaic view: story cards of different sizes under the All, Unread and Favorites filters](client/public/shots/feeds.png)
 
 ### Explore
 
@@ -171,7 +176,7 @@ it cannot be deleted, since deleting a shelf tips its contents into Unsorted and
 that would empty the archive in a single press. Un-saving outright lives in the
 Save menu.
 
-![The reading list open over the page in the light theme: shelf chips across the top, then a grid of saved articles with cover artwork and read times](client/public/shots/reading-light.png)
+![The reading list in the light theme: how long you have, the article up next, and the queue behind it](client/public/shots/reading-light.png)
 
 ### Search
 
@@ -236,13 +241,12 @@ in the interface at all.
   Nothing is fetched for this either; it points at what you already have.
 - **Condense into a post** turns a thread that got somewhere into a private
   draft.
-- **A thread can be shared**, on the same three tiers as comments and posts, and
-  a shared one gets an address of its own at `/e/<id>` that opens for a reader
-  with no account. It is read-only in the strong sense: the route behind it
+- **A thread can be shared.** Share is its link and one switch, Public: on, and
+  `/e/<id>` opens for a reader with no account; off, and it opens for nobody. It is read-only in the strong sense: the route behind it
   cannot call a model at all, so nobody can continue your research on your
-  credit. Sharing is a dialog that shows you every message about to become
-  visible, because a thread is answered partly with your own writing —
-  *including the private tier the interface calls a Personal note*.
+  credit. The dialog says, and can show you, that a thread is answered partly
+  with your own writing — *including the private tier the interface calls a
+  Personal note*.
 - **Explored paths.** An article page lists what has been *shared* about the
   piece: Ask threads their authors published, and posts written about it. Your own
   private threads are never listed, not even to you.
@@ -358,7 +362,8 @@ the same data out to SQL tools, which is the supported integration path.
   `/recent` is the instance's latest. Both read identically signed in or out.
 - **Safety.** Blocking is a mutual wall rather than a mute, plus reporting,
   and an admin review queue behind both.
-- **Notifications.** An in-app bell for replies, follows and friend requests.
+- **Notifications.** An in-app bell for replies, follows and friend requests,
+  cleared one at a time or all at once.
   There is no SMTP anywhere in this server.
 - **Admin panel.** Four sections — Overview, Moderation, System, AI. Overview
   answers "what needs me?" before "how big is the database?": open reports,

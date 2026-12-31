@@ -108,9 +108,12 @@ router.get('/reading-activity', async (req: AuthRequest, res: Response): Promise
 
     const rows = await prisma.readFeedItem.findMany({
       where: { userId: req.userId!, readAt: { gte: since } },
-      select: { readAt: true },
+      select: { readAt: true, item: { select: { readTime: true } } },
     });
-    const days = new Map<string, number>();
+    // `minutes` is what those articles run to, from the same estimate every card
+    // shows - not time measured, which nothing here does. An article with no
+    // estimate counts as an article and adds nothing.
+    const days = new Map<string, { count: number; minutes: number }>();
     for (const r of rows) {
       const local = new Date(r.readAt.getTime() - tzOff * 60_000);
       const key = local.toISOString().slice(0, 10);
@@ -119,10 +122,13 @@ router.get('/reading-activity', async (req: AuthRequest, res: Response): Promise
       // requested range - early or late - is not this range's business.
       if (fromKey && key < fromKey) continue;
       if (untilKey && key > untilKey) continue;
-      days.set(key, (days.get(key) ?? 0) + 1);
+      const day = days.get(key) ?? { count: 0, minutes: 0 };
+      day.count += 1;
+      day.minutes += r.item?.readTime ?? 0;
+      days.set(key, day);
     }
     const list = [...days.entries()]
-      .map(([date, count]) => ({ date, count }))
+      .map(([date, d]) => ({ date, ...d }))
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     // The total is the sum of what is being reported, not of everything the
     // lower bound caught: in range mode a stamp past the requested month's

@@ -5,7 +5,7 @@
  *
  * They are cached in localStorage as well as stored with the account, for the
  * same reason the theme is: the account's settings arrive a round trip after
- * the first paint, and a page that drew itself fern and then turned ember a
+ * the first paint, and a page that drew itself in one colour and then turned ember a
  * moment later would make the setting look like a glitch. main.tsx applies the
  * cached copy before React renders; the shell applies the account's copy when
  * it lands and refreshes the cache.
@@ -15,10 +15,18 @@ export type Accent = 'fern' | 'ember' | 'mono';
 export type TextSize = 's' | 'm' | 'l';
 
 export const ACCENTS: readonly { id: Accent; label: string }[] = [
+  // The theme's own: fern by day, starlight by night - see accentLabel. The id
+  // predates Night and stays, because it is what accounts have stored.
   { id: 'fern', label: 'Fern' },
   { id: 'ember', label: 'Ember' },
   { id: 'mono', label: 'Mono' },
 ];
+
+/** What an accent is called in the theme on screen: only the default changes. */
+export function accentLabel(accent: Accent, theme: string): string {
+  if (accent === 'fern' && theme === 'dark') return 'Starlight';
+  return ACCENTS.find(a => a.id === accent)?.label ?? 'Fern';
+}
 
 export const TEXT_SIZES: readonly { id: TextSize; label: string; name: string }[] = [
   { id: 's', label: 'S', name: 'Small' },
@@ -80,6 +88,5 @@ export function prefersReducedMotion(): boolean {
 /** The line under Settings' preview: "Light, Fern, Mosaic, Comfortable." */
 export function appearanceCaption(parts: { theme: string; accent: Accent; view: string; density: string }): string {
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-  const accent = ACCENTS.find(a => a.id === parts.accent)?.label ?? 'Fern';
-  return `${cap(parts.theme)}, ${accent}, ${cap(parts.view)}, ${cap(parts.density)}.`;
+  return `${cap(parts.theme)}, ${accentLabel(parts.accent, parts.theme)}, ${cap(parts.view)}, ${cap(parts.density)}.`;
 }

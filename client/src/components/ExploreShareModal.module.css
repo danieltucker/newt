@@ -1,13 +1,11 @@
-/* Sharing an explore. The shape follows ReportModal - the app's other "make a
-   deliberate decision about something" dialog - so the two feel like one
-   family. What is different here is the transcript preview, which is the whole
-   reason this is a dialog and not a toggle. */
+/* Sharing an Ask: the link, the switch, and what is behind them. */
 
 .backdrop {
   position: fixed;
   inset: 0;
   background: var(--overlay);
   backdrop-filter: blur(4px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -15,10 +13,8 @@
   animation: fade 0.2s ease;
 }
 
-/* Wider than ReportModal: this one has to show real prose, and a narrow column
-   makes a transcript look longer and less readable than it is. */
 .card {
-  width: 620px;
+  width: 480px;
   max-width: calc(100vw - 32px);
   max-height: min(760px, calc(100vh - 48px));
   display: flex;
@@ -56,41 +52,6 @@
   padding: 16px 20px 18px;
 }
 
-/* Not styled as an error, because nothing has gone wrong - but not a quiet
-   aside either. It carries the one fact the reader cannot see for themselves. */
-.warn {
-  padding: 12px 14px;
-  margin-bottom: 16px;
-  border: 1px solid color-mix(in oklab, var(--danger) 35%, var(--border));
-  border-radius: 12px;
-  background: color-mix(in oklab, var(--danger) 8%, transparent);
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text);
-}
-
-.previewLabel {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin-bottom: 8px;
-}
-
-/* Scrolls inside itself. A long thread must not push the tiers and the buttons
-   off the bottom of the dialog - the decision has to stay reachable while you
-   are reading the thing you are deciding about. */
-.preview {
-  max-height: 280px;
-  overflow-y: auto;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface2);
-  margin-bottom: 18px;
-}
-
 .turnUser,
 .turnAssistant {
   padding: 8px 0;
@@ -121,70 +82,9 @@
   overflow-wrap: anywhere;
 }
 
-.empty {
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.tiers {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.tier {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  width: 100%;
-  text-align: left;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
-}
-
-.tier:hover { background: var(--surface2); }
-
-.tierActive {
-  border-color: var(--accent);
-  background: color-mix(in oklab, var(--accent) 10%, transparent);
-}
-
-.tierIcon {
-  display: flex;
-  align-items: center;
-  margin-top: 2px;
-  color: var(--muted);
-}
-
-.tierActive .tierIcon { color: var(--accent); }
-
-.tierText {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.tierLabel {
-  font-size: 13.5px;
-  font-weight: 600;
-}
-
-.tierHint {
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.4;
-}
-
 .linkRow {
   display: flex;
   gap: 8px;
-  margin-top: 14px;
 }
 
 .linkField {
@@ -200,52 +100,114 @@
   font-size: 12.5px;
 }
 
+.linkOff { opacity: 0.55; }
+
+.publicRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.publicText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.publicLabel { font-size: 14.5px; font-weight: 600; color: var(--text); }
+.publicHint { font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+
+/* A native checkbox wearing a switch, the way the reader's is. */
+.switchInput { position: absolute; opacity: 0; width: 1px; height: 1px; }
+
+.switchTrack {
+  flex: none;
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  background: color-mix(in oklab, var(--text) 18%, var(--surface));
+  transition: background 0.15s ease;
+}
+
+.switchKnob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: transform 0.15s var(--ease-settle);
+}
+
+.switchInput:checked + .switchTrack { background: var(--ember); }
+.switchInput:checked + .switchTrack .switchKnob { transform: translateX(18px); }
+.switchInput:disabled + .switchTrack { opacity: 0.6; }
+.switchInput:focus-visible + .switchTrack { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.textBtn {
+  padding: 0 0 12px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.note {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.details summary {
+  padding: 8px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.preview {
+  max-height: 260px;
+  overflow-y: auto;
+  margin-top: 10px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface2);
+}
+
 .error {
   margin-top: 12px;
   font-size: 13px;
   color: var(--danger);
 }
 
-.foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 14px 20px;
-  border-top: 1px solid var(--border);
-}
-
-.primaryBtn,
-.ghostBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.primaryBtn {
+  flex: none;
   min-height: var(--ctl-h-lg);
+  min-width: 96px;
   padding: 0 16px;
+  border: none;
   border-radius: var(--ctl-r);
+  background: var(--ember);
+  color: var(--ember-ink);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
-  border: 1px solid var(--border);
 }
 
-.primaryBtn {
-  border-color: transparent;
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.primaryBtn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.ghostBtn {
-  background: transparent;
-  color: var(--muted);
-}
-
-.ghostBtn:hover { color: var(--text); }
+.primaryBtn:disabled { opacity: 0.5; cursor: default; }
 
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pop {

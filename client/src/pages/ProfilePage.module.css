@@ -847,8 +847,8 @@
 
 .primaryBtn {
   border: 1px solid transparent;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--ember);
+  color: var(--ember-ink);
   font-weight: 650;
 }
 .primaryBtn:hover { filter: brightness(1.08); }

@@ -16,10 +16,15 @@
  * calendar, and the server keys its days the same way (see routes/account).
  */
 
+import { formatDuration } from './readingTime';
+
 export interface ActivityDay {
   /** YYYY-MM-DD, the reader's local date. */
   date: string;
   count: number;
+  /** What those articles run to, by the read-time estimate. Absent from a
+      server that predates it. */
+  minutes?: number;
 }
 
 export interface ContribCell {
@@ -28,6 +33,7 @@ export interface ContribCell {
   /** The day of the month, always present - blanks are painted, not absent. */
   day: number;
   count: number;
+  minutes: number;
   /** Ramp step 0-4; 0 also covers blanks. */
   level: 0 | 1 | 2 | 3 | 4;
   /** Outside the requested range, or after today: painted, never counted. */
@@ -81,6 +87,7 @@ export function buildContribGrid(
   today: string,
 ): ContribGrid {
   const counts = new Map<string, number>();
+  const minutes = new Map<string, number>();
   let total = 0;
   let activeDays = 0;
   let peak = 0;
@@ -88,6 +95,7 @@ export function buildContribGrid(
     if (d.date < fromKey || d.date > toKey) continue;
     if (!(d.count > 0) || d.date > today) continue;
     counts.set(d.date, (counts.get(d.date) ?? 0) + d.count);
+    minutes.set(d.date, (minutes.get(d.date) ?? 0) + (d.minutes ?? 0));
     total += d.count;
     activeDays += 1;
     peak = Math.max(peak, d.count);
@@ -127,6 +135,7 @@ export function buildContribGrid(
         date: outside ? null : key,
         day: cursor.getDate(),
         count,
+        minutes: outside ? 0 : (minutes.get(key) ?? 0),
         level: outside ? 0 : levelOf(count),
         outside,
       });
@@ -145,6 +154,19 @@ export function buildContribGrid(
   }
 
   return { columns, total, activeDays, peak };
+}
+
+/**
+ * One day, in words: the date, how many articles, and what they ran to.
+ * "about", because the minutes are the read-time estimate rather than a
+ * stopwatch - and left off entirely when no article that day carried one.
+ */
+export function dayLabel(cell: Pick<ContribCell, 'date' | 'count' | 'minutes'>): { day: string; read: string } {
+  const [y, m, d] = (cell.date ?? '').split('-').map(Number);
+  const day = new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  if (cell.count === 0) return { day, read: 'Nothing read' };
+  const articles = `${cell.count} article${cell.count === 1 ? '' : 's'}`;
+  return { day, read: cell.minutes > 0 ? `${articles} · about ${formatDuration(cell.minutes)}` : articles };
 }
 
 /**

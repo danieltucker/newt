@@ -33,8 +33,8 @@ describe('GET /account/reading-activity', () => {
     const eveningUtc = new Date('2026-12-18T21:00:00Z').toISOString();
     const nightUtc = new Date('2026-12-19T02:00:00Z').toISOString();
     prismaMock.readFeedItem.findMany.mockResolvedValue([
-      { readAt: new Date(eveningUtc) },   // Dec 18 locally
-      { readAt: new Date(nightUtc) },     // Dec 18 locally too, once shifted
+      { readAt: new Date(eveningUtc), item: { readTime: 4 } },   // Dec 18 locally
+      { readAt: new Date(nightUtc), item: { readTime: null } },     // Dec 18 locally too, once shifted
       { readAt: new Date('2026-12-10T12:00:00Z') }, // Dec 10 either way
     ]);
 
@@ -44,8 +44,8 @@ describe('GET /account/reading-activity', () => {
     expect(res.status).toBe(200);
     expect(res.body.total).toBe(3);
     expect(res.body.days).toEqual([
-      { date: '2026-12-10', count: 1 },
-      { date: '2026-12-18', count: 2 },
+      { date: '2026-12-10', count: 1, minutes: 0 },
+      { date: '2026-12-18', count: 2, minutes: 4 },
     ]);
     // The window is measured against now, not hardcoded into the response.
     expect(res.body.windowDays).toBe(161);
@@ -60,11 +60,11 @@ describe('GET /account/reading-activity', () => {
       .set(auth);
     expect(bogus.status).toBe(200);
     // Unshifted: the stamp keeps its UTC day.
-    expect(bogus.body.days).toEqual([{ date: '2026-12-19', count: 1 }]);
+    expect(bogus.body.days).toEqual([{ date: '2026-12-19', count: 1, minutes: 0 }]);
 
     const absent = await request(app).get('/api/v1/account/reading-activity')
       .set(auth);
-    expect(absent.body.days).toEqual([{ date: '2026-12-19', count: 1 }]);
+    expect(absent.body.days).toEqual([{ date: '2026-12-19', count: 1, minutes: 0 }]);
   });
 
   it('answers an empty history with empty days, not an error', async () => {
@@ -93,8 +93,8 @@ describe('GET /account/reading-activity?from&to', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.days).toEqual([
-      { date: '2026-12-03', count: 1 },
-      { date: '2026-12-31', count: 1 },
+      { date: '2026-12-03', count: 1, minutes: 0 },
+      { date: '2026-12-31', count: 1, minutes: 0 },
     ]);
     // The total is what is being reported, not everything the lower bound caught.
     expect(res.body.total).toBe(2);

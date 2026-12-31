@@ -5,6 +5,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth';
 import { isSafeUrl, makeSafeAgent } from '../lib/isSafeUrl';
+import { safeFetch } from '../lib/safeFetch';
 import { publicOrigin } from '../lib/blog';
 
 const execFileAsync = promisify(execFile);
@@ -71,6 +72,10 @@ function metaContent(html: string, key: string): string | null {
   const text = decodeEntities(match[1]).replace(/\s+/g, ' ').trim();
   if (!text) return null;
   return text.length > MAX_DESCRIPTION ? `${text.slice(0, MAX_DESCRIPTION - 1).trimEnd()}…` : text;
+}
+
+function isYouTubeUrl(url: string): boolean {
+  try { return /^(www\.|m\.|music\.)?(youtube\.com|youtu\.be)$/i.test(new URL(url).hostname); } catch { return false; }
 }
 
 const router = Router();
@@ -164,6 +169,25 @@ router.get('/page-meta', requireAuth, async (req: AuthRequest, res: Response): P
   if (!url || typeof url !== 'string') { res.status(400).json({ error: 'url required' }); return; }
 
   const fullUrl = url.startsWith('http') ? url : `https://${url}`;
+
+  // YouTube answers a server with its own name and logo, whatever the video. Its
+  // oEmbed endpoint is the one that says which video it is.
+  if (isYouTubeUrl(fullUrl)) {
+    try {
+      const r = await safeFetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(fullUrl)}`, {
+        timeout: 5000, size: 50_000,
+      });
+      const video = r.ok ? await r.json() as { title?: unknown; author_name?: unknown } : null;
+      if (typeof video?.title === 'string' && video.title) {
+        res.json({
+          title: video.title.slice(0, 300),
+          image: null,
+          description: typeof video.author_name === 'string' ? video.author_name.slice(0, 200) : null,
+        });
+        return;
+      }
+    } catch { /* a private or deleted video: ask the page itself, below */ }
+  }
 
   const safeAgent = await makeSafeAgent(fullUrl);
   if (!safeAgent) {

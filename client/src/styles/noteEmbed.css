@@ -71,3 +71,65 @@
 .note-embed-read .note-embed img { margin: 0; }
 .note-embed-read .note-embed .note-embed-cover { border-radius: 0; }
 .note-embed-read .note-embed .note-embed-fav { display: inline-block; }
+
+/* ── YouTube, playing in place ──
+   Built by utils/youtube over a link or a reference card when a body is read.
+   Spans rather than blocks: it lands inside whatever paragraph the link was in.
+   The editor's own card keeps its card shape - you edit a link, not a video. */
+.yt-player {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #000;
+}
+
+/* A Short at full width would be two screens tall. */
+.yt-player[data-vertical] { width: min(320px, 100%); aspect-ratio: 9 / 16; }
+
+.yt-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: #000 center / cover no-repeat;
+  color: var(--ember-ink);
+  cursor: pointer;
+}
+
+.yt-play svg {
+  width: 64px;
+  height: 64px;
+  padding: 16px;
+  border-radius: 50%;
+  background: var(--ember);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  transition: transform 0.16s ease;
+}
+
+.yt-play:hover svg { transform: scale(1.07); }
+.yt-play:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+
+.yt-player iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.yt-caption { display: inline-block; margin-top: 6px; font-size: 0.85em; }
+
+/* The card, once the video is in it: the picture and the excerpt give way to
+   the thing they were describing, and the title is the caption. */
+.note-embed-read .note-embed.yt-card { display: block; max-width: none; overflow: hidden; }
+.note-embed-read .note-embed.yt-card .yt-player { border-radius: 0; }
+.note-embed-read .note-embed.yt-card[data-variant='link'] .yt-player { border-radius: 14px; margin-bottom: 6px; }
+.note-embed-read .note-embed.yt-card .note-embed-thumb,
+.note-embed-read .note-embed.yt-card .note-embed-cover,
+.note-embed-read .note-embed.yt-card .note-embed-desc { display: none; }
