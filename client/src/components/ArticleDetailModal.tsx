@@ -13,6 +13,8 @@ import RelatedCoverage from './RelatedCoverage';
 import CloseButton from './CloseButton';
 import { saveCountLabel } from '../utils/saveCount';
 import { savedAgo } from '../utils/savedAgo';
+import YouTubePlayer from './YouTubePlayer';
+import { youTubeVideo } from '../utils/youtube';
 import styles from './ArticleDetailModal.module.css';
 
 // The article reader. Opened from a card's comment strip, it shows the full
@@ -121,6 +123,11 @@ interface Props {
 let readerActive = false;   // our reader entry is currently on the history stack
 let readerPushed = false;   // we pushed it (vs. the page was opened *at* that URL)
 let pendingHistoryCleanup: ReturnType<typeof setTimeout> | null = null;
+
+/** Whether the current history entry is one this reader pushed over a page. */
+export function isReaderEntry(): boolean {
+  return window.history.state?.articleReader === true;
+}
 
 function domainOf(url: string): string {
   try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
@@ -237,6 +244,7 @@ export default function ArticleDetailModal({
   const heroImage = article?.imageUrl ?? imageUrl ?? null;
   const cats = article?.categories?.length ? article.categories : (categories ?? []);
   const domain = domainOf(url);
+  const video = youTubeVideo(url);
   // A shared link opens with no metadata of its own - the reader is given the
   // URL and nothing else - so when the URL isn't a stored feed item there is no
   // title to show. Falling back to the domain keeps the headline (and the link
@@ -322,7 +330,10 @@ export default function ArticleDetailModal({
                 source was "Open original" up in the toolbar, which is chrome,
                 and chrome is the part people scroll past. Both now go where
                 the toolbar button goes. */}
-            {heroImage && !heroFailed && (
+            {/* A video's page is the video. */}
+            {video ? (
+              <YouTubePlayer className={styles.heroLink} video={video} title={displayTitle} />
+            ) : heroImage && !heroFailed && (
               <a
                 className={styles.heroLink}
                 href={url}

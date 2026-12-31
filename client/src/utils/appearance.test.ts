@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   resolveAppearance, applyAppearance, cacheAppearance, readCachedAppearance,
-  appearanceCaption, prefersReducedMotion, DEFAULT_APPEARANCE,
+  appearanceCaption, prefersReducedMotion, DEFAULT_APPEARANCE, accentLabel,
 } from './appearance';
 
 function memoryStorage() {
@@ -54,5 +54,11 @@ describe('appearanceCaption', () => {
   it('reads the way the board does', () => {
     expect(appearanceCaption({ theme: 'light', accent: 'fern', view: 'mosaic', density: 'comfortable' }))
       .toBe('Light, Fern, Mosaic, Comfortable.');
+  });
+
+  it('names the default accent after the theme it is drawn in', () => {
+    expect(appearanceCaption({ theme: 'dark', accent: 'fern', view: 'paper', density: 'compact' }))
+      .toBe('Dark, Starlight, Paper, Compact.');
+    expect(accentLabel('ember', 'dark')).toBe('Ember');
   });
 });

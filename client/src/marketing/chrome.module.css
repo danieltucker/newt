@@ -11,7 +11,8 @@
 
    The logo's mark colour - fern through moss - is the site's one accent
    flourish. Individual sections may set --tint to a colour of their own; when
-   they don't, --tint falls back to the brand fern. */
+   they don't, --tint falls back to the theme's brand colour: fern by day,
+   starlight by night. */
 
 .root {
   position: relative;
@@ -22,6 +23,12 @@
   --brand-c: #3F6B14;
   --tint: var(--brand-a);
   --col: 1180px;      /* the page's one column width */
+}
+
+:global([data-theme='dark']) .root {
+  --brand-a: #F4D675;
+  --brand-b: #8E9BE8;
+  --brand-c: #6F7FD8;
 }
 
 /* ── Ambient background ──
@@ -99,6 +106,7 @@
    subject is a statement or a terminal - the page goes quiet and the type does
    the talking. Redefines the tokens so children need no special casing. ---- */
 .toneDeep {
+  --mark: #4A58B0;
   --bg: #07080D;
   --surface: #12141D;
   --surface2: #191C27;

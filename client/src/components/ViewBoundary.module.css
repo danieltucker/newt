@@ -1,0 +1,24 @@
+.failed { padding: 18vh 24px; text-align: center; }
+
+.title {
+  margin: 0;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.text { margin: 8px 0 20px; font-size: 14px; color: var(--muted); }
+
+.btn {
+  min-height: var(--ctl-h-lg);
+  padding: 0 20px;
+  border: none;
+  border-radius: var(--ctl-r);
+  background: var(--ember);
+  color: var(--ember-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}

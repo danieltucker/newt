@@ -105,11 +105,11 @@
   text-align: center;
 }
 
-/* Bellingham gets the mark's greens - the one word in the line that's also the
+/* Bellingham gets the brand's own colour - the one word in the line that's also the
    reason there's a newt on the page at all. */
 .place {
   font-weight: 600;
-  background: linear-gradient(92deg, var(--fern-fill, var(--mark)), var(--mark));
+  background: linear-gradient(92deg, var(--fern-fill), var(--accent));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

@@ -14,6 +14,7 @@ import { profilePathFor } from '../utils/profileUrl';
 import { blogPathFor } from '../utils/blogUrl';
 import { POST_VIS_META } from '../components/VisibilityMeta';
 import PostBody from '../components/PostBody';
+import { mountYouTubePlayers } from '../utils/youtube';
 import PostTags from '../components/PostTags';
 
 import FollowBlogButton from '../components/FollowBlogButton';
@@ -1131,7 +1132,7 @@ function CommentCard({ comment: c, onOpen }: {
 
       <div className={styles.commentQuote}>
         {c.title && <div className={styles.commentTitle}>{c.title}</div>}
-        <div className={`${styles.commentBody} note-embed-read`} dangerouslySetInnerHTML={{ __html: c.body }} />
+        <div ref={el => { if (el) mountYouTubePlayers(el); }} className={`${styles.commentBody} note-embed-read`} dangerouslySetInnerHTML={{ __html: c.body }} />
       </div>
 
       <div className={styles.commentFoot}>

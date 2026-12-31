@@ -42,6 +42,7 @@ export interface UserSettings {
   // nothing.
   feedShowImages?: boolean;
   feedDimRead?: boolean;
+  wordOfDay?: boolean;
   feedGroupSource?: boolean;
   readingListLayout?: 'list' | 'cards' | 'magazine';
   siteLayout?: 'list' | 'cards' | 'magazine';
@@ -149,10 +150,11 @@ const APPEARANCE_VALUES: Record<string, (v: unknown) => boolean> = {
   accent: v => v === 'fern' || v === 'ember' || v === 'mono',
   textSize: v => v === 's' || v === 'm' || v === 'l',
   reduceMotion: v => typeof v === 'boolean',
+  wordOfDay: v => typeof v === 'boolean',
 };
 
 router.patch('/', async (req: AuthRequest, res: Response): Promise<void> => {
-  const allowed = new Set(['searchEngine', 'searchNewTab', 'theme', 'consoleEnabled', 'notes', 'noteDocs', 'noteFolders', 'noteTreeOrder', 'noteSidebarWidth', 'notesRev', 'articleOpenMode', 'readingListOpenMode', 'bookmarkOpenMode', 'backgroundGradient', 'rssFeedUrls', 'rssFeedPageSize', 'rssLayout', 'feedStyle', 'feedDensity', 'feedShowImages', 'feedDimRead', 'feedGroupSource', 'readingListLayout', 'siteLayout', 'searchLayout', 'rssEnabled', 'saveArticleMode', 'markReadOnScroll', 'commentsShowPublic', 'commentsDefaultPublic', 'commentsDefaultVisibility', 'commentsSort', 'commentsAutoExpand', 'favoriteTags', 'feedOnboarded', 'aiDepth', 'aiFeedSearch', 'aiShowCost', 'accent', 'textSize', 'reduceMotion']);
+  const allowed = new Set(['searchEngine', 'searchNewTab', 'theme', 'consoleEnabled', 'notes', 'noteDocs', 'noteFolders', 'noteTreeOrder', 'noteSidebarWidth', 'notesRev', 'articleOpenMode', 'readingListOpenMode', 'bookmarkOpenMode', 'backgroundGradient', 'rssFeedUrls', 'rssFeedPageSize', 'rssLayout', 'feedStyle', 'feedDensity', 'feedShowImages', 'feedDimRead', 'wordOfDay', 'feedGroupSource', 'readingListLayout', 'siteLayout', 'searchLayout', 'rssEnabled', 'saveArticleMode', 'markReadOnScroll', 'commentsShowPublic', 'commentsDefaultPublic', 'commentsDefaultVisibility', 'commentsSort', 'commentsAutoExpand', 'favoriteTags', 'feedOnboarded', 'aiDepth', 'aiFeedSearch', 'aiShowCost', 'accent', 'textSize', 'reduceMotion']);
   const incoming = req.body as Record<string, unknown>;
 
   // Validate keys

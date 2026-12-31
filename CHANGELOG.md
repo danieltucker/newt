@@ -2,6 +2,101 @@
 
 Notable changes to Newt, newest first.
 
+## v2.8.0 - The cosmic newt, a dark mode to match, videos that play in posts, and an Ask you can leave
+
+**2026-12-31**
+
+**The newt has stars on it.** The mark is the cosmic newt now: the same animal
+in the same curl, indigo with a scatter of gold. It is everywhere the green one
+was - the wordmark, the button in the corner, Ask, the end of the feed - and the
+browser tab and home-screen icons are its tile, a dark square that carries its
+own ground. A bare indigo newt on a dark tab strip nearly vanished.
+
+**Dark mode is a night sky rather than a pond at midnight.** Navy ground, indigo
+chips, and starlight gold where fern used to be: the page you are on, unread
+dots, links. Orange is still the one thing to press. The reading graph runs
+indigo up to gold. The light theme keeps its paper and its fern, and so does
+every account's accent setting: the first choice is called Starlight in the dark
+and Fern in the light, and nobody has to pick again.
+
+**Today has a word of the day.** It sits under the lead story: the word, how to
+say it, what it means. It comes from a list that ships with Newt rather than
+from a model, because most accounts have no model and a made-up definition is
+worse than none. Everybody gets the same word on the same date, and it turns
+over at your own midnight. Settings → Appearance turns it off.
+
+**YouTube links play where they are.** A video in a post was a card with
+YouTube's logo on it, because that is what YouTube shows a server that asks. It
+is the video's own picture with a play button now, and pressing it plays the
+video in the post. That goes for a reference card and for a link on a line of
+its own, in posts and comments already written as well as new ones; a link in
+the middle of a sentence stays a link. Opening a video from your feed puts the
+player at the top of the reader. Nothing loads from YouTube except that picture
+until you press play, and then it is their no-cookie player.
+
+**The reading graph answers for each day.** Hover a square, tap it, or walk the
+grid with the arrow keys, and it says how many articles and about how long they
+ran to. The minutes are the same estimate every card carries; Newt does not time
+you. Pressing the grid used to open the year, which now has a button of its own.
+
+**Sharing an Ask is a link and a switch.** It was a transcript to read through,
+three audiences to choose between and a button to commit, with the link
+appearing afterwards. Now the link is at the top and Public is a switch beside
+it. The reason for all the ceremony was real - an answer can quote your private
+notes back at you - so that is one plain line in the dialog, with every message
+a press away. Friends-only is no longer offered; a conversation already shared
+that way stays that way until you change it.
+
+**Asking about an article no longer strands you.** This was several faults that
+met on a phone. While the conversation was being created the page showed an
+empty Ask, as though the press had missed. Going Home in that moment worked for a
+second, and then the finished request took you back to Ask. From a shared link,
+the article stayed open on top of the conversation it had started. Pressing Ask
+a second time on the same article did nothing. Back stopped at the article's
+address with the feed drawn under it. And with the tab bar standing down in a
+conversation, nothing on the screen led out. The question appears the moment it
+is asked now, an ask you have walked away from leaves you alone (it is in your
+chats), the reader closes when you press Ask, Back goes to where you were
+reading, and a back arrow leads to all your chats. A failed start keeps the
+question, with Try again.
+
+**A page that fails to load says so, instead of blanking the app.** The heavier
+pages are fetched when you open them, and a tab left open since before a release
+asks for a file that is gone. That took down everything, the way out included.
+Now it reloads itself once, and if that doesn't help, the rest of Newt stays up
+around a Reload button.
+
+**Notifications can be cleared.** Clear all, or an × on each. Friend requests
+stay, since they are waiting for an answer. Notices from the instance also show
+their text again: the server had stopped sending it, so they read "Newt" and
+nothing else.
+
+**The three stories under the lead have Save and Discuss on a phone.** They were
+hidden to save width; they sit under the headline now.
+
+**Home, pressed at home, goes to the top.** The Today tab, the sidebar row and
+the wordmark all do it.
+
+**The front page is a sample edition you can try.** Signed out, Newt opens on
+what an account is like: pick topics and the edition and the feed below it change
+as you do. Creating an account happens in a dialog in place, and the topics and
+anything you tried to save come with you. The "What is Newt?" box that opened
+over a first visit is gone. The page is rendered on the server as well, so a
+search result or a shared link has today's headlines in it, and with no theme
+chosen Newt follows your system instead of opening dark.
+
+**On the reading list, swiping left is Read later.** It took the article off the
+list, which is a lot to happen to a flick that means "not now". It leaves this
+batch and leads the next one. The card has Read later and Share as icons.
+
+**On a phone, the article reader covers the tab bar**, and a comment's menu opens
+in whichever direction there is room for it.
+
+### Upgrading a self-hosted instance
+
+No migrations and no new settings. Browsers hold on to favicons: if a tab still
+shows the green newt, reload it once with the cache bypassed.
+
 ## v2.7.0 - Explore is a page for following things, and Settings is a form with a preview
 
 **2026-12-21**

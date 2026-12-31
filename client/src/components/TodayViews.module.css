@@ -307,6 +307,41 @@
   margin-bottom: 10px;
 }
 
+.word {
+  margin-top: 16px;
+  padding: 14px 18px 15px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.wordLabel {
+  margin-bottom: 4px;
+  font-size: calc(11px * var(--today-text, 1));
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.wordName {
+  margin-right: 10px;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: calc(22px * var(--today-text, 1));
+  font-style: normal;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.wordSay { font-size: calc(12.5px * var(--today-text, 1)); color: var(--muted); }
+
+.wordMeaning {
+  margin: 4px 0 0;
+  font-size: calc(14px * var(--today-text, 1));
+  line-height: 1.5;
+  color: var(--text);
+}
+
 .hlList {
   list-style: none;
   margin: 8px 0 0;
@@ -348,8 +383,13 @@
   .greeting { font-size: calc(28px * var(--today-text, 1)); }
   .leadTitle { font-size: calc(23px * var(--today-text, 1)); }
   .leadBody { padding: 16px; }
-  .hlThumb { flex-basis: 64px; width: 64px; height: 64px; }
-  .hlRow .acts { display: none; }
+  /* The two presses go under the words: beside them they would take a third of
+     the headline's width. Pulled out by their own padding, so the glyphs line up
+     with the text above. */
+  .hlRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; padding: 14px 0 6px; }
+  .hlRow .hlThumb { grid-column: 2; grid-row: 1; width: 64px; height: 64px; }
+  .hlRow .acts { grid-column: 1; grid-row: 2; margin-left: -13px; }
+  .hlRow .iconBtn { min-width: 44px; height: 40px; }
   .btnRow { gap: 6px; }
   .btnPrimary, .btnGhost { height: 36px; padding: 0 12px; font-size: calc(13px * var(--today-text, 1)); }
 }

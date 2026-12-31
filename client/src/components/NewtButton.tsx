@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import NewtMark from './NewtMark';
 import styles from './NewtButton.module.css';
 import { EmbedData } from '../utils/noteEmbed';
 import {
@@ -606,15 +607,11 @@ export default function NewtButton({
             counter-rotated past each other - a swap you can watch reads as
             one object turning, where a straight cross-fade reads as two. */}
         <span className={`${styles.glyph} ${showX ? styles.glyphOpen : ''}`} aria-hidden>
-          <span className={styles.letter}>n</span>
+          <NewtMark className={styles.mark} />
           <svg className={styles.cross} viewBox="0 0 24 24" fill="none">
-            {/* Sized to the mark it replaces: 12 of 24 units across, which
-                lands within a pixel of the "n"'s own width. Flat fern like
-                the letter behind it - the old per-instance gradient went
-                with the rebrand. */}
             <path
               d="M6 6l12 12M18 6L6 18"
-              stroke="var(--mark)"
+              stroke="currentColor"
               strokeWidth="2.8"
               strokeLinecap="round"
             />

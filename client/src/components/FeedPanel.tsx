@@ -40,6 +40,7 @@ export interface FeedAppearance {
   density: 'comfortable' | 'compact';
   showImages: boolean;
   dimRead: boolean;
+  showWord: boolean;
   onChange: (patch: FeedAppearancePatch) => void;
 }
 
@@ -1250,6 +1251,7 @@ function FeedPanel({ subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO
       kit={kit}
       aside={welcomeAside}
       switcher={styleNode}
+      showWord={appearance.showWord}
     />
   );
 

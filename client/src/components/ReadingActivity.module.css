@@ -8,9 +8,9 @@
 }
 
 .compact {
-  /* The board's rail cells are small squares, not buttons: eight pixels is
-     the size that lets half a year live inside a 295px card. */
-  --ra-cell: 8px;
+  /* Three months of columns fit the rail's 295px card with room for this:
+     big enough to point at, now that each day answers. */
+  --ra-cell: 13px;
 }
 
 .compact .monthRow,
@@ -38,26 +38,15 @@
   color: var(--muted);
 }
 
-/* The grid, as one press: the card's whole question is "what did I read",
-   and the answer to "which months" lives one press deeper. */
-.gridButton {
-  display: block;
-  width: 100%;
-  margin-top: 10px;
-  padding: 0;
-  border: none;
-  background: none;
-  cursor: pointer;
-  text-align: left;
-}
-
 /* Half a year of week columns is wider than a narrow card: the wrapper takes
    the scroll so the grid never spills across the card's edge, and the
    scrollbar stays out of sight until a thumb asks for it. */
 .gridScroll {
+  margin-top: 10px;
   overflow-x: auto;
   scrollbar-width: none;
-  padding-bottom: 2px;
+  /* Room for the ring on the day being read, which the scroll would crop. */
+  padding: 2px;
 }
 
 .gridScroll::-webkit-scrollbar { display: none; }
@@ -79,7 +68,11 @@
 .rows {
   display: grid;
   gap: 3px;
+  width: max-content;
+  border-radius: 4px;
+  cursor: default;
 }
+.rows:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .cell {
   width: var(--ra-cell);
@@ -92,9 +85,46 @@
   background: transparent;
 }
 
+.cellOn { box-shadow: 0 0 0 1.5px var(--text); }
+
+/* What one day held. Sits just above it; the arrow would point at a square
+   smaller than the arrow, so the ring on the square does that job. */
+.tip {
+  position: fixed;
+  z-index: var(--z-detached-menu);
+  transform: translate(-50%, calc(-100% - 8px));
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--float-surface);
+  box-shadow: 0 8px 24px var(--shadow);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.tip strong { color: var(--text); font-size: 13px; font-weight: 600; }
+
+.yearBtn {
+  padding: 4px 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.yearBtn:hover { text-decoration: underline; }
+
 .legendRow {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
   margin-top: 8px;
 }
 

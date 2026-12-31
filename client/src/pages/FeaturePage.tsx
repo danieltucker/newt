@@ -118,7 +118,7 @@ export default function FeaturePage({ section, navigate, signedIn }: Props) {
       </Band>
 
       {/* ══ The other five ══ */}
-      <Band tone="air" tint="#9BCB5E">
+      <Band tone="air" tint="var(--brand-a)">
         <SectionHead centre kicker="The rest of it" title="Newt is five other things as well" />
         <SectionLinks navigate={navigate} exclude={section.slug} />
       </Band>

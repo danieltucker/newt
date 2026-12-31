@@ -817,7 +817,9 @@ async function main() {
   for (const key of ['theo', 'iris', 'sana'] as CastKey[]) {
     await prisma.user.update({
       where: { id: ids[key] },
-      data: { settings: { theme: 'dark', commentsShowPublic: true, commentsAutoExpand: true } },
+      // Onboarded: they follow nothing, and the first-run site picker would
+      // otherwise open over whatever they are looking at.
+      data: { settings: { theme: 'dark', feedOnboarded: true, commentsShowPublic: true, commentsAutoExpand: true } },
     });
   }
   console.log('Wrote notes and settings.');

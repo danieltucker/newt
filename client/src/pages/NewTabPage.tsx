@@ -28,7 +28,8 @@ import FeedManagerModal from '../components/FeedManagerModal';
 import FeedOnboarding from '../components/FeedOnboarding';
 import SaveArticleModal from '../components/SaveArticleModal';
 import NotificationsModal from '../components/NotificationsModal';
-import ArticleDetailModal from '../components/ArticleDetailModal';
+import ArticleDetailModal, { isReaderEntry } from '../components/ArticleDetailModal';
+import ViewBoundary from '../components/ViewBoundary';
 import NewtButton from '../components/NewtButton';
 import PondTabBar, { type PondTabId } from '../components/PondTabBar';
 import { READING_PATH } from '../utils/readingUrl';
@@ -76,12 +77,11 @@ const SettingsPage = lazy(() => import('./SettingsPage'));
 // CommentBar its own file first.
 const NotesConsole = lazy(() => import('../components/NotesConsole'));
 
-// Nothing, deliberately. Each of these opens over a page that is already
-// drawn, and the chunk arrives in a few tens of milliseconds on any connection
-// that just served the app - so a spinner would flash and leave, which reads as
-// a glitch. An empty fallback leaves what is on screen alone until the real
-// thing is ready to replace it.
-const FEATURE_FALLBACK = null;
+// Nothing for the first moment: the chunk usually arrives in a few tens of
+// milliseconds, and a spinner that flashes and leaves reads as a glitch. On a
+// phone with a weak signal it can take seconds, and seconds of nothing is a
+// blank page, so after a beat it says it is loading (the delay is in the CSS).
+const FEATURE_FALLBACK = <div className={styles.viewLoading} role="status">Loading…</div>;
 import { parseArticlePath } from '../utils/articleUrl';
 import { blogPathFor, blogRefOfUrl } from '../utils/blogUrl';
 import { profilePathFor } from '../utils/profileUrl';
@@ -290,8 +290,9 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     density: settings.feedDensity ?? 'comfortable',
     showImages: settings.feedShowImages !== false,
     dimRead: settings.feedDimRead !== false,
+    showWord: settings.wordOfDay !== false,
     onChange: patch => { void updateSetting(patch); },
-  }), [settings.feedStyle, settings.rssLayout, settings.feedDensity, settings.feedShowImages, settings.feedDimRead, updateSetting]);
+  }), [settings.feedStyle, settings.rssLayout, settings.feedDensity, settings.feedShowImages, settings.feedDimRead, settings.wordOfDay, updateSetting]);
   const handleReadingLayoutChange = useCallback(
     (l: 'list' | 'cards' | 'magazine') => { void updateSetting({ readingListLayout: l }); },
     [updateSetting],
@@ -447,7 +448,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // for the same folder still count as a new request.
   const [revealFolder, setRevealFolder] = useState<{ id: string; at: number } | null>(null);
   const [showNotifications, setShowNotifications] = useState(false);
-  const { unread: notifUnread, notifications, loading: notifLoading, loadList: loadNotifications, markAllRead: markNotificationsRead } = useNotifications(accessToken);
+  const { unread: notifUnread, notifications, loading: notifLoading, loadList: loadNotifications, markAllRead: markNotificationsRead, clearAll: clearNotifications, clearOne: clearNotification } = useNotifications(accessToken);
   // The thread reader: opened on a shared article link the app was
   // loaded at, or from a comment card on a profile, which also names the comment
   // to land on. It is an overlay rather than a shell view, so it carries its own
@@ -460,6 +461,24 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     const c = new URLSearchParams(window.location.search).get('c');
     return { url, commentId: c ?? undefined };
   });
+  // The address moved, and not because a reader opened over the page (that one
+  // writes its own history entry and the router never hears of it). An article's
+  // address means the article: Back onto one used to draw Today underneath it and
+  // nothing else. Anywhere else means the reader is not what was asked for, so it
+  // goes - left up, it sat on top of the page the press had just opened.
+  const routedPath = useRef(railPath);
+  useEffect(() => {
+    if (routedPath.current === railPath) return;
+    routedPath.current = railPath;
+    const url = parseArticlePath(railPath);
+    setThread(url ? { url, commentId: new URLSearchParams(window.location.search).get('c') ?? undefined } : null);
+  }, [railPath]);
+  // Closing an article the browser was sent straight to leaves Today, which is
+  // what is underneath, so the address says so.
+  const closeThread = useCallback(() => {
+    setThread(null);
+    if (parseArticlePath(railPath)) navigate('/', true);
+  }, [railPath, navigate]);
   const openThread = useCallback((url: string, commentId?: string) => setThread({ url, commentId }), []);
   // The same reader, opened from a row that already knows the article - the
   // Library's. The reader still resolves by URL; the row's own headline, source
@@ -569,8 +588,17 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // The article travels in the URL rather than in state, so the thread that
   // comes back is a page you can reload, share with yourself, or reach with the
   // back button — the same treatment the reader path gets.
+  //
+  // It takes the reader's place in the history when the reader put itself there.
+  // Pressing Ask closes the reader, so leaving its entry behind made Back stop at
+  // an article nobody had open; this way Back goes to the list it came from, and
+  // the article is pinned at the top of the conversation.
   const goAsk = useCallback(
-    (url: string, title: string) => navigate(askArticlePath(url, title)),
+    (url: string, title: string) => {
+      const overPage = isReaderEntry();
+      setThread(null);
+      navigate(askArticlePath(url, title), overPage);
+    },
     [navigate],
   );
   const openAsk = llm.hasModel ? goAsk : undefined;
@@ -1238,6 +1266,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
         <div className={styles.bodyGrid}>
         {view ? (
           <div className={styles.viewBody}>
+            <ViewBoundary resetKey={railPath}>
             {view.kind === 'profile' && (
               <ProfilePage
                 embedded
@@ -1432,6 +1461,8 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                       ? `Go deeper on “${view.seedTitle}”. What is the wider context, what is contested, and what should I read next?`
                       : 'Go deeper on this article: what is the wider context, what is contested, and what should I read next?'),
                     url: view.seedUrl ?? undefined,
+                    // Nobody typed this one: it is an article's Ask button.
+                    generated: !view.seedQuestion,
                   } : null}
                   seedRefs={view.seedRefs}
                   // The same corpus a note's /reference points at, so the
@@ -1439,6 +1470,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                   // the feed archive alongside it, on the server.
                   references={noteReferences}
                   hasModel={llm.hasModel}
+                  modelKnown={llm.loaded}
                   onOpenSettings={() => navigate(settingsPathFor('ai'))}
                   // The source card at the top of a thread opens the same reader
                   // the feed does — the article's text and its comment thread,
@@ -1454,6 +1486,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 />
               </Suspense>
             )}
+            </ViewBoundary>
           </div>
         ) : (
           <div>
@@ -1651,6 +1684,8 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           notifLoading={notifLoading}
           onLoadNotifications={loadNotifications}
           onMarkAllRead={markNotificationsRead}
+          onClearAll={clearNotifications}
+          onClearOne={clearNotification}
           onClose={() => setShowNotifications(false)}
           onViewProfile={onViewProfile}
           // Report alerts link straight to the report. Offered only to admins -
@@ -1675,7 +1710,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           snippet={thread.meta?.snippet}
           prefs={commentPrefs}
           focusCommentId={thread.commentId}
-          onClose={() => setThread(null)}
+          onClose={closeThread}
           onViewProfile={onViewProfile}
           onAsk={openAsk}
         />
@@ -1701,7 +1736,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
           seed it with no notes and a blank one made to fill the gap - and then
           fold that blank note into the real tree when the settings arrived. */}
       {showNotes && settingsLoaded && (
-        <Suspense fallback={FEATURE_FALLBACK}>
+        <Suspense fallback={null}>
           <NotesConsole
             docs={settings.noteDocs ?? []}
             folders={settings.noteFolders ?? []}

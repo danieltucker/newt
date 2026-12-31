@@ -288,18 +288,14 @@ const SHOTS = {
     await shoot(page, 'sites');
   } },
 
-  // The river, with its unread outlines and the gold favourite chips that are
-  // already in the seed. This only has to put the panel in frame.
-  //
-  // It used to open the Reading folder and scroll to a "Feed Articles" heading
-  // inside it. That heading has not existed since v1.11.0, when feeds left the
-  // bookmark folders and became one account-wide river rendered on the new tab
-  // itself — the shot had been failing into a stale file ever since. The anchor
-  // is now the panel's own control bar, which is the top of the thing being
-  // photographed and is not going to move back inside a folder.
+  // The river itself, below the welcome. The anchor is the All / Unread /
+  // Favorites toolbar, which is the top of the thing being photographed.
   feeds: { user: 'maren', async run(page) {
-    const bar = page.getByRole('button', { name: 'Manage feeds' }).first();
+    const bar = page.getByRole('button', { name: 'Mark all read' }).first();
     await bar.waitFor({ state: 'visible', timeout: 20000 });
+    // Before the scroll, not after: the lead's picture lands late and pushes
+    // everything under it down, and settle() ends at the top of the page.
+    await settle(page);
     await scrollTo(page, bar, 90);
 
     await describe(page, 'feeds');
@@ -334,17 +330,11 @@ const SHOTS = {
     await shoot(page, 'ask');
   } },
 
-  // Magazine layout. The seed floats a feature-worthy article to the top.
-  //
-  // The list is a modal since v1.12.0 — the new tab carries a launcher showing
-  // the count and the time, and the cards live behind it. So this opens it
-  // rather than scrolling to it: the shot is about the cards, and there is no
-  // longer any scroll position on the new tab that shows them.
-  reading: { user: 'maren', async run(page) {
-    await page.getByRole('button', { name: /^Open reading list/ }).click();
-    // The grid mounts with the modal; the artwork is what takes a moment.
+  // The sitting: the windows, the card up next, and the queue under it. A page
+  // of its own since v2.4.0.
+  reading: { user: 'maren', async run(page, auth) {
+    await go(page, `${BASE}/reading`, auth);
     await settle(page);
-    await page.waitForTimeout(600);
     await describe(page, 'reading');
     await shoot(page, 'reading');
   } },

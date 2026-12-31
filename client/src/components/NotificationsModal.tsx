@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import styles from './NotificationsModal.module.css';
 import { useFriends } from '../hooks/useFriends';
 import { AppNotification, PublicUser } from '../types';
-import { notifActor, notifAction, relTime } from '../utils/notifications';
+import { notifActor, notifAction, notifText, relTime } from '../utils/notifications';
 import CloseButton from './CloseButton';
 
 // The bell's panel: one column, newest first. Friend *management* (who you know,
@@ -18,6 +18,8 @@ interface Props {
   notifLoading: boolean;
   onLoadNotifications: () => void;
   onMarkAllRead: () => void;
+  onClearAll: () => Promise<void>;
+  onClearOne: (id: string) => void;
   onClose: () => void;
   onViewProfile?: (username: string) => void;
   // Open a report in the admin panel's moderation queue. Absent for anyone who
@@ -71,9 +73,10 @@ function ActorLine({ notification: n, onView }: {
 }
 
 export default function NotificationsModal({
-  accessToken, notifications, notifLoading, onLoadNotifications, onMarkAllRead, onClose, onViewProfile, onOpenReport,
+  accessToken, notifications, notifLoading, onLoadNotifications, onMarkAllRead, onClearAll, onClearOne, onClose, onViewProfile, onOpenReport,
 }: Props) {
   const { requests, load, accept, decline } = useFriends(accessToken);
+  const [clearFailed, setClearFailed] = useState(false);
 
   // Load the feed and the actionable requests on open; mark the feed seen.
   const markedRef = useRef(false);
@@ -99,8 +102,20 @@ export default function NotificationsModal({
       <div className={styles.card} onClick={e => e.stopPropagation()} role="dialog" aria-label="Notifications">
         <div className={styles.head}>
           <div className={styles.title}>Notifications</div>
+          {/* Friend requests are not cleared: they wait for an answer, and the
+              two buttons on each are how to give one. */}
+          {feed.length > 0 && (
+            <button
+              type="button"
+              className={styles.clearBtn}
+              onClick={() => { setClearFailed(false); onClearAll().catch(() => setClearFailed(true)); }}
+            >
+              Clear all
+            </button>
+          )}
           <CloseButton onClick={onClose} />
         </div>
+        {clearFailed && <div className={styles.clearError} role="alert">Those couldn't be cleared. Try again.</div>}
 
         <div className={styles.body}>
           {empty ? (
@@ -184,6 +199,17 @@ export default function NotificationsModal({
                       ) : null}
                       <div className={styles.sub}>{relTime(n.createdAt)}</div>
                     </div>
+                    <button
+                      type="button"
+                      className={styles.rowClear}
+                      onClick={() => onClearOne(n.id)}
+                      aria-label={`Clear: ${notifText(n)}`}
+                      title="Clear"
+                    >
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+                        <path d="M6 6l12 12M18 6L6 18" />
+                      </svg>
+                    </button>
                   </div>
                 );
               })}

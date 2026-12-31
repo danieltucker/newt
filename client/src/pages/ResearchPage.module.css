@@ -6,8 +6,8 @@
  * gutter. The shell gives the page the whole room under the bar for that (see
  * .contentFlush in NewTabPage.module.css).
  *
- * Below 900px - the shell's own line, RAIL_NARROW - the chats column becomes a
- * drawer the header raises, and the home lists recent chats itself. Below
+ * Below 900px - the shell's own line, RAIL_NARROW - the chats column goes, the
+ * home lists recent chats itself, and a back arrow in the header leads there. Below
  * 1240px the sources rail steps aside and each answer's "Read N articles" chip
  * is the index. The conversation is the only part that scrolls: a chat is read
  * top to bottom and typed into at its foot, and neither end should be able to
@@ -260,6 +260,7 @@
    steps aside for it. */
 @media (hover: none) {
   .convDelete { opacity: 1; }
+  .convCard { padding-right: 66px; }
   .convMark { display: none; }
 }
 
@@ -386,6 +387,20 @@
 .iconBtn:hover:not(:disabled) { color: var(--text); background: color-mix(in oklab, var(--text) 7%, transparent); }
 .iconBtn:disabled { opacity: 0.45; cursor: default; }
 .iconBtn svg { width: 16px; height: 16px; }
+
+.backBtn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.backBtn:hover { background: color-mix(in oklab, var(--text) 7%, transparent); }
 
 /* Already shared: tinted, because "can other people see this" is worth
    answering from across the page. */
@@ -598,6 +613,9 @@
   border-bottom: 1px solid var(--border);
 }
 .threadListHome .convCard:hover { background: none; }
+@media (hover: none) {
+  .threadListHome .convCard { padding-right: 66px; }
+}
 .threadListHome .convMark { top: 50%; right: 4px; transform: translateY(-50%); }
 .threadListHome .convTitle { font-size: 14px; }
 
@@ -1801,74 +1819,6 @@ button.refChipTitle:hover { color: var(--accent); }
 }
 .railSaveAll:hover { border-color: color-mix(in oklab, var(--accent) 45%, var(--border)); }
 
-/* ── Chats, over the conversation ──
-   The narrow widths' drawer: a dim over the conversation, the list standing on
-   it, in from the left edge where a list beside the thing it describes
-   belongs. Inside the page at 861-900px; below FULLSCREEN the page portals it
-   to <body> and it takes the window. The width must match FULLSCREEN. */
-.drawerLayer {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
-  display: flex;
-  background: color-mix(in oklab, var(--shadow) 45%, transparent);
-  animation: drawerDim 220ms ease-out both;
-}
-
-.drawer {
-  flex: none;
-  width: min(320px, 88vw);
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  border-right: 1px solid var(--border);
-  background: var(--bg);
-  box-shadow: 10px 0 32px color-mix(in oklab, var(--shadow) 45%, transparent);
-  animation: drawerIn 320ms var(--ease-settle) both;
-}
-
-.drawerHead {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 14px 12px 8px 18px;
-}
-
-.drawerTitle {
-  flex: 1;
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-/* In from the left, settling; the dim fades up under it. Going away is the
-   same trip reversed and faster. Kept in step with EXIT_MS in the page. */
-@keyframes drawerIn {
-  from { transform: translateX(-30px); opacity: 0; }
-  to   { transform: none; opacity: 1; }
-}
-@keyframes drawerDim {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-@keyframes drawerOut {
-  from { opacity: 1; transform: none; }
-  to   { opacity: 0; transform: translateX(-22px); }
-}
-
-.drawerClosing .drawer { animation: drawerOut 200ms ease-in both; }
-.drawerClosing { animation: drawerDim 160ms ease-in reverse both; }
-
-/* Nothing travels, but the two states still have to be told apart. */
-@media (prefers-reduced-motion: reduce) {
-  .drawerLayer { animation: drawerDim 160ms ease-out both; }
-  .drawer { animation: drawerDim 160ms ease-out both; }
-  .drawerClosing .drawer { animation: drawerDim 120ms ease-in reverse both; }
-  .drawerClosing { animation: none; }
-}
-
 /* ── No model, and errors ── */
 
 .empty {
@@ -1922,25 +1872,12 @@ button.refChipTitle:hover { color: var(--accent); }
 
 /* ── Narrow ── */
 
-/* The overlay takes the window: full bleed over the shell bar, the way every
-   other overlay in the app behaves at this width. The page portals it to
-   <body> here - a fixed layer inside the shell's body grid is fixed to the
-   grid. */
-@media (max-width: 860px) {
-  .drawerLayer {
-    position: fixed;
-    /* Over the shell bar, under the dialogs: the share sheet and the article
-       reader both open from inside a conversation. */
-    z-index: var(--z-content-overlay);
-  }
-  .drawerHead { padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
-}
-
 @media (max-width: 900px) {
   .chat { --gutter: 16px; }
   .head { padding: 6px 8px; gap: 2px; }
   .head .heading { padding-left: 4px; font-size: 16px; }
   .head .headMark { margin-left: 8px; }
+  .head .iconBtn { width: 40px; height: 40px; }
   .transcript { padding: 16px var(--gutter); }
   .transcriptInner { gap: 20px; }
   .dock {

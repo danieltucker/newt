@@ -5,6 +5,7 @@ import { faviconUrl } from '../utils/color';
 import { agoLabel, shortAge, minutesLabel } from '../utils/feedTime';
 import { mosaicColumns, mosaicCells } from '../utils/mosaicLayout';
 import { buildEdition } from '../utils/edition';
+import { wordOfDay } from '../utils/wordOfDay';
 import styles from './TodayViews.module.css';
 
 /*
@@ -178,7 +179,7 @@ export function dateEyebrow(now: Date): string {
  * rail beside it. The chips filter the whole page, not just this block; they
  * are the Favorites filter, drawn as the board drew it.
  */
-export function TodayWelcome({ name, chips, chip, onChip, lead, more, kit, aside, switcher }: {
+export function TodayWelcome({ name, chips, chip, onChip, lead, more, kit, aside, switcher, showWord }: {
   name?: string | null;
   chips: WelcomeChip[];
   chip: string | null;
@@ -189,6 +190,8 @@ export function TodayWelcome({ name, chips, chip, onChip, lead, more, kit, aside
   aside?: ReactNode;
   /** The view switcher, drawn under the greeting. */
   switcher?: ReactNode;
+  /** The word of the day, between the lead and the three under it. */
+  showWord?: boolean;
 }) {
   // Read once per mount: the greeting is when the reader arrived, not a clock.
   const [now] = useState(() => new Date());
@@ -223,6 +226,7 @@ export function TodayWelcome({ name, chips, chip, onChip, lead, more, kit, aside
 
       <div className={styles.welcomeMain}>
         {lead && <WelcomeLead a={lead} kit={kit} />}
+        {showWord && <WordOfDay now={now} />}
 
         {more.length > 0 && (
           <ul className={styles.hlList}>
@@ -245,6 +249,20 @@ export function TodayWelcome({ name, chips, chip, onChip, lead, more, kit, aside
       </div>
       {aside && <div className={styles.welcomeAside}>{aside}</div>}
     </section>
+  );
+}
+
+function WordOfDay({ now }: { now: Date }) {
+  const w = wordOfDay(now);
+  return (
+    <aside className={styles.word} aria-label="Word of the day">
+      <div className={styles.wordLabel}>Word of the day</div>
+      <div>
+        <dfn className={styles.wordName}>{w.word}</dfn>
+        <span className={styles.wordSay}>{w.say} · {w.part}</span>
+      </div>
+      <p className={styles.wordMeaning}>{w.meaning}</p>
+    </aside>
   );
 }
 

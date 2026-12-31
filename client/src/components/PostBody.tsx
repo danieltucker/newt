@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useCommentCounts } from '../hooks/useCommentCounts';
 import { applyCommentCounts, embeddedUrls, EMBED_CLASS } from '../utils/noteEmbed';
 import { GALLERY_CLASS, galleryAt, galleryImages, galleryIndexOf } from '../utils/noteGallery';
+import { mountYouTubePlayers, PLAYER_CLASS } from '../utils/youtube';
 import Lightbox, { LightboxImage } from './Lightbox';
 import styles from './PostBody.module.css';
 
@@ -40,6 +41,11 @@ export default function PostBody({ html, clamp, onExpand }: Props) {
   useEffect(() => {
     if (bodyRef.current) applyCommentCounts(bodyRef.current, counts);
   }, [counts, html]);
+
+  // A video link plays here. Before paint, so the card never flashes past first.
+  useLayoutEffect(() => {
+    if (bodyRef.current) mountYouTubePlayers(bodyRef.current);
+  }, [html]);
 
   // ── Images open full size ──────────────────────────────────────────────────
   // A post is read in a ~780px column, so any image wider than that has been
@@ -138,6 +144,7 @@ export default function PostBody({ html, clamp, onExpand }: Props) {
       // A post shorter than the cap is unaffected by it either way.
       className={`${styles.body} note-embed-read ${clamp ? styles.clamped : ''}`}
       onClick={e => {
+        if (e.target instanceof Element && e.target.closest(`.${PLAYER_CLASS}`)) return;
         if (openGalleryAt(e.target)) { e.preventDefault(); return; }
         if (!zoomable(e.target)) return;
         e.preventDefault();

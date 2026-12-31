@@ -11,6 +11,7 @@
 
 import { apiFetch } from '../services/api';
 import { EmbedData } from './noteEmbed';
+import { youTubeStill, youTubeVideo } from './youtube';
 
 export interface PageMeta {
   title: string | null;
@@ -75,13 +76,16 @@ export function hostOf(url: string): string {
  */
 export function pageEmbed(url: string, meta: PageMeta, title?: string): EmbedData {
   const host = hostOf(url);
+  const video = youTubeVideo(url);
   return {
     kind: 'page',
     href: url,
     url,
     title: (title || '').trim() || meta.title || host,
     source: host,
-    image: meta.image || undefined,
+    // YouTube shows a server its logo rather than the video, so the still is
+    // taken from the address instead of the page.
+    image: video ? youTubeStill(video.id) : meta.image || undefined,
     // Only the large card shows this, and only if the page offered one - see
     // EmbedData.description.
     description: meta.description || undefined,

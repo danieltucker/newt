@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  buildContribGrid, monthRange, activitySummaryText, MONTHS_SHORT,
+  buildContribGrid, monthRange, activitySummaryText, dayLabel, MONTHS_SHORT,
   type ActivityDay,
 } from './readingActivity';
 
@@ -118,6 +118,26 @@ describe('activitySummaryText', () => {
     expect(text).toContain('7 articles');
     expect(text).toContain('across 3 days');
     expect(text).toContain('Busiest day: 4');
+  });
+});
+
+describe('dayLabel', () => {
+  const grid = buildContribGrid([
+    { date: '2026-12-10', count: 12, minutes: 85 },
+    { date: '2026-12-11', count: 1 },
+  ], '2026-12-01', '2026-12-31', TODAY);
+  const on = (date: string) => dayLabel(grid.columns.flatMap(c => c.cells).find(c => c.date === date)!);
+
+  it('says how many and how long', () => {
+    expect(on('2026-12-10')).toEqual({ day: 'Thu, Dec 10, 2026', read: '12 articles · about 1 hour 25 min' });
+  });
+
+  it('leaves the time off when nothing that day had an estimate', () => {
+    expect(on('2026-12-11').read).toBe('1 article');
+  });
+
+  it('says so when nothing was read', () => {
+    expect(on('2026-12-12').read).toBe('Nothing read');
   });
 });
 
