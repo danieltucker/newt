@@ -1,11 +1,10 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { localToUtc, utcToLocal, formatScheduleTime } from './scheduleTime';
 
 // The conversion is only interesting away from UTC, so the suite pins a zone
 // with an offset and a daylight-saving rule of its own.
-const ORIGINAL_TZ = process.env.TZ;
-beforeAll(() => { process.env.TZ = 'America/Los_Angeles'; });
-afterAll(() => { process.env.TZ = ORIGINAL_TZ; });
+beforeAll(() => { vi.stubEnv('TZ', 'America/Los_Angeles'); });
+afterAll(() => { vi.unstubAllEnvs(); });
 
 const winter = new Date('2026-01-15T12:00:00Z');   // PST, UTC-8
 const summer = new Date('2026-07-15T12:00:00Z');   // PDT, UTC-7
