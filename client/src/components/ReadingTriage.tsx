@@ -5,6 +5,7 @@ import {
 import { createPortal } from 'react-dom';
 import type { ReadingListItem } from '../types';
 import { QUEUE_CAPACITIES, parseMinutes } from '../utils/readingQueue';
+import { READING_ORDERS, type ReadingOrderKey } from '../utils/readingOrder';
 import { capacityPhrase } from '../utils/readingSession';
 import { savedAgo } from '../utils/savedAgo';
 import { shareOrCopy } from '../utils/share';
@@ -85,6 +86,34 @@ export function TriageChips({ value, onChange }: {
           onClick={() => onChange(c.key)}
         >
           {c.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Which end of the pile the sitting starts from. Quieter than the windows above
+ * it: how long you have is asked every time, this is set once. Random answers
+ * every press, lit or not, with another shuffle.
+ */
+export function OrderSwitch({ value, onChange }: {
+  value: ReadingOrderKey;
+  onChange: (key: ReadingOrderKey) => void;
+}) {
+  return (
+    <div className={styles.order} role="group" aria-label="Which articles come first?">
+      <span className={styles.orderLabel} aria-hidden>Start with</span>
+      {READING_ORDERS.map(o => (
+        <button
+          key={o.key}
+          type="button"
+          aria-pressed={value === o.key}
+          className={`${styles.orderBtn} ${value === o.key ? styles.orderOn : ''}`}
+          title={o.key === 'random' && value === 'random' ? 'Shuffle again' : undefined}
+          onClick={() => { if (o.key === 'random' || o.key !== value) onChange(o.key); }}
+        >
+          {o.label}
         </button>
       ))}
     </div>

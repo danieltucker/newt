@@ -35,6 +35,36 @@
   font-weight: 600;
 }
 
+/* ── Which end of the pile to start from ── */
+.order {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.orderLabel { margin-right: 4px; color: var(--muted); }
+
+.orderBtn {
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 16px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.orderBtn:hover { color: var(--text); }
+
+.orderOn {
+  background: var(--chip-bg);
+  color: var(--text);
+  font-weight: 600;
+}
+
 /* ── The window's tally, and its progress once something has landed ── */
 /* The 12px under the line is the gap to the card. It lives here rather than
    on the card so the card is the first thing on its row, and the page's rail

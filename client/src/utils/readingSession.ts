@@ -27,7 +27,7 @@ export interface ReadingSession {
   /** The chip it was packed for - '5', '15', '30' or 'all'. */
   capacity: string;
   /** The packed order, frozen when the sitting began: what was put off last
-      time, then newest-saved first. */
+      time, then the reader's chosen order (utils/readingOrder). */
   ids: readonly string[];
   /** What happened to each id so far. Absent means still waiting. */
   outcomes: Readonly<Record<string, Outcome>>;
