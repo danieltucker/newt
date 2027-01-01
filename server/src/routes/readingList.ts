@@ -4,6 +4,7 @@ import logger from '../lib/logger';
 import { requireAuth, AuthRequest } from '../middleware/auth';
 import { perUserLimiter } from '../lib/rateLimit';
 import { canonicalArticleKey, isHttpUrl } from '../lib/comments';
+import { recordArticleOpen, minutesIn } from '../lib/articleOpens';
 import { onArticleSaved } from '../lib/ai/triggers';
 
 const router = Router();
@@ -450,11 +451,9 @@ router.delete('/:id', async (req: AuthRequest, res: Response): Promise<void> => 
 //     (none, for most) - the same move as PATCH { inLibrary: true };
 //   - it is stamped opened if it never was, because an article you have marked
 //     read is not one the Pond cleanup rule should later call "never opened";
-//   - every copy of the article the feeds hold is marked read for this reader,
-//     which is what the profile's reading activity counts. The page's card says
-//     "everything you mark done counts toward the reading activity on your
-//     profile", and this is the one place that can make the sentence true -
-//     the feed's own read marks only land when a card is scrolled past.
+//   - it counts toward the reading activity on the profile, which the page's
+//     card promises (lib/articleOpens), and every copy of it the feeds hold
+//     stops being unread.
 //
 // Looked up by the article's canonical key, the same way the reader resolves a
 // saved URL to its stored article, so a row saved from a newsletter still
@@ -484,6 +483,7 @@ router.post('/:id/done', async (req: AuthRequest, res: Response): Promise<void> 
         skipDuplicates: true,
       });
     }
+    await recordArticleOpen(req.userId!, existing.url, minutesIn(existing.readTime));
     res.json(item);
   } catch (err) {
     logger.error(err, 'Mark reading list item done error');
@@ -500,9 +500,10 @@ router.post('/:id/opened', async (req: AuthRequest, res: Response): Promise<void
   try {
     const existing = await prisma.readingListItem.findFirst({
       where: { id: req.params.id, userId: req.userId! },
-      select: { id: true, openedAt: true },
+      select: { id: true, openedAt: true, url: true, readTime: true },
     });
     if (!existing) { res.status(404).json({ error: 'Not found' }); return; }
+    await recordArticleOpen(req.userId!, existing.url, minutesIn(existing.readTime));
     if (existing.openedAt) { res.json({ ok: true, alreadyOpened: true }); return; }
     await prisma.readingListItem.update({
       where: { id: existing.id },

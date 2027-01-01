@@ -89,3 +89,89 @@ export function mosaicCells<T extends MosaicInput>(
     return { span, art: hasArt, lead: lead && !!item.snippet };
   });
 }
+
+// ── Where each card goes ─────────────────────────────────────────────────
+
+/** One card's place: which column it starts in, and how many it covers. */
+export interface MosaicPlace {
+  id: string;
+  col: number;
+  span: number;
+}
+
+/** A settled layout: the cards in stacking order, for one number of columns. */
+export interface MosaicLayout {
+  cols: number;
+  /** The stories it was made for, in the order they were handed over. */
+  ids: readonly string[];
+  places: readonly MosaicPlace[];
+}
+
+/** Drop a card into the columns, returning the row it starts on. */
+function stack(heights: number[], col: number, span: number, rows: number): number {
+  const top = Math.max(...heights.slice(col, col + span));
+  for (let c = col; c < col + span; c++) heights[c] = top + rows;
+  return top;
+}
+
+/**
+ * Choose a column for every card that hasn't got one.
+ *
+ * A card that has been placed is never moved to another column. This used to be
+ * `grid-auto-flow: dense`, which decides afresh every time anything changes: one
+ * picture failing to load made its card shorter, and every card after it was
+ * dealt out again, so the story being read could land eight hundred pixels away.
+ * Kept in its column, a card only ever moves by what changed above it.
+ *
+ * `settled` carries on from the last layout when these stories start with the
+ * ones it was made for, which is what loading more is. Anything else - a filter,
+ * a reload, a different number of columns - starts again.
+ *
+ * Each card goes to the shortest column that fits it. A wide card can leave a
+ * gap over one of its columns; a later card from the same batch that fits is put
+ * there. Only the same batch, because a gap from an earlier page is above what
+ * the reader has reached, and a story put there would never be seen.
+ */
+export function placeMosaic(
+  cards: readonly { id: string; span: number }[],
+  cols: number,
+  rowsOf: (id: string) => number,
+  settled: MosaicLayout | null,
+): MosaicLayout {
+  const keep = settled !== null && settled.cols === cols
+    && settled.ids.length <= cards.length
+    && settled.ids.every((id, i) => cards[i].id === id);
+  const places: MosaicPlace[] = keep ? [...settled.places] : [];
+  const heights = new Array<number>(cols).fill(0);
+  for (const p of places) stack(heights, p.col, p.span, rowsOf(p.id));
+
+  const gaps: { col: number; rows: number; under: string }[] = [];
+  for (const card of cards.slice(keep ? settled.ids.length : 0)) {
+    const span = Math.min(card.span, cols);
+    const rows = rowsOf(card.id);
+    const gap = span === 1 ? gaps.find(g => g.rows >= rows) : undefined;
+    if (gap) {
+      places.splice(places.findIndex(p => p.id === gap.under), 0, { id: card.id, col: gap.col, span });
+      gap.rows -= rows;
+      continue;
+    }
+    let col = 0;
+    let best = Infinity;
+    for (let c = 0; c + span <= cols; c++) {
+      const top = Math.max(...heights.slice(c, c + span));
+      if (top < best) { best = top; col = c; }
+    }
+    for (let c = col; c < col + span; c++) {
+      if (heights[c] < best) gaps.push({ col: c, rows: best - heights[c], under: card.id });
+    }
+    stack(heights, col, span, rows);
+    places.push({ id: card.id, col, span });
+  }
+  return { cols, ids: cards.map(c => c.id), places };
+}
+
+/** The row each card starts on, from nothing but the layout and the heights. */
+export function mosaicRows(layout: MosaicLayout, rowsOf: (id: string) => number): Map<string, MosaicPlace & { row: number }> {
+  const heights = new Array<number>(layout.cols).fill(0);
+  return new Map(layout.places.map(p => [p.id, { ...p, row: stack(heights, p.col, p.span, rowsOf(p.id)) }]));
+}

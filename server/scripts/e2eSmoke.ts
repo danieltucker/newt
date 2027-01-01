@@ -167,6 +167,27 @@ async function main(): Promise<void> {
       return 'search served';
     });
 
+    await check('GET /api/v1/feeds/word (raw SQL: article bodies)', async () => {
+      const res = await fetch(base + '/api/v1/feeds/word?w=smoke', { headers: authHeader(token) });
+      if (res.status !== 200) fail(`status ${res.status}`);
+      await res.json();
+      return 'word looked up';
+    });
+
+    await check('reading activity counts an opened article once', async () => {
+      const url = base + '/api/v1/account/reading-activity';
+      for (let i = 0; i < 2; i++) {
+        const res = await fetch(url, {
+          method: 'POST', headers: { ...authHeader(token), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: 'https://e2e-smoke.example.com/opened' }),
+        });
+        if (res.status !== 200) fail(`status ${res.status}`);
+      }
+      const { total } = await (await fetch(url, { headers: authHeader(token) })).json() as { total: number };
+      if (total !== 1) fail(`expected 1, got ${total}`);
+      return 'counted once';
+    });
+
     await check('GET /api/v1/reading-list (raw SQL: article-key aggregation)', async () => {
       const res = await fetch(base + '/api/v1/reading-list', { headers: authHeader(token) });
       if (res.status !== 200) fail(`status ${res.status}`);

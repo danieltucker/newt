@@ -13,7 +13,7 @@ README is for running your own instance.
 
 ![Newt signed in: favorite sites as tiles with unread counts and folders in the sidebar, the reading list banner, "New from your favorites", and the feed as cards below its filter bar](client/public/shots/hero.png)
 
-Current release: **v2.8.0**. [CHANGELOG.md](CHANGELOG.md) has the release notes,
+Current release: **v2.8.1**. [CHANGELOG.md](CHANGELOG.md) has the release notes,
 newest first, and is where the reasoning behind each change lives.
 
 ## Features
@@ -57,9 +57,11 @@ it, with your reading list's rail beside them on a wide screen - how much is
 saved, what is up next, what cleanup would name. The picks hold still while
 you scroll, and the view underneath never repeats them.
 
-Under the lead is a **word of the day** and what it means: the same word for
-everybody on a date, from a list that ships with the app, so it needs no model.
-Settings → Appearance turns it off.
+Beside it, or under the greeting on a phone, is a **word of the day**: what it
+means, where it comes from, how it sounds, and the sentence it turned up in if
+something you follow used it this week. It is the same word for everybody on a
+date, from a list that ships with the app, so it needs no model. Save it to
+Notes, or look back through the last thirty. Settings → Appearance turns it off.
 
 **Four views, the same on every screen**, switched from the control under the
 greeting:

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styles from './SitePage.module.css';
 import { apiGet, apiErrorText } from '../services/api';
+import { recordOpen } from '../services/articleOpens';
 import { SiteOverview, SiteArticle, ReadingListItem } from '../types';
 import { faviconUrl } from '../utils/color';
 import { relTime } from '../utils/notifications';
@@ -443,7 +444,7 @@ function EntryList({ entries, layout, onOpenThread }: {
 function EntryRow({ entry, onOpenThread }: { entry: Entry; onOpenThread: (url: string) => void }) {
   return (
     <div className={`${styles.row} ${entry.unread ? styles.rowUnread : ''}`}>
-      <a className={styles.rowTitle} href={entry.href} target="_blank" rel="noopener noreferrer">
+      <a className={styles.rowTitle} href={entry.href} target="_blank" rel="noopener noreferrer" onClick={() => recordOpen(entry.href)}>
         {entry.title}
       </a>
       {entry.snippet && <p className={styles.rowSnippet}>{entry.snippet}</p>}
@@ -476,6 +477,7 @@ function EntryCard({ entry, variant, onOpenThread }: {
         <a
           className={styles.cardHero}
           href={entry.href}
+          onClick={() => recordOpen(entry.href)}
           target="_blank"
           rel="noopener noreferrer"
           tabIndex={-1}
@@ -491,7 +493,7 @@ function EntryCard({ entry, variant, onOpenThread }: {
         </a>
       )}
       <div className={styles.cardBody}>
-        <a className={styles.cardTitle} href={entry.href} target="_blank" rel="noopener noreferrer">
+        <a className={styles.cardTitle} href={entry.href} target="_blank" rel="noopener noreferrer" onClick={() => recordOpen(entry.href)}>
           {entry.title}
         </a>
         {entry.snippet && <p className={styles.cardSnippet}>{entry.snippet}</p>}

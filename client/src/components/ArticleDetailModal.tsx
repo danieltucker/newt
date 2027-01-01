@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { apiGet } from '../services/api';
+import { recordOpen } from '../services/articleOpens';
 import { CommentPrefs } from '../types';
 import { faviconUrl } from '../utils/color';
 import { articlePathFor } from '../utils/articleUrl';
@@ -181,6 +182,10 @@ export default function ArticleDetailModal({
       shareTimer.current = setTimeout(() => setShareMsg(''), holdMs);
     });
   }
+
+  // Reading it here counts as opening it. Arriving at one particular comment
+  // doesn't: that is somebody following a reply.
+  useEffect(() => { if (!focusCommentId) recordOpen(url); }, [url, focusCommentId]);
 
   // Escape closes; the page behind must not scroll while the reader is up
   useEffect(() => {

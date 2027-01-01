@@ -1,0 +1,284 @@
+/* ── The rail's card ── */
+.card {
+  padding: 16px 20px 20px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  /* The icons' own padding, so the glyphs line up with the card's edge. */
+  margin-right: -9px;
+}
+
+.label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.icons { display: flex; align-items: center; gap: 2px; }
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.iconBtn:hover { background: var(--surface2); color: var(--text); }
+.iconOn { color: var(--accent); }
+
+.cardWord {
+  display: block;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.cardWord:hover { color: var(--accent); }
+
+.say { margin-top: 4px; font-size: 13px; color: var(--muted); }
+
+.meaning {
+  margin: 12px 0 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.section {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.quote { margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: var(--text); }
+
+.mark { background: none; color: var(--accent); font-weight: 600; }
+
+.from {
+  display: block;
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.from:hover { color: var(--text); text-decoration: underline; }
+
+/* ── The line under the greeting ── */
+.line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  margin: -14px 0 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: 'Inter', sans-serif;
+  font-size: calc(13px * var(--today-text, 1));
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.lineWord {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: calc(19px * var(--today-text, 1));
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* ── The sheet ── */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--overlay);
+  animation: fade 0.2s ease;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: min(680px, 100%);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--float-surface);
+  box-shadow: 0 24px 60px var(--shadow);
+  outline: none;
+  animation: rise 0.28s var(--ease-settle);
+}
+
+.handle { display: none; }
+
+.sheetHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 16px 18px 0 24px;
+}
+
+.copied { margin-right: 4px; font-size: 13px; color: var(--muted); }
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  margin-left: -6px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: 'Inter', sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.sheetBody {
+  min-height: 0;
+  padding: 8px 24px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sheetWordRow { display: flex; align-items: center; gap: 8px; }
+
+.sheetWord {
+  margin: 0;
+  min-width: 0;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: clamp(30px, 10vw, 42px);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.sheetMeaning {
+  margin: 14px 0 0;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.saveBtn,
+.pastBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 48px;
+  border: none;
+  border-radius: 14px;
+  font-family: 'Inter', sans-serif;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.saveBtn {
+  margin-top: 20px;
+  background: color-mix(in oklab, var(--sel-tint) 18%, var(--surface2));
+  color: var(--text);
+  font-weight: 600;
+}
+
+.saveBtn:hover { background: color-mix(in oklab, var(--sel-tint) 28%, var(--surface2)); }
+
+.pastBtn { margin-top: 4px; background: none; color: var(--muted); font-weight: 500; }
+.pastBtn:hover { color: var(--text); }
+
+.past { list-style: none; margin: 0; padding: 0; }
+.past li + li { border-top: 1px solid var(--border); }
+
+.pastRow {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  width: 100%;
+  padding: 12px 0;
+  border: none;
+  background: none;
+  font-family: 'Inter', sans-serif;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.pastDate { font-size: 12.5px; color: var(--muted); }
+
+.pastWord {
+  display: block;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.pastRow:hover .pastWord { color: var(--accent); }
+
+.pastMeaning { display: block; margin-top: 2px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+
+@media (max-width: 620px) {
+  .backdrop { align-items: flex-end; padding: 0; }
+
+  .sheet {
+    width: 100%;
+    max-height: 88dvh;
+    border-width: 1px 0 0;
+    border-radius: 24px 24px 0 0;
+    transition: transform 0.2s ease;
+    animation-name: up;
+  }
+
+  .handle { display: flex; justify-content: center; padding: 10px 0 6px; touch-action: none; }
+  .handle span { width: 36px; height: 4px; border-radius: 2px; background: var(--border); }
+  .sheetHead { padding-top: 0; }
+  .sheetBody { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .iconBtn { width: 44px; height: 44px; }
+}
+
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes up { from { transform: translateY(100%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop, .sheet { animation: none; transition: none; }
+}

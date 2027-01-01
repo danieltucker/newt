@@ -8,6 +8,9 @@ import { normalizeImagePath } from '../lib/images';
 import {
   normalizeProfileLinks, readProfileLinks, MAX_PROFILE_LINKS, type ProfileLink,
 } from '../lib/profileLinks';
+import { isHttpUrl } from '../lib/comments';
+import { recordArticleOpen } from '../lib/articleOpens';
+import { perUserLimiter } from '../lib/rateLimit';
 import logger from '../lib/logger';
 
 const router = Router();
@@ -54,11 +57,12 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
 });
 
 // ── Reading activity (§4.7's graph) ───────────────────────────────────────────
-// Articles newly read per day over a recent window - the contribution grid on
-// the profile, with real numbers instead of the design's sample. A row in
-// ReadFeedItem is written once per article per reader (every mark-read path
-// inserts with skipDuplicates), so readAt IS "the day this was first opened"
-// and counting rows counts articles, not revisits. Self-only by construction:
+// Articles opened per day over a recent window - the contribution grid on the
+// profile, with real numbers instead of the design's sample. Counted from
+// ArticleOpen: followed out to the publisher, read in Newt, or marked done on
+// the reading list, once per article, on the day it was first opened. It was
+// ReadFeedItem, which is a different fact - scrolling past a card writes one,
+// and so does every story "Mark all read" clears. Self-only by construction:
 // the router sits behind requireAuth, there is no username to enumerate, and
 // another reader's habits stay nobody's business but their own.
 //
@@ -106,16 +110,16 @@ router.get('/reading-activity', async (req: AuthRequest, res: Response): Promise
       since = new Date(Date.now() - ACTIVITY_WINDOW_DAYS * 86_400_000);
     }
 
-    const rows = await prisma.readFeedItem.findMany({
-      where: { userId: req.userId!, readAt: { gte: since } },
-      select: { readAt: true, item: { select: { readTime: true } } },
+    const rows = await prisma.articleOpen.findMany({
+      where: { userId: req.userId!, openedAt: { gte: since } },
+      select: { openedAt: true, readTime: true },
     });
     // `minutes` is what those articles run to, from the same estimate every card
     // shows - not time measured, which nothing here does. An article with no
     // estimate counts as an article and adds nothing.
     const days = new Map<string, { count: number; minutes: number }>();
     for (const r of rows) {
-      const local = new Date(r.readAt.getTime() - tzOff * 60_000);
+      const local = new Date(r.openedAt.getTime() - tzOff * 60_000);
       const key = local.toISOString().slice(0, 10);
       // Both bounds are enforced here, not trusted to the query: the reported
       // set is the contract, and a stamp whose shifted day falls outside the
@@ -124,7 +128,7 @@ router.get('/reading-activity', async (req: AuthRequest, res: Response): Promise
       if (untilKey && key > untilKey) continue;
       const day = days.get(key) ?? { count: 0, minutes: 0 };
       day.count += 1;
-      day.minutes += r.item?.readTime ?? 0;
+      day.minutes += r.readTime ?? 0;
       days.set(key, day);
     }
     const list = [...days.entries()]
@@ -137,6 +141,25 @@ router.get('/reading-activity', async (req: AuthRequest, res: Response): Promise
     res.json({ days: list, total, windowDays: ranged ? undefined : ACTIVITY_WINDOW_DAYS });
   } catch (err) {
     logger.error(err, 'Reading activity error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// "I opened this one." A person opens a few articles a minute at the very most;
+// the cap is there because each call for an unseen URL is a stored row.
+const openLimiter = perUserLimiter({
+  windowMs: 60_000, max: 60,
+  message: 'Too many changes — please slow down for a moment.',
+});
+
+router.post('/reading-activity', openLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const url: unknown = req.body?.url;
+  if (!isHttpUrl(url)) { res.status(400).json({ error: 'url must be an http(s) URL' }); return; }
+  try {
+    await recordArticleOpen(req.userId!, url);
+    res.json({ ok: true });
+  } catch (err) {
+    logger.error(err, 'Record article open error');
     res.status(500).json({ error: 'Server error' });
   }
 });

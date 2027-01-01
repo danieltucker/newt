@@ -216,15 +216,7 @@
 }
 
 .leadArtWrap { position: relative; }
-.leadArt { display: block; }
-
-.leadArt img,
-.leadArt.blankArt {
-  display: block;
-  width: 100%;
-  aspect-ratio: 2.6;
-  object-fit: cover;
-}
+.leadArt { display: block; aspect-ratio: 2.6; }
 
 .badge {
   position: absolute;
@@ -323,8 +315,6 @@
   border-radius: 9px;
   overflow: hidden;
 }
-
-.rowThumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 .blank, .blankArt { background: var(--surface2); }
 .blank { border-radius: 8px; }
@@ -479,7 +469,7 @@
   .chips::-webkit-scrollbar { display: none; }
   .chip { min-height: 44px; }
 
-  .leadArt img, .leadArt.blankArt { aspect-ratio: 2.1; }
+  .leadArt { aspect-ratio: 2.1; }
   .leadBody { padding: 16px; }
   .leadTitle { font-size: 22px; }
   .leadBtns { flex-wrap: nowrap; }

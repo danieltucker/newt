@@ -1025,7 +1025,7 @@ export default function SettingsPage({
                     <div className={styles.row} data-setting="word-of-day">
                       <div>
                         <div className={styles.rowLabel}>Word of the day</div>
-                        <div className={styles.rowHint}>A new word at the top of Today, and what it means</div>
+                        <div className={styles.rowHint}>A new word on Today every day, and what it means</div>
                       </div>
                       <Toggle
                         label="Word of the day"

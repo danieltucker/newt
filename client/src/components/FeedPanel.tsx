@@ -16,6 +16,7 @@ import { prepareFavorites, favoritesFor, coveringFavorites } from '../utils/favo
 import { favoriteSites, siteName } from '../utils/site';
 import { encodeFavorites, decodeFavorites, currentFavorites } from '../utils/favoritesFilter';
 import { track, hostOf } from '../utils/analytics';
+import { recordOpen } from '../services/articleOpens';
 import { pickHighlights } from '../utils/todayHighlights';
 import { isTypingTarget } from '../utils/isTypingTarget';
 import { useMediaQuery } from '../hooks/useMediaQuery';
@@ -40,7 +41,6 @@ export interface FeedAppearance {
   density: 'comfortable' | 'compact';
   showImages: boolean;
   dimRead: boolean;
-  showWord: boolean;
   onChange: (patch: FeedAppearancePatch) => void;
 }
 
@@ -63,6 +63,9 @@ export const STYLE_OPTIONS: LayoutOption<FeedStyle>[] = FEED_STYLES.map(s => {
 // How long to sit on newly-read ids before sending them up, so a fast scroll
 // through a screenful costs one request instead of a dozen
 const READ_FLUSH_MS = 600;
+
+// How long a story has to stay in the Reader's pane to count as opened.
+const PANE_READ_MS = 10_000;
 
 // How often an open feed asks whether anything has arrived. This only counts —
 // it never inserts — so it can afford to be quiet. Paused while the tab is
@@ -155,6 +158,8 @@ interface Props {
   /** What sits beside the welcome on a wide screen - the reading list's rail.
       The shell owns that data; the panel only gives it a place. */
   welcomeAside?: ReactNode;
+  /** The word of the day's line under the greeting, where there is no aside. */
+  welcomeWord?: ReactNode;
   /** Opens the reading-list room from the end-of-feed card. Absent off the
       signed-in shell (the public front page has no pile to open). */
   onOpenReadingList?: () => void;
@@ -204,7 +209,7 @@ const ArrowUpIcon = () => (
 const NO_SAVED_KEYS: Set<string> = new Set();
 
 
-function FeedPanel({ subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, feedsFailed = false, onRetryFeeds, appearance, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, favoriteTags = [], onOpenReadingList, readingCount, greetingName, welcomeAside }: Props) {
+function FeedPanel({ subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO_SAVED_KEYS, onUnsaveArticle, readingFolders = [], onCreateFolder, refreshKey, pageSize = 10, feedsFailed = false, onRetryFeeds, appearance, markReadOnScroll = true, onUnreadCountsChange, commentPrefs, onAllMarkedRead, onViewProfile, onAsk, favoriteTags = [], onOpenReadingList, readingCount, greetingName, welcomeAside, welcomeWord }: Props) {
   const [readIds, setReadIds]           = useState<Set<string>>(new Set());
   const [articles, setArticles]         = useState<FeedArticle[]>([]);
   const [total, setTotal]               = useState(0);
@@ -308,6 +313,15 @@ function FeedPanel({ subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appearance.style, wideLayout]);
+
+  // The Reader's pane is a place to read and also how you flick through a list,
+  // so a story there counts as opened once it has been left up for a while.
+  useEffect(() => {
+    const link = readerEntriesRef.current.find(a => a.id === readerSelId)?.link;
+    if (appearance.style !== 'reader' || !wideLayout || !link) return;
+    const timer = setTimeout(() => recordOpen(link), PANE_READ_MS);
+    return () => clearTimeout(timer);
+  }, [readerSelId, appearance.style, wideLayout]);
 
   // Keep the selected row in sight when the keys walk it off-screen. DOM-queried
   // rather than ref-threaded: the rows live hundreds of lines below this hook.
@@ -1018,6 +1032,7 @@ function FeedPanel({ subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO
 
   const openLinkMarkRead = useCallback((a: FeedArticle) => {
     markRead([a.id]);
+    recordOpen(a.link);
     track('article_click', { surface: 'feed', layout: styleRef.current, domain: hostOf(a.link), feedItemId: a.id });
   }, [markRead]);
 
@@ -1251,7 +1266,7 @@ function FeedPanel({ subscriptions, onManageFeeds, onSaveArticle, savedKeys = NO
       kit={kit}
       aside={welcomeAside}
       switcher={styleNode}
-      showWord={appearance.showWord}
+      word={welcomeWord}
     />
   );
 

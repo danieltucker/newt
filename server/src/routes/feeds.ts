@@ -10,6 +10,7 @@ import {
 import { blockedRuleFor, blockedMessage } from '../lib/feedBlocklist';
 import { perUserLimiter } from '../lib/rateLimit';
 import { searchArticles } from '../lib/articleSearch';
+import { cleanWord, findWordSighting } from '../lib/wordSighting';
 import { SUGGESTED_FEEDS, SUGGESTED_CATEGORIES, directoryFollowCheck } from '../lib/suggestedFeeds';
 import {
   SUBSCRIPTION_SELECT, FEED_FOLDER_SELECT,
@@ -932,6 +933,25 @@ router.get('/search', searchLimiter, async (req: AuthRequest, res: Response): Pr
     res.json({ articles });
   } catch (err) {
     logger.error(err, 'Feed search error');
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// The word of the day, used by something this reader follows. A client asks once
+// a day and keeps the answer; the limit is for one that doesn't, since the scan
+// behind it reads a week of article bodies.
+const wordLimiter = perUserLimiter({
+  windowMs: 60_000, max: 12,
+  message: 'Too many requests — please slow down for a moment.',
+});
+
+router.get('/word', wordLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
+  const word = cleanWord(req.query.w);
+  if (!word) { res.status(400).json({ error: 'w must be a single word' }); return; }
+  try {
+    res.json({ sighting: await findWordSighting(req.userId!, word) });
+  } catch (err) {
+    logger.error(err, 'Word sighting error');
     res.status(500).json({ error: 'Server error' });
   }
 });

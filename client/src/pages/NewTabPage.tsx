@@ -23,6 +23,7 @@ import { SOURCES_PATH } from '../utils/sourcePath';
 import { totalMinutes, formatDuration } from '../utils/readingTime';
 import { buildQueue, parseMinutes, staleCandidates } from '../utils/readingQueue';
 import TodayPileRail from '../components/TodayPileRail';
+import { WordCard, WordLine, WordNotesContext, type WordNotes } from '../components/WordOfDay';
 import { isTypingTarget } from '../utils/isTypingTarget';
 import FeedManagerModal from '../components/FeedManagerModal';
 import FeedOnboarding from '../components/FeedOnboarding';
@@ -290,9 +291,8 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     density: settings.feedDensity ?? 'comfortable',
     showImages: settings.feedShowImages !== false,
     dimRead: settings.feedDimRead !== false,
-    showWord: settings.wordOfDay !== false,
     onChange: patch => { void updateSetting(patch); },
-  }), [settings.feedStyle, settings.rssLayout, settings.feedDensity, settings.feedShowImages, settings.feedDimRead, settings.wordOfDay, updateSetting]);
+  }), [settings.feedStyle, settings.rssLayout, settings.feedDensity, settings.feedShowImages, settings.feedDimRead, updateSetting]);
   const handleReadingLayoutChange = useCallback(
     (l: 'list' | 'cards' | 'magazine') => { void updateSetting({ readingListLayout: l }); },
     [updateSetting],
@@ -368,18 +368,6 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
       cleanupCount: staleCandidates(pileItems).length,
     };
   }, [pileItems]);
-  // The rail beside Today's welcome, built once per change of the pile: the
-  // panel is memoized, and a fresh element every shell render would defeat it.
-  const todayRail = useMemo(() => (
-    <TodayPileRail
-      count={pileCount}
-      minutesLabel={pileRail.minutesLabel}
-      underFive={pileRail.underFive}
-      upNext={pileRail.upNext}
-      cleanupCount={pileRail.cleanupCount}
-      onOpenRoom={() => navigate(READING_PATH)}
-    />
-  ), [pileCount, pileRail, navigate]);
   // Shelves, so an article filed from the reading list can be dropped straight
   // onto one without a detour through the Library.
   const { folders: readingFolders, createFolder: createReadingFolder, upsertFolder: upsertReadingFolder, reloadFolders } = useReadingFolders(accessToken);
@@ -845,6 +833,48 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
     setNotesTarget({ id, query });
     setShowNotes(true);
   }, []);
+
+  // ── The word of the day ──
+  // Saving one makes a note named after it, and a note with that name is how a
+  // word is known to be saved, so deleting the note un-saves it.
+  const savedWords = useMemo(
+    () => new Map((settings.noteDocs ?? []).filter(n => !n.deletedAt).map(n => [n.title.trim().toLowerCase(), n.id])),
+    [settings.noteDocs],
+  );
+  const wordNotes = useMemo<WordNotes>(() => ({
+    saved: savedWords,
+    // Not before the notes are here: a save sends the whole list.
+    onSave: (w, seen) => !settingsLoaded ? Promise.reject(new Error('notes not loaded')) : handleSaveNote([
+      `*${w.say} · ${w.part}*`,
+      w.meaning,
+      seen && `> ${seen.before}${seen.match}${seen.after}\n>\n> ${[seen.title, seen.source].filter(Boolean).join(' · ')}`,
+      w.origin,
+    ].filter(Boolean).join('\n\n'), w.word),
+    onOpen: id => openNoteFromSearch(id, ''),
+  }), [savedWords, settingsLoaded, handleSaveNote, openNoteFromSearch]);
+  const showWord = settings.wordOfDay !== false;
+  // Where Today has a rail; the same width TodayViews gives it one.
+  const hasRail = useMediaQuery('(min-width: 1000px)');
+
+  // The rail beside Today's welcome, built once per change of what is in it: the
+  // panel is memoized, and a fresh element every shell render would defeat it.
+  // Undefined when there is nothing to put there, so the page isn't narrowed for
+  // an empty column.
+  const todayRail = useMemo(() => (pileCount > 0 || showWord) && hasRail ? (
+    <TodayPileRail
+      count={pileCount}
+      minutesLabel={pileRail.minutesLabel}
+      underFive={pileRail.underFive}
+      upNext={pileRail.upNext}
+      cleanupCount={pileRail.cleanupCount}
+      word={showWord ? <WordCard /> : undefined}
+      onOpenRoom={() => navigate(READING_PATH)}
+    />
+  ) : undefined, [pileCount, pileRail, navigate, showWord, hasRail]);
+  const todayWord = useMemo(
+    () => (showWord && !hasRail ? <WordLine /> : undefined),
+    [showWord, hasRail],
+  );
 
   // Publishing a note: hand the composer a copy and go there. The console owns
   // no routing of its own, so the trip is made from here - and since the
@@ -1497,6 +1527,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 // The welcome (greeting, favorite chips, highlights and the
                 // reading list's rail beside them) is the panel's own top: its
                 // chips filter the river the panel owns.
+                <WordNotesContext.Provider value={wordNotes}>
                 <FeedPanel
                 onAsk={openAsk}
                 subscriptions={subscriptions}
@@ -1520,7 +1551,9 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                 readingCount={pileCount}
                 greetingName={profile?.firstName ?? null}
                 welcomeAside={todayRail}
+                welcomeWord={todayWord}
               />
+                </WordNotesContext.Provider>
             )}
           </div>
         )}

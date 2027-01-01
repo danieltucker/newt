@@ -55,6 +55,7 @@ model User {
   refreshTokens        RefreshToken[]
   dismissedFeedItems   DismissedFeedItem[]
   readFeedItems        ReadFeedItem[]
+  articleOpens         ArticleOpen[]
   comments             Comment[]
   friendshipsRequested Friendship[]        @relation("FriendshipRequester")
   friendshipsReceived  Friendship[]        @relation("FriendshipAddressee")
@@ -1349,6 +1350,34 @@ model DismissedFeedItem {
 
 // Read state is per-user: an item you scrolled past stays read everywhere it
 // appears.
+// An article somebody actually opened, and when they first did: followed out to
+// the publisher, read in Newt, or marked done on the reading list. What the
+// profile's reading activity counts.
+//
+// Not ReadFeedItem, which says a story is no longer *new*. That is written for
+// every card scrolled past and for everything "Mark all read" clears, so a
+// graph drawn from it claimed two thousand articles for a day of skimming.
+//
+// Keyed on the article rather than on a feed item, because a feed item is one
+// feed's copy: a story carried by three feeds was three reads, and an article
+// saved from elsewhere was none. Keeping its own readTime means the day still
+// adds up after the feed item has aged out.
+model ArticleOpen {
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // canonicalArticleKey(url).
+  articleKey String
+  openedAt   DateTime @default(now())
+  // Minutes, by the same estimate the cards show. Null when there isn't one.
+  readTime   Int?
+
+  @@id([userId, articleKey])
+  @@index([userId, openedAt])
+}
+
+// A story that is no longer new to this reader: opened, scrolled past, or swept
+// up by "Mark all read". It drives unread dots and badges and says nothing about
+// whether anybody read it - see ArticleOpen for that.
 model ReadFeedItem {
   userId String
   user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)

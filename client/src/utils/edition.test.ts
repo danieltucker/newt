@@ -97,4 +97,13 @@ describe('isComic', () => {
     expect(isComic({ categories: ['Economics'] })).toBe(false);
     expect(isComic({})).toBe(false);
   });
+
+  it('leaves the front page alone when more stories load', () => {
+    const first: Story[] = Array.from({ length: 12 }, (_, i) => ({ id: `s${i}`, readTime: 5 }));
+    const more: Story[] = [{ id: 'strip', categories: ['Comics'] }, { id: 'quick', readTime: 1 }];
+    const before = buildEdition(first, NOW);
+    const after = buildEdition([...first, ...more], NOW, first.length);
+    expect({ ...after, rest: null }).toEqual({ ...before, rest: null });
+    expect(ids(after.rest)).toEqual([...ids(before.rest), 'strip', 'quick']);
+  });
 });
