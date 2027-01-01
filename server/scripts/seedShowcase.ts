@@ -439,6 +439,18 @@ async function main() {
   }
   console.log(`Marked ${readCount} items read, leaving ~${UNREAD_PER_FEED} unread per feed.`);
 
+  // A few opened most days for the last three months: the profile's activity.
+  const opened = await prisma.feedItem.findMany({
+    where: { readTime: { not: null } }, distinct: ['linkKey'], take: 260, select: { linkKey: true, readTime: true },
+  });
+  await prisma.articleOpen.createMany({
+    data: opened.map((o, i) => ({
+      userId: marenId, articleKey: o.linkKey, readTime: o.readTime,
+      openedAt: new Date(Date.now() - ((i * 37) % 90) * 86_400_000 * (i % 3 === 0 ? 0.5 : 1)),
+    })),
+    skipDuplicates: true,
+  });
+
   // ── Reading list ────────────────────────────────────────────────────
   // Real, recent, illustrated articles. The magazine layout leads on the first
   // item, so the newest well-illustrated one goes first.

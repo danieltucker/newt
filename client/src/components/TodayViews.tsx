@@ -3,9 +3,8 @@ import { apiGet } from '../services/api';
 import { FeedArticle } from '../types';
 import { faviconUrl } from '../utils/color';
 import { agoLabel, shortAge, minutesLabel } from '../utils/feedTime';
-import { mosaicColumns, mosaicCells } from '../utils/mosaicLayout';
+import { mosaicColumns, mosaicCells, mosaicRows, placeMosaic, type MosaicLayout } from '../utils/mosaicLayout';
 import { buildEdition } from '../utils/edition';
-import { wordOfDay } from '../utils/wordOfDay';
 import styles from './TodayViews.module.css';
 
 /*
@@ -136,16 +135,22 @@ export function byline(a: FeedArticle, opts: { age?: 'ago' | 'short'; length?: b
   ].filter(Boolean).join(' · ');
 }
 
-/** A broken picture hides its frame, so no empty box is left behind. */
+/**
+ * A story's picture, in a frame that is its final size from the first paint.
+ *
+ * The frame stays when the picture doesn't arrive. It used to be taken away, and
+ * lazy pictures fail late - often once the reader is past them - so the page
+ * gave back a few hundred pixels above whatever they were reading.
+ */
 export function Art({ a, kit, className }: { a: FeedArticle; kit: TodayKit; className: string }) {
   return (
-    <Out a={a} kit={kit} className={className} hidden>
+    <Out a={a} kit={kit} className={`${styles.artFrame} ${className}`} hidden>
       <img
         src={a.imageUrl ?? ''}
         alt=""
         loading="lazy"
         referrerPolicy="no-referrer"
-        onError={e => { const f = e.currentTarget.parentElement; if (f) f.style.display = 'none'; }}
+        onError={e => { e.currentTarget.style.visibility = 'hidden'; }}
       />
     </Out>
   );
@@ -179,7 +184,7 @@ export function dateEyebrow(now: Date): string {
  * rail beside it. The chips filter the whole page, not just this block; they
  * are the Favorites filter, drawn as the board drew it.
  */
-export function TodayWelcome({ name, chips, chip, onChip, lead, more, kit, aside, switcher, showWord }: {
+export function TodayWelcome({ name, chips, chip, onChip, lead, more, kit, aside, switcher, word }: {
   name?: string | null;
   chips: WelcomeChip[];
   chip: string | null;
@@ -190,8 +195,8 @@ export function TodayWelcome({ name, chips, chip, onChip, lead, more, kit, aside
   aside?: ReactNode;
   /** The view switcher, drawn under the greeting. */
   switcher?: ReactNode;
-  /** The word of the day, between the lead and the three under it. */
-  showWord?: boolean;
+  /** The word of the day's line, where there is no room for the aside. */
+  word?: ReactNode;
 }) {
   // Read once per mount: the greeting is when the reader arrived, not a clock.
   const [now] = useState(() => new Date());
@@ -204,6 +209,7 @@ export function TodayWelcome({ name, chips, chip, onChip, lead, more, kit, aside
       <div className={styles.welcomeHead}>
         <div className={styles.eyebrow}>{dateEyebrow(now)}</div>
         <h1 className={styles.greeting}>{greetingFor(now.getHours())}{name ? `, ${name}` : ''}</h1>
+        {word}
         {switcher && <div className={styles.switcherRow}>{switcher}</div>}
 
         {chips.length > 1 && (
@@ -226,7 +232,6 @@ export function TodayWelcome({ name, chips, chip, onChip, lead, more, kit, aside
 
       <div className={styles.welcomeMain}>
         {lead && <WelcomeLead a={lead} kit={kit} />}
-        {showWord && <WordOfDay now={now} />}
 
         {more.length > 0 && (
           <ul className={styles.hlList}>
@@ -249,20 +254,6 @@ export function TodayWelcome({ name, chips, chip, onChip, lead, more, kit, aside
       </div>
       {aside && <div className={styles.welcomeAside}>{aside}</div>}
     </section>
-  );
-}
-
-function WordOfDay({ now }: { now: Date }) {
-  const w = wordOfDay(now);
-  return (
-    <aside className={styles.word} aria-label="Word of the day">
-      <div className={styles.wordLabel}>Word of the day</div>
-      <div>
-        <dfn className={styles.wordName}>{w.word}</dfn>
-        <span className={styles.wordSay}>{w.say} · {w.part}</span>
-      </div>
-      <p className={styles.wordMeaning}>{w.meaning}</p>
-    </aside>
   );
 }
 
@@ -319,9 +310,9 @@ const MOSAIC_GAP = 16;
  * utils/mosaicLayout (favorites wide, the rest by what they carry); this
  * places them. CSS has no masonry that also lets a card span columns, so it
  * is a grid of 4px rows: each card is measured and told how many rows it
- * covers, and `grid-auto-flow: dense` lets a short card fill the hole a wide
- * one left. One ResizeObserver watches every card, so a late picture or a
- * font arriving re-packs the grid instead of overlapping it.
+ * covers, and utils/mosaicLayout says which column and row it starts on. Once a
+ * card has a column it keeps it (see placeMosaic). One ResizeObserver watches
+ * every card, so one that grows pushes its column down instead of overlapping.
  *
  * `plain` is the front page's: picture, headline, byline and Save, without the
  * tag, the lead or the comment glyph. A visitor is scanning for whether any of
@@ -330,7 +321,9 @@ const MOSAIC_GAP = 16;
 export function MosaicView({ items, kit, plain = false }: { items: FeedArticle[]; kit: TodayKit; plain?: boolean }) {
   const gridRef = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(3);
-  const [rows, setRows] = useState<Record<string, number>>({});
+  // Heights belong to the column width they were measured at.
+  const [sizes, setSizes] = useState<{ cols: number; rows: Record<string, number> }>({ cols: 0, rows: {} });
+  const settled = useRef<MosaicLayout | null>(null);
 
   useLayoutEffect(() => {
     const el = gridRef.current;
@@ -350,7 +343,8 @@ export function MosaicView({ items, kit, plain = false }: { items: FeedArticle[]
     const grid = gridRef.current;
     if (!grid) return;
     const measure = (els: Element[]) => {
-      setRows(prev => {
+      setSizes(was => {
+        const prev = was.cols === cols ? was.rows : {};
         let next: Record<string, number> | null = null;
         for (const el of els) {
           const id = (el as HTMLElement).dataset.mid;
@@ -358,7 +352,7 @@ export function MosaicView({ items, kit, plain = false }: { items: FeedArticle[]
           const span = Math.ceil((el.getBoundingClientRect().height + MOSAIC_GAP) / ROW_UNIT);
           if (prev[id] !== span) { next ??= { ...prev }; next[id] = span; }
         }
-        return next ?? prev;
+        return next ? { cols, rows: next } : was;
       });
     };
     const ro = new ResizeObserver(entries => measure(entries.map(e => e.target)));
@@ -369,6 +363,15 @@ export function MosaicView({ items, kit, plain = false }: { items: FeedArticle[]
   }, [idKey, cols]);
 
   const cells = mosaicCells(items, { cols, interest: kit.interest, images: kit.showImages });
+  const rows = sizes.cols === cols ? sizes.rows : {};
+  const rowsOf = (id: string) => rows[id] ?? 60;
+  const layout = placeMosaic(items.map((a, i) => ({ id: a.id, span: cells[i].span })), cols, rowsOf, settled.current);
+  const places = mosaicRows(layout, rowsOf);
+  // A layout is kept once it was made from real heights. The pass before the
+  // cards are measured places them on a guess, and nobody sees that one.
+  useLayoutEffect(() => {
+    if (items.every(a => rows[a.id] !== undefined)) settled.current = layout;
+  });
 
   return (
     <div
@@ -377,14 +380,15 @@ export function MosaicView({ items, kit, plain = false }: { items: FeedArticle[]
       style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridAutoRows: `${ROW_UNIT}px`, columnGap: MOSAIC_GAP }}
     >
       {items.map((a, i) => {
-        const cell = cells[i];
+        const at = places.get(a.id)!;
+        const cell = { ...cells[i], span: at.span };
         const spanClass = cell.span === 3 ? styles.m3 : cell.span === 2 ? styles.m2 : '';
         const text = (cell.span > 1 ? a.longSnippet ?? a.snippet : a.snippet) ?? '';
         return (
           <div
             key={a.id}
             className={styles.mCell}
-            style={{ gridColumn: `span ${cell.span}`, gridRowEnd: `span ${rows[a.id] ?? 60}` }}
+            style={{ gridColumn: `${at.col + 1} / span ${at.span}`, gridRow: `${at.row + 1} / span ${rowsOf(a.id)}` }}
           >
             <article
               data-mid={a.id}
@@ -724,7 +728,14 @@ const LONG_MONTHS = MONTHS;
  */
 export function PaperView({ items, kit }: { items: FeedArticle[]; kit: TodayKit }) {
   const [now] = useState(() => new Date());
-  const ed = buildEdition(items, now);
+  // How many stories the front page was made from: all of them, until more are
+  // loaded onto the end.
+  const front = useRef<{ first: string; last: string; count: number } | null>(null);
+  const f = front.current;
+  if (items.length > 0 && !(f && items[0].id === f.first && items[f.count - 1]?.id === f.last)) {
+    front.current = { first: items[0].id, last: items[items.length - 1].id, count: items.length };
+  }
+  const ed = buildEdition(items, now, front.current?.count);
   if (!ed.lead) return null;
   const lead = ed.lead;
   const date = `${WEEKDAYS[now.getDay()]}, ${now.getDate()} ${LONG_MONTHS[now.getMonth()]}`.toUpperCase();

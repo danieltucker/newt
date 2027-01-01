@@ -2,6 +2,40 @@
 
 Notable changes to Newt, newest first.
 
+## v2.8.1 - The word of the day gets its own place, a feed that holds still, and a reading graph that counts reading
+
+**2026-12-31**
+
+**The word of the day has somewhere to be.** It sat between the lead story and
+the next one, where it read as part of the feed. On a wide screen it is a card
+in the rail now; on anything narrower it is one line under the greeting, and
+pressing either opens the whole entry: what it means, where it comes from, a
+button that says it aloud, Share, and the last thirty days' words. When
+something you follow has used the word in the past week, the sentence is there
+with a link to the article. Save to Notes makes a note of it.
+
+**The reading graph counts articles you opened.** It was counting the feed's read
+marks, and a story is marked read by scrolling past it or by Mark all read, so a
+day of skimming came out as two thousand articles. It counts an article once
+now, on the day you first followed it to its site, read it in Newt or marked it
+done. In the Reader view, a story left open for ten seconds counts as well. The
+feed's own read marks work as they did.
+
+**Cards stay where they are while the feed loads.** Mosaic packed its cards afresh
+whenever one changed size. A picture that failed to load made its card shorter,
+and every card after it was dealt out again: the story you were reading could
+jump most of a screen with nothing touched. A card keeps its column now, and a
+missing picture leaves its frame behind instead of giving the space back. In
+Paper, loading more no longer re-edits the front page above you; later stories
+go on the end.
+
+### Upgrading a self-hosted instance
+
+One migration, which adds a table and rewrites nothing. It rebuilds what reading
+history it can from article clicks (kept for 90 days) and from the reading list.
+Older days will look much emptier than they did, and days before that may be
+blank: the old rows can't say which stories were opened.
+
 ## v2.8.0 - The cosmic newt, a dark mode to match, videos that play in posts, and an Ask you can leave
 
 **2026-12-31**

@@ -336,7 +336,7 @@ describe('the saved article’s lead', () => {
 // keep the first stamp, because the question is "ever", not "when last".
 describe('POST /:id/opened', () => {
   it('stamps a never-opened item with now', async () => {
-    prismaMock.readingListItem.findFirst.mockResolvedValue({ id: 'existing', openedAt: null });
+    prismaMock.readingListItem.findFirst.mockResolvedValue({ id: 'existing', openedAt: null, url: URL_A, readTime: '6 min read' });
     prismaMock.readingListItem.update.mockResolvedValue(saved({ openedAt: new Date() }));
 
     const res = await request(app).post('/api/v1/reading-list/existing/opened')
@@ -348,11 +348,16 @@ describe('POST /:id/opened', () => {
     );
     const data = prismaMock.readingListItem.update.mock.calls[0][0].data;
     expect(data.openedAt).toBeInstanceOf(Date);
+    // And it is on the profile's activity, at the row's own length when no feed
+    // carries the article.
+    expect(prismaMock.articleOpen.createMany.mock.calls[0][0]).toEqual({
+      data: [{ userId: ME, articleKey: canonicalArticleKey(URL_A), readTime: 6 }], skipDuplicates: true,
+    });
   });
 
   it('keeps the first stamp when an already-opened item is opened again', async () => {
     const first = new Date('2026-02-01T09:00:00Z');
-    prismaMock.readingListItem.findFirst.mockResolvedValue({ id: 'existing', openedAt: first });
+    prismaMock.readingListItem.findFirst.mockResolvedValue({ id: 'existing', openedAt: first, url: URL_A, readTime: '' });
 
     const res = await request(app).post('/api/v1/reading-list/existing/opened')
       .set(auth);
@@ -400,6 +405,8 @@ describe('marking done', () => {
       data: [{ userId: ME, itemId: 'fi-1' }, { userId: ME, itemId: 'fi-2' }],
       skipDuplicates: true,
     });
+    // One article in the activity, however many copies of it there were.
+    expect(prismaMock.articleOpen.createMany.mock.calls[0][0].data).toHaveLength(1);
   });
 
   it('keeps the first opened stamp and copes with an article no feed holds', async () => {
@@ -413,6 +420,7 @@ describe('marking done', () => {
     expect(res.status).toBe(200);
     expect(prismaMock.readingListItem.update.mock.calls[0][0].data).not.toHaveProperty('openedAt');
     expect(prismaMock.readFeedItem.createMany).not.toHaveBeenCalled();
+    expect(prismaMock.articleOpen.createMany).toHaveBeenCalled();
   });
 
   it('is scoped to the caller', async () => {

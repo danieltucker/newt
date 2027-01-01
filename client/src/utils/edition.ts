@@ -53,7 +53,15 @@ export function isComic(s: Editionable): boolean {
   return (s.categories ?? []).some(c => COMIC.test(c));
 }
 
-export function buildEdition<T extends Editionable>(items: readonly T[], now: Date = new Date()): Edition<T> {
+/**
+ * `setFrom` is how many stories the front page was composed from. The rest came
+ * with "load more" and are only ever added to the end: composing again from the
+ * longer list swapped the quick reads, pulled a comic in and moved stories
+ * between sections, above a reader who was by then a long way below them.
+ */
+export function buildEdition<T extends Editionable>(all: readonly T[], now: Date = new Date(), setFrom = all.length): Edition<T> {
+  const items = all.slice(0, setFrom);
+  const later = all.slice(setFrom);
   const h = now.getHours();
   const word = h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
 
@@ -76,7 +84,7 @@ export function buildEdition<T extends Editionable>(items: readonly T[], now: Da
 
   // A comic with nothing else on the page is the lead, not a corner box.
   if (!leadPick && comicPick) {
-    return { word, lead: comicPick, seconds, latest, quick, comic: null, rest: [] };
+    return { word, lead: comicPick, seconds, latest, quick, comic: null, rest: later };
   }
-  return { word, lead: leadPick, seconds, latest, quick, comic: comicPick, rest: free() };
+  return { word, lead: leadPick, seconds, latest, quick, comic: comicPick, rest: [...free(), ...later] };
 }

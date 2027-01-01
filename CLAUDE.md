@@ -4,10 +4,14 @@ A visual RSS reader (formerly a new-tab / bookmark dashboard). npm-workspaces
 monorepo: `client/` (React 18 + Vite + CSS Modules) and `server/` (Express 4 +
 Prisma 7 + PostgreSQL 17). Hosted at newt.page, self-hostable via Docker Compose.
 
-**v2.8.0 shipped**: dark mode is Night (navy, indigo, starlight gold - the
+**v2.8.1 shipped**: the word of the day is a rail card or a line under the
+greeting, both opening one sheet (`components/WordOfDay.tsx`); reading activity
+counts `ArticleOpen` (`services/articleOpens.ts`, `lib/articleOpens.ts`), never
+the feed's read marks; a Mosaic card keeps its column (`placeMosaic`) and a
+picture's frame never changes height. Before that, **v2.8.0**: dark mode is Night (navy, indigo, starlight gold - the
 accent id is still `fern`, see `accentLabel`) under the cosmic newt
-(`components/NewtMark.tsx`; `npm run brand:assets` derives every icon). Today
-carries a word of the day (`utils/wordOfDay.ts`, a shipped list). YouTube links
+(`components/NewtMark.tsx`; `npm run brand:assets` derives every icon). The
+words of the day are `utils/wordOfDay.ts`, a shipped list. YouTube links
 play where they are read (`utils/youtube.ts`), never in stored markup. Ask's
 Share is a link and a Public switch; a pending ask never moves a reader who has
 left (`visitRef` in ResearchPage), an article address always opens the article

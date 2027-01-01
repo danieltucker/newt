@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import styles from './TodayPileRail.module.css';
 
 /*
@@ -31,15 +32,15 @@ export interface TodayPileRailData {
   upNext: { title: string; meta: string } | null;
   /** What cleanup would name - over a month old and never opened. */
   cleanupCount: number;
+  /** The word of the day's card, over the cleanup one. */
+  word?: ReactNode;
   /** Opens the room. Every card's way through. */
   onOpenRoom: () => void;
 }
 
-export default function TodayPileRail({ count, minutesLabel, underFive, upNext, cleanupCount, onOpenRoom }: TodayPileRailData) {
-  if (count === 0 && !upNext && cleanupCount === 0) return null;
-
+export default function TodayPileRail({ count, minutesLabel, underFive, upNext, cleanupCount, word, onOpenRoom }: TodayPileRailData) {
   return (
-    <aside className={styles.rail} aria-label="Your reading list at a glance">
+    <aside className={styles.rail} aria-label="At a glance">
       {count > 0 && (
         <div className={styles.card}>
           <div className={styles.statLine}>
@@ -62,6 +63,8 @@ export default function TodayPileRail({ count, minutesLabel, underFive, upNext, 
           <div className={styles.queueMeta}>{upNext.meta}</div>
         </button>
       )}
+
+      {word}
 
       {cleanupCount > 0 && (
         <div className={`${styles.card} ${styles.cleanupCard}`}>

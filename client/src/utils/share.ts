@@ -12,10 +12,19 @@
 
 export type ShareOutcome = 'shared' | 'copied' | 'failed';
 
-export async function shareOrCopy(title: string, url: string): Promise<ShareOutcome> {
+export function shareOrCopy(title: string, url: string): Promise<ShareOutcome> {
+  return send({ title, url }, url);
+}
+
+/** The same, for words rather than an address. */
+export function shareTextOrCopy(title: string, text: string): Promise<ShareOutcome> {
+  return send({ title, text }, text);
+}
+
+async function send(data: ShareData, copy: string): Promise<ShareOutcome> {
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     try {
-      await navigator.share({ title, url });
+      await navigator.share(data);
       return 'shared';
     } catch {
       // Dismissed or refused by the sheet - see the note above. No clipboard.
@@ -23,7 +32,7 @@ export async function shareOrCopy(title: string, url: string): Promise<ShareOutc
     }
   }
   try {
-    await navigator.clipboard.writeText(url);
+    await navigator.clipboard.writeText(copy);
     return 'copied';
   } catch {
     return 'failed';

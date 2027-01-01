@@ -42,7 +42,7 @@ function hostOf(url: string): string {
  * kick off a refresh — a search should never be the thing that causes an
  * outbound fetch.
  */
-async function subscribedFeeds(userId: string) {
+export async function subscribedFeeds(userId: string) {
   const subs = await prisma.feedSubscription.findMany({
     where: { userId },
     select: { url: true, name: true },

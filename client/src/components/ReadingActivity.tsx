@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { apiGet } from '../services/api';
+import { opensVersion } from '../services/articleOpens';
 import {
   buildContribGrid, dayLabel, activitySummaryText,
   MONTHS_SHORT, type ActivityDay, type ContribGrid,
@@ -32,8 +33,11 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const keyOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const todayKey = () => keyOf(new Date());
 
+/** Versioned, so opening an article and coming back here asks again. */
+const cacheKey = (from: string, to: string) => `${from}..${to}#${opensVersion()}`;
+
 function fetchRange(from: string, to: string): Promise<ActivityDay[]> {
-  const key = `${from}..${to}`;
+  const key = cacheKey(from, to);
   const hit = cache.get(key);
   if (hit) return Promise.resolve(hit);
   const pending = inflight.get(key);
@@ -57,11 +61,11 @@ function fetchRange(from: string, to: string): Promise<ActivityDay[]> {
 
 /** One range of days, fetched and laid out, or null while it is in flight. */
 function useRange(from: string, to: string) {
-  const [data, setData] = useState<ActivityDay[] | null>(cache.get(`${from}..${to}`) ?? null);
+  const [data, setData] = useState<ActivityDay[] | null>(cache.get(cacheKey(from, to)) ?? null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
-    const hit = cache.get(`${from}..${to}`);
+    const hit = cache.get(cacheKey(from, to));
     if (hit) { setData(hit); setFailed(false); return; }
     setData(null);
     setFailed(false);

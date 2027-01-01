@@ -8,6 +8,7 @@ import {
   streamResearchReply, apiErrorText,
   listScheduled, createScheduled, patchScheduled, ScheduledAsk,
 } from '../services/llm';
+import { recordOpen } from '../services/articleOpens';
 import { apiGet, apiPost } from '../services/api';
 import { blogEditPathFor } from '../utils/blogUrl';
 import { askPathFor } from '../utils/askUrl';
@@ -244,7 +245,7 @@ function SourceCard({ url, title, onOpen }: {
         {open
           ? <button className={styles.cardTitle} onClick={open}>{heading}</button>
           : (
-            <a className={styles.cardTitle} href={url} target="_blank" rel="noopener noreferrer">
+            <a className={styles.cardTitle} href={url} target="_blank" rel="noopener noreferrer" onClick={() => recordOpen(url)}>
               {heading}
             </a>
           )}
@@ -266,7 +267,7 @@ function SourceCard({ url, title, onOpen }: {
               {commentLabel(comments)}
             </button>
           )}
-          <a className={styles.cardAction} href={url} target="_blank" rel="noopener noreferrer">
+          <a className={styles.cardAction} href={url} target="_blank" rel="noopener noreferrer" onClick={() => recordOpen(url)}>
             Open original
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

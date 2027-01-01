@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { RelatedArticle, getRelatedArticles } from '../services/llm';
+import { recordOpen } from '../services/articleOpens';
 import styles from './RelatedCoverage.module.css';
 
 /**
@@ -61,6 +62,7 @@ export default function RelatedCoverage({ articleUrl }: Props) {
             <a
               className={styles.link}
               href={item.url}
+              onClick={() => recordOpen(item.url)}
               target="_blank"
               rel="noopener noreferrer"
             >
