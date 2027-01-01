@@ -3,7 +3,7 @@
  *
  * A pile of 116 saved stories is not a plan. Pick how long you actually have
  * and this file answers what fits in it: greedy packing over the pile in
- * saved order, skipping anything too big for the remainder rather than
+ * the order given, skipping anything too big for the remainder rather than
  * stopping at it, so a 30-minute window still gets filled by the two-minute
  * pieces scattered through it. Stories whose length the feed never estimated
  * cannot be promised into a window - they sit the timed queues out and ride
@@ -47,7 +47,7 @@ export interface Queue<T = ReadingListItem> {
 }
 
 /**
- * Pack a window. Input is expected newest-first (the server orders that way);
+ * Pack a window. Input comes in the order it should be read (readingOrder.ts);
  * the pass keeps that order inside the queue. A story with an unknown length
  * never joins a timed window - promising "fits in 15 minutes" about a piece
  * whose length nobody measured would be the one lie this screen could not

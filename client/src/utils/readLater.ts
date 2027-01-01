@@ -2,9 +2,9 @@
  * What the reader put off until the next batch, and the order that gives it.
  *
  * "Read later" takes an article out of the sitting without taking it off the
- * list, and promises it comes round again next time. The pile is packed newest
- * first, so left to itself an older article put off today could sit behind a
- * hundred newer ones tomorrow. These ids go to the front instead, in the order
+ * list, and promises it comes round again next time. The pile is packed in
+ * whatever order the reader chose (readingOrder.ts), so left to itself an
+ * article put off today could sit behind a hundred others tomorrow. These ids go to the front instead, in the order
  * they were put off, and stay there until the article is read or removed.
  *
  * Kept in this browser rather than on the account: the next batch may be after

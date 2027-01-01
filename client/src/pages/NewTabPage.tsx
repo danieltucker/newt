@@ -22,6 +22,8 @@ import { resolveFeedStyle } from '../utils/feedStyle';
 import { SOURCES_PATH } from '../utils/sourcePath';
 import { totalMinutes, formatDuration } from '../utils/readingTime';
 import { buildQueue, parseMinutes, staleCandidates } from '../utils/readingQueue';
+import { loadReadLater, laterFirst } from '../utils/readLater';
+import { loadReadingOrder, newOrder, orderPile, storeReadingOrder, type ReadingOrderKey } from '../utils/readingOrder';
 import TodayPileRail from '../components/TodayPileRail';
 import { WordCard, WordLine, WordNotesContext, type WordNotes } from '../components/WordOfDay';
 import { isTypingTarget } from '../utils/isTypingTarget';
@@ -351,8 +353,19 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
   // the same pure utils, so neither surface can quote a different list.
   const pileItems = useMemo(() => readingList.filter(i => !i.inLibrary), [readingList]);
   const pileCount = pileItems.length;
+  const [readingOrder, setReadingOrder] = useState(loadReadingOrder);
+  const pickReadingOrder = useCallback((key: ReadingOrderKey) => {
+    const next = newOrder(key);
+    storeReadingOrder(key);
+    setReadingOrder(next);
+    return next;
+  }, []);
+  // What was put off is written by the reading page, so it is read again on the
+  // way out of there.
+  const onReadingPage = view?.kind === 'reading';
   const pileRail = useMemo(() => {
-    const q = buildQueue(pileItems, '15');
+    const later = onReadingPage ? [] : loadReadLater();
+    const q = buildQueue(laterFirst(orderPile(pileItems, readingOrder), later), '15');
     const head = q.items[0] ?? null;
     const headMins = head ? parseMinutes(head.readTime) : null;
     return {
@@ -367,7 +380,7 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
       } : null,
       cleanupCount: staleCandidates(pileItems).length,
     };
-  }, [pileItems]);
+  }, [pileItems, readingOrder, onReadingPage]);
   // Shelves, so an article filed from the reading list can be dropped straight
   // onto one without a detour through the Library.
   const { folders: readingFolders, createFolder: createReadingFolder, upsertFolder: upsertReadingFolder, reloadFolders } = useReadingFolders(accessToken);
@@ -1407,6 +1420,8 @@ export default function NewTabPage({ accessToken, username, isAdmin, themeSettin
                   binding={readingListBinding}
                   folders={readingFolders}
                   onArchive={handleArchiveReadingItem}
+                  order={readingOrder}
+                  onOrder={pickReadingOrder}
                   prefs={commentPrefs}
                   onViewProfile={onViewProfile}
                   onAsk={openAsk}

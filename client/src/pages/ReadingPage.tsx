@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  CleanupCard, DoneToast, FinishedCard, LaterToast, QueueLine, TriageChips, UpNextCard, WeekCard,
+  CleanupCard, DoneToast, FinishedCard, LaterToast, OrderSwitch, QueueLine, TriageChips, UpNextCard, WeekCard,
   type CleanupRunResult,
 } from '../components/ReadingTriage';
 import ArticleDetailModal from '../components/ArticleDetailModal';
@@ -13,6 +13,7 @@ import {
   clearOutcome, positionOf, recordOutcome, restartIfEmpty, startSession, viewSession,
   type ReadingSession,
 } from '../utils/readingSession';
+import { orderPile, type ReadingOrder, type ReadingOrderKey } from '../utils/readingOrder';
 import { loadReadLater, putOff, storeReadLater } from '../utils/readLater';
 import { relTime } from '../utils/notifications';
 import { articleEmbed } from '../utils/noteEmbed';
@@ -51,6 +52,11 @@ interface Props {
       shelf it gets back into `folders` - without that, the rows just removed
       would count as Done until the next reload. */
   onArchive: (id: string) => Promise<ReadingFolder | undefined>;
+  /** Which end of the pile a sitting starts from. The shell's, because the rail
+      beside Today names the same next article. */
+  order: ReadingOrder;
+  /** Picks an order, and hands back the one now in force. */
+  onOrder: (key: ReadingOrderKey) => ReadingOrder;
   prefs: CommentPrefs;
   onViewProfile?: (username: string) => void;
   onAsk?: (url: string, title: string) => void;
@@ -126,7 +132,7 @@ const CheckSmall = () => (
 
 const WEEK_NOTE = 'Everything you mark done counts toward the reading activity on your profile.';
 
-export default function ReadingPage({ binding, folders, onArchive: archiveItem, prefs, onViewProfile, onAsk, onBackToToday }: Props) {
+export default function ReadingPage({ binding, folders, onArchive: archiveItem, order, onOrder, prefs, onViewProfile, onAsk, onBackToToday }: Props) {
   const { items, setInLibrary, markDone: markDoneRemote, markOpened, reloadReadingList } = binding;
 
   // The board opens on the fifteen-minute window; the reader widens or narrows
@@ -140,6 +146,7 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
   const [cursor, setCursor] = useState<string | null>(null);
 
   const pile = useMemo(() => items.filter(i => !i.inLibrary), [items]);
+  const ordered = useMemo(() => orderPile(pile, order), [pile, order]);
   const archivedId = folders.find(f => f.system === 'archived')?.id ?? null;
   // Done means read, not merely out of the pile: a row on the Archived shelf
   // was removed without reading, and the sheet says in so many words that it
@@ -160,12 +167,12 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
   // and left alone otherwise - see readingSession for why it does not refill.
   useEffect(() => {
     if (session === null) {
-      if (pile.length > 0) setSession(startSession(pile, capacity, later));
+      if (pile.length > 0) setSession(startSession(ordered, capacity, later));
       return;
     }
-    const next = restartIfEmpty(session, pile, later);
+    const next = restartIfEmpty(session, ordered, later);
     if (next !== session) setSession(next);
-  }, [session, pile, capacity, later]);
+  }, [session, pile, ordered, capacity, later]);
 
   const view = useMemo(() => (session ? viewSession(session, items) : null), [session, items]);
   const upNext = useMemo(() => {
@@ -175,9 +182,16 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
 
   const pickCapacity = useCallback((key: string) => {
     setCapacity(key);
-    setSession(startSession(pile, key, later));
+    setSession(startSession(ordered, key, later));
     setCursor(null);
-  }, [pile, later]);
+  }, [ordered, later]);
+
+  // A new order is a new sitting, as a new window is: the queue is frozen, so
+  // the press would otherwise change nothing until the next one.
+  const pickOrder = useCallback((key: ReadingOrderKey) => {
+    setSession(startSession(orderPile(pile, onOrder(key)), capacity, later));
+    setCursor(null);
+  }, [pile, onOrder, capacity, later]);
 
   // How much discussion each row has drawn: the sitting's rows, plus the first
   // screenful of the Done side when it is showing.
@@ -468,6 +482,7 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
         {tally}
         <h1 className={styles.heading}>How long have you got?</h1>
         <TriageChips value={capacity} onChange={pickCapacity} />
+        {pile.length > 1 && <OrderSwitch value={order.key} onChange={pickOrder} />}
         {sitting && (
           <QueueLine
             capacity={capacity}
@@ -489,7 +504,7 @@ export default function ReadingPage({ binding, folders, onArchive: archiveItem, 
             later={view.later}
             minutes={view.doneMinutes}
             left={left}
-            onAnother={left > 0 ? () => { setSession(startSession(pile, capacity, later)); setCursor(null); } : undefined}
+            onAnother={left > 0 ? () => { setSession(startSession(ordered, capacity, later)); setCursor(null); } : undefined}
             onBackToToday={onBackToToday}
           >
             <WeekCard className={styles.weekInFinish} counts={week.counts} total={week.total}
